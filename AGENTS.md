@@ -6,6 +6,7 @@ An Orca panel that shows what [SAWE](https://github.com/A11yDevs/sawe) knows. Th
 - `src/sawe.mjs` knows nothing of Orca. `src/worker.mjs` says of which context each answer is. `src/flow.js` has the situations of the specification, `src/told.js` the words, and `src/panel.js` the page. None has a rule of the process, and an unknown code is shown as it came.
 - Plain JavaScript, no runtime dependency, no build. Code in English; what a person reads in the panel, in Portuguese.
 - What comes from an answer goes in with `textContent`.
+- `prova/` is a throwaway probe of Orca, for SAWE 1.5.0. It is another plugin, with its own permissions: the panel never imports it, and it never runs without the maintainer.
 - Public repository: no path, account, token or journal content.
 
 ```sh

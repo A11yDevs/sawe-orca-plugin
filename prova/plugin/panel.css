@@ -1,0 +1,7 @@
+:root { color-scheme: light dark }
+body { margin: 0; padding: 12px; color: var(--orca-foreground); background: var(--orca-background); font: 0.8125rem/1.5 var(--orca-font-sans, system-ui); overflow-wrap: anywhere }
+h1 { font-size: 1rem; margin: 0 0 8px }
+p { margin: 8px 0 }
+button { font: inherit; color: inherit; background: var(--orca-background); border: 1px solid var(--orca-foreground); border-radius: 4px; padding: 4px 8px }
+button:disabled { border-style: dashed }
+:focus-visible { outline: 2px solid var(--orca-foreground); outline-offset: 2px }
