@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>SAWE</title>
+<link rel="stylesheet" href="./panel.css">
+</head>
+<body>
+<h1>SAWE</h1>
+<form id="ask">
+  <label for="profile">Perfil</label>
+  <input id="profile" name="profile" autocomplete="off" spellcheck="false" required>
+  <label for="target">Trabalho</label>
+  <input id="target" name="target" autocomplete="off" spellcheck="false" placeholder="DONO/REPO#N" required>
+  <button id="go">Consultar</button>
+</form>
+<p id="status" role="status"></p>
+<main id="told"></main>
+<script type="module" src="./panel.js"></script>
+</body>
+</html>
