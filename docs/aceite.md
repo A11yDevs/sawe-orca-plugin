@@ -1,6 +1,6 @@
 # Aceite do painel no Orca
 
-Roteiro do mantenedor (especificação do painel, §7). Só lê. O que você não fizer é relatado como não testado. **As 13 conferências passaram** no plugin `41310fe`, em 31/12/2026, sobre cópias da configuração e do journal. Falta repeti-las na E3.
+Roteiro do mantenedor (especificação do painel, §7). Só lê. O que você não fizer é relatado como não testado. **As 13 conferências passaram** no plugin `41310fe`, em 31/12/2026, sobre cópias da configuração e do journal, **e de novo no mesmo dia, na E3,** no plugin 0.1.0, com a wheel candidata da SAWE 1.4.0 e com a configuração e o journal em uso.
 
 **Com o script,** é uma pergunta por passo, com sim, não ou não testei:
 
@@ -44,11 +44,29 @@ Feito em 31/12/2026 no Mac do mantenedor. Ele respondeu às conferências 7 a 10
 | 12 | Sim. Uma só operação, a de teste |
 | 13 | Sim. Perfis e journals iguais aos de antes. Para religar o plugin, o Orca pede a aprovação de novo |
 
-É refeito na E3, com a wheel candidata e o journal em uso.
+## O aceite da E3, com a candidata da 1.4.0
+
+Feito em 31/12/2026 no mesmo Mac, com a configuração e o journal em uso. Os 17 passos passaram.
+
+| O que | Valor |
+| --- | --- |
+| Versão e commit do SAWE | 1.4.0, wheel construída de `db607e7`, ainda não publicada |
+| SHA-256 da wheel do SAWE | `4057bcddb3c2a3b7cfdd4bc31afc645ab0f7bfcc08ffc3284035d5e8c88d169d` |
+| Pin do CTK (`a11ydevs-ctk`) | 0.3.0. O instalador confere o SHA-256 dele, que a instalação não guarda |
+| Versão e commit do plugin | 0.1.0, `3603d57`; o que ele executa é igual ao da tag `v0.1.0` |
+| Versão e `pluginApi` do Orca | 1.4.326, `pluginApi` 1 |
+
+| Passos | Quem respondeu |
+| --- | --- |
+| I1, I2 e I4 | O script |
+| I3, 1 a 6, 11 e 12 | Um agente, pelo que viu no painel |
+| 7 a 10 e 13 | O mantenedor |
+
+Os passos 11 e 12 usam pastas de teste, como o roteiro manda. Nelas, o validador de ACP apareceu indisponível; na configuração em uso, o diagnóstico não teve falhas.
 
 ## O que é aceito
 
-O script preenche. O aceite vale para esta combinação, e é refeito na E3 com a wheel candidata. Do plugin, conta o que ele executa: `orca-plugin.json`, `package.json` e `src/`. Se só este roteiro ou o script mudar, as respostas já dadas continuam valendo.
+O script preenche. O aceite vale para esta combinação. Se a wheel, o plugin ou o Orca mudar, a combinação nova é conferida. Do plugin, conta o que ele executa: `orca-plugin.json`, `package.json` e `src/`. Se só este roteiro ou o script mudar, as respostas já dadas continuam valendo.
 
 | O que | Valor |
 | --- | --- |
