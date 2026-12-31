@@ -207,13 +207,17 @@ def measure(folder: Path) -> dict[str, Any]:
         return report
     first = asked("environment", {})
     report["preferências já preenchidas ao carregar"] = any((first.get("settings") or {}).values()) if first else None
-    print(f"\nNo Orca, abra Settings > Plugins > SAWE e cole estes três valores. Deixe Pastas das ferramentas vazio.\n{values(folder)}")
-    for _ in range(6):
-        stopped = said("Tecle Enter quando terminar, ou digite parar.").lower() == "parar"
-        wrong = configured(folder)
-        if wrong is None or stopped:
-            break
-        print(f"Ainda não: {wrong}.")
+    wrong = configured(folder)
+    if wrong is None:
+        print("\nAs preferências da rodada anterior continuam no Orca, e a sawe de teste respondeu.")
+    else:
+        print(f"\nNo Orca, abra Settings > Plugins > SAWE e cole estes três valores. Deixe Pastas das ferramentas vazio.\n{values(folder)}")
+        for _ in range(6):
+            stopped = said("Tecle Enter quando terminar, ou digite parar.").lower() == "parar"
+            wrong = configured(folder)
+            if wrong is None or stopped:
+                break
+            print(f"Ainda não: {wrong}.")
     found = asked("environment", {})
     report |= {name: found.get(key) for name, key in (("API do host", "api"), ("runtime do worker", "runtime"), ("plataforma", "platform"),
                ("preferências lidas", "settings"), ("sawe encontrada", "sawe"), ("ferramentas no PATH", "tools"), ("workspace", "workspace"),
@@ -283,7 +287,7 @@ def main() -> int:
         print(f"{name}: {SAID[value] if value is None or isinstance(value, bool) else value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)}")
     if report.get("carregado") and not report["descarregado"]:
         print(f"ATENÇÃO: retire o plugin {KEY} à mão, em Settings > Plugins.")
-    print("\nPara saber se as preferências ficam, feche o Orca, abra-o e rode de novo: vale a linha 'preferências já preenchidas ao carregar'.")
+    print("\nSe você fechou e abriu o Orca desde a rodada anterior, a linha 'preferências já preenchidas ao carregar' diz se elas ficaram.")
     return 0
 
 
