@@ -2,7 +2,7 @@
 
 A side panel for [Orca](https://github.com/stablyai/orca) that shows what [SAWE](https://github.com/A11yDevs/sawe) knows about the work open in your workspace: next step, blockers, findings, operations and what is still unknown.
 
-**Status:** in development, with no published release. Its acceptance passed in Orca 1.4.326 on macOS, and is to be repeated with the package of SAWE 1.4.0 ([docs/aceite.md](docs/aceite.md)). Part of the [SAWE 1.4.0](https://github.com/A11yDevs/sawe/issues/170) plan.
+**Status:** 0.1.0, for SAWE 1.4.0, which is not released yet. Its acceptance passed in Orca 1.4.326 on macOS, and is to be repeated with the package of SAWE 1.4.0 ([docs/aceite.md](docs/aceite.md)). Part of the [SAWE 1.4.0](https://github.com/A11yDevs/sawe/issues/170) plan.
 
 ## What it does
 
