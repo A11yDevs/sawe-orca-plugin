@@ -2,6 +2,7 @@
 import contextlib
 import io
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -178,7 +179,7 @@ class Accept(Case):
         super().setUp()
         self.folder.mkdir()
         self.asked = []
-        self.change(accept, SAVED=self.folder / ".aceite.json", combination=lambda: dict(self.COMBINATION), query=self.query, commit=lambda _: "abc com mudanças")
+        self.change(accept, SAVED=self.folder / ".aceite.json", combination=lambda _: dict(self.COMBINATION), query=self.query, commit=lambda _: "abc com mudanças")
         self.enterContext(mock.patch("shutil.which", return_value="/x"))
 
     def query(self, profile, name, value):
@@ -196,15 +197,51 @@ class Accept(Case):
         return code, self.out.getvalue()
 
     def test_the_document_has_the_whole_script(self):
-        install, checks = accept.steps()
-        self.assertEqual([one[0] for one in checks], [str(n) for n in range(1, 14)])
-        self.assertEqual(len(install), 4)
-        self.assertTrue(all(action and expected for _, action, expected in checks))
+        script = accept.steps()
+        self.assertEqual([one["name"] for one in script], [*(f"I{n}" for n in range(1, 5)), *(str(n) for n in range(1, 14))])
+        for one in script:
+            self.assertTrue(one["todo"].startswith("**Onde:** ") and one["action"] and one["question"].endswith("?"), one)
+
+    def test_each_step_is_told_with_the_values_ready_to_copy(self):
+        _, out = self.main(person=["demo", "A/B#1", *["sim"] * 15, "", "sim", "", "", "sim"])
+        self.assertIn(f"\n    orca plugin dev unload {accept.FOLDER}\n", out)
+        self.assertIn("--perfil", out)
+        self.assertIn("--operacao A/B#1\n", out)
+        steps = out.split("=== Relatório")[0]
+        self.assertNotRegex(steps, r"\{\w+\}|\*\*|```")
+        self.assertIn('\'{"target":"A/B#1","compact":true}\'', steps)
+
+    def test_the_answers_stay_while_the_plugin_is_the_same(self):
+        repository = self.folder / "plugin"
+        (repository / "src").mkdir(parents=True)
+
+        def git(*words):
+            return subprocess.run(["git", "-C", str(repository), "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", *words],
+                                  check=True, capture_output=True, text=True).stdout.strip()
+
+        def write(name, text):
+            (repository / name).write_text(text)
+            git("add", ".")
+            git("commit", "-qm", name)
+            return git("rev-parse", "HEAD")
+        git("init", "-q")
+        for name in ("orca-plugin.json", "package.json"):
+            write(name, "{}")
+        first = write("src/a.js", "1")
+        self.change(accept, FOLDER=repository)
+        self.assertEqual(accept.accepted(""), first)
+        write("roteiro.md", "outro texto")
+        self.assertEqual(accept.accepted(f"0.0.1, {first}"), first)
+        self.assertNotEqual(accept.accepted("0.0.1, commit desconhecido"), first)
+        last = write("src/a.js", "2")
+        self.assertEqual(accept.accepted(f"0.0.1, {first}"), last)
+        (repository / "src/a.js").write_text("3")
+        self.assertIn("com mudanças", accept.accepted(f"0.0.1, {last}"))
 
     def test_it_stops_goes_on_and_ends(self):
         code, out = self.main(person=["demo", "A/B#1", "sim", "sim", "talvez", "sim", "sim", "sim", "parar"])
         self.assertEqual(code, 0)
-        self.assertIn("sawe-orca-plugin@abc`", out)
+        self.assertIn("sawe-orca-plugin@abc\n", out)
         self.assertIn("Operação op_1: committed", out)
         self.assertIn("Mais 1 terminadas", out)
         self.assertIn("5 de 17 passaram", out)
@@ -213,7 +250,7 @@ class Accept(Case):
             self.assertNotIn(private, saved)
             self.assertNotIn(private, out.split("=== Relatório")[1])
         # goes on at the second one; 11 and 12 wait until what they changed is undone
-        code, out = self.main(person=["demo", "A/B#1", *["sim"] * 10, "", "sim", "", "sim"])
+        code, out = self.main(person=["demo", "A/B#1", *["sim"] * 10, "", "sim", "", "", "sim"])
         self.assertIn("Conferência 2 de 13", out)
         self.assertNotIn("Conferência 1 de 13", out)
         self.assertIn("**Aceito nesta combinação:**", out)
@@ -223,14 +260,14 @@ class Accept(Case):
 
     def test_another_combination_does_not_take_the_answers(self):
         self.main(person=["demo", "A/B#1", "sim", "parar"])
-        self.change(accept, combination=lambda: {"Versão e commit do plugin": "0.0.1, def"})
+        self.change(accept, combination=lambda _: {"Versão e commit do plugin": "0.0.1, def"})
         code, _ = self.main(person=["não"])
         self.assertEqual((code, len(accept.load()["answers"])), (1, 1))
         code, out = self.main(person=["sim", "demo", "A/B#1", "parar"])
         self.assertIn("0 de 17 passaram", out)
 
     def test_no_answer_is_no_yes(self):
-        code, out = self.main(person=["demo", "A/B#1", *["não testei"] * 17])
+        code, out = self.main(person=["demo", "A/B#1", *["não testei"] * 16, "", "não testei"])
         self.assertIn("**Incompleto:** 0 de 17 passaram, 17 não", out)
         self.assertEqual(self.main("--relatorio")[1].count("| não testei |"), 17)
 
