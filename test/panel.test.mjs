@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { failure, situation } from '../src/flow.js'
+import { failure, situation, whole } from '../src/flow.js'
 import { blocks, diagnosis, events } from '../src/told.js'
 
 const recorded = (name) => JSON.parse(readFileSync(new URL(`./answers/${name}.json`, import.meta.url), 'utf8'))
@@ -64,6 +64,15 @@ test('E-03, E-04 and E-08 to E-10: an error is told, and the reading of before s
     assert.deepEqual([(await page({ whoami: found })).id, (await page({ whoami: found })).asked], [id, ['whoami']])
   }
   assert.equal(failure({ kind: 'timeout', answer: { status: 'ok' } }).id, 'E-03')
+})
+
+test('a work told by its number: the repository of the one before serves, and without one the page says what is missing', async () => {
+  for (const [typed, before, is] of [['12', 'A/B#1', 'A/B#12'], ['#12', 'A/B#1', 'A/B#12'], ['12', '', '12'], ['12', '7', '12'], ['report', 'A/B#1', 'report'], ['C/D#2', 'A/B#1', 'C/D#2']]) {
+    assert.equal(whole(typed, before), is)
+  }
+  const failed = (target) => page({ context: good(recorded('of-another-repository')) }, seen({ association: { profile: 'p', target } }))
+  assert.match((await failed('12')).text, /Falta o repositório em 12[^]*DONO\/REPO#12/)
+  assert.doesNotMatch((await failed('A/B#12')).text, /Falta o repositório/)
 })
 
 test('E-11: GitHub was not read, and nothing is recommended', async () => {

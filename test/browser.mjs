@@ -154,6 +154,21 @@ try {
     await page.keyboard.press('Enter')
     await page.waitForFunction(() => document.activeElement.id === 'refresh')
     assert.deepEqual(await page.evaluate(() => world.association), { profile: 'outro', target: 'A/B#2' })
+    // Only the number is typed, over the one of before or over all of it
+    for (const [keys, number] of [[[], '7'], [['ControlOrMeta+a'], '8']]) {
+      await page.focus('#change')
+      await page.keyboard.press('Enter')
+      await page.waitForFunction(() => document.activeElement.id === 'new-target')
+      for (const one of keys) await page.keyboard.press(one)
+      await page.keyboard.type(number)
+      await page.keyboard.press('Enter')
+      await page.waitForFunction(() => document.activeElement.id === 'refresh')
+      assert.equal(await text(page, 'target'), `A/B#${number}`)
+    }
+    // and nothing of it is left for another workspace
+    await page.evaluate(() => world.another({ association: { profile: 'p', target: null } }))
+    await page.waitForFunction(() => document.getElementById('new-target').checkVisibility())
+    assert.equal(await page.inputValue('#new-target'), '')
     await page.close()
   }
 

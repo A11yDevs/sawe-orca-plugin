@@ -105,7 +105,8 @@ const ERRORS = {
     ...told.map(code), `Configuração lida em ${view.folders.config}`, 'Corrija o perfil, ou troque de perfil abaixo.']],
   'E-08': ({ codes: told }) => ['A consulta ao trabalho foi negada', [
     ...told.map(code), 'Falta o opa nas pastas informadas em Settings > Plugins > SAWE, ou falta a política no domínio.']],
-  'E-09': ({ codes: told }) => ['A consulta falhou', [...told.map(code), 'O trabalho pode não ser deste perfil. Troque o trabalho ou o perfil, e veja o diagnóstico.']],
+  'E-09': ({ codes: told }, view) => ['A consulta falhou', [...told.map(code), ...(/^#?\d+$/.test(view.association?.target ?? '')
+    ? [`Falta o repositório em ${view.association.target}. Escolha Trocar trabalho e informe DONO/REPO#${view.association.target.replace('#', '')}`] : []), 'O trabalho pode não ser deste perfil. Troque o trabalho ou o perfil, e veja o diagnóstico.']],
   'E-10': ({ codes: told }) => ['A sawe não respondeu à consulta', told.map(code)],
 }
 
