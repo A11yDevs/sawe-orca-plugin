@@ -50,7 +50,7 @@ Feito em 31/12/2026 no mesmo Mac, com a configuração e o journal em uso. Os 17
 
 | O que | Valor |
 | --- | --- |
-| Versão e commit do SAWE | 1.4.0, wheel construída de `db607e7`, ainda não publicada |
+| Versão e commit do SAWE | 1.4.0, wheel construída de `db607e7`. Não é a publicada: a [1.4.0](https://github.com/A11yDevs/sawe/releases/tag/v1.4.0) saiu de `0b61578`, com uma correção no SAWE, e com ela só se conferiram a instalação e o que o painel mostrou no [caso real](https://github.com/A11yDevs/sawe/blob/main/docs/specs/1.4.0/caso-real.md) |
 | SHA-256 da wheel do SAWE | `4057bcddb3c2a3b7cfdd4bc31afc645ab0f7bfcc08ffc3284035d5e8c88d169d` |
 | Pin do CTK (`a11ydevs-ctk`) | 0.3.0. O instalador confere o SHA-256 dele, que a instalação não guarda |
 | Versão e commit do plugin | 0.1.0, `3603d57`; o que ele executa é igual ao da tag `v0.1.0` |
