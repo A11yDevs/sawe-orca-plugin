@@ -38,6 +38,19 @@ export function locate({ sawe = '', folders = '' } = {}, env = process.env) {
   return { program, path: all(program ? [dirname(program)] : []).join(delimiter) }
 }
 
+/**
+ * The base folders of configuration and state, always told to sawe: Orca does not pass them on, and sawe would silently read another journal.
+ * A relative one is refused, because sawe would read it from wherever it was started.
+ */
+export function bases({ config = '', state = '' } = {}) {
+  const one = (given, usual) => {
+    const path = home(given.trim() || usual)
+    if (!isAbsolute(path)) throw new Invalid('a base folder must be absolute')
+    return path
+  }
+  return { config: one(config, '~/.config'), state: one(state, '~/.local/state') }
+}
+
 /** Which tools that PATH has. */
 export const tools = (path) => Object.fromEntries(['opa', 'gh', 'orca'].map((name) => [name, path.split(delimiter).some((one) => runs(join(one, name)))]))
 
@@ -66,7 +79,7 @@ function contract(name, text) {
  * Asks one query. It always resolves with `{ kind, ms }`: `answer`, with `answer` and `exit`, also when sawe refuses or fails;
  * `absent`, if there is no program; `timeout`; `cancelled`; and `foreign`, if the output is not of the contract or is too long.
  */
-export function ask({ program, path, profile, name, value = {}, env = process.env, timeoutMs = LIMITS.timeoutMs, bytes = LIMITS.bytes, signal }) {
+export function ask({ program, path, folders, profile, name, value = {}, env = process.env, timeoutMs = LIMITS.timeoutMs, bytes = LIMITS.bytes, signal }) {
   if (!QUERIES.includes(name)) throw new Invalid('unknown query')
   const args = ['--profile', checkProfile(profile), '--consumer', CONSUMER, name, JSON.stringify(value)]
   const began = Date.now()
@@ -98,7 +111,7 @@ export function ask({ program, path, profile, name, value = {}, env = process.en
     const { ...given } = env
     for (const one of NOT_OURS) delete given[one]
     try {
-      child = spawn(program, args, { env: { ...given, PATH: path }, stdio: ['ignore', 'pipe', 'ignore'], detached: true })
+      child = spawn(program, args, { env: { ...given, PATH: path, XDG_CONFIG_HOME: folders.config, XDG_STATE_HOME: folders.state }, stdio: ['ignore', 'pipe', 'ignore'], detached: true })
     } catch {
       return done('absent')
     }

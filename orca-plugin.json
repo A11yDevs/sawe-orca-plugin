@@ -29,6 +29,22 @@
         "type": "string",
         "maxLength": 4096,
         "placeholder": "/opt/homebrew/bin:/Users/voce/bin"
+      },
+      {
+        "key": "config",
+        "title": "Pasta-base de configuração",
+        "description": "O XDG_CONFIG_HOME de quem coordena, sem o /sawe do fim. Vazio: ~/.config. Se for outra, o painel lê outros perfis.",
+        "type": "string",
+        "maxLength": 1024,
+        "placeholder": "/Users/voce/.config"
+      },
+      {
+        "key": "state",
+        "title": "Pasta-base de estado",
+        "description": "O XDG_STATE_HOME de quem coordena, sem o /sawe do fim. Vazio: ~/.local/state. Se for outra, o painel lê outro journal.",
+        "type": "string",
+        "maxLength": 1024,
+        "placeholder": "/Users/voce/.local/state"
       }
     ]
   },

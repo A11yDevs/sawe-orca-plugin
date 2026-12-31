@@ -9,7 +9,8 @@ function show(title, read, found) {
   // Text only: an answer may have what somebody else wrote.
   for (const line of lines(read, found)) list.append(Object.assign(document.createElement('li'), { textContent: line }))
   const when = Object.assign(document.createElement('p'), { textContent: `Lido em ${new Date(found.at).toLocaleTimeString('pt-BR')}, em ${(found.ms / 1000).toFixed(1)} s` })
-  at('told').append(Object.assign(document.createElement('h2'), { textContent: title }), list, when)
+  const where = Object.assign(document.createElement('p'), { textContent: `Configuração em ${found.folders.config}; estado em ${found.folders.state}` })
+  at('told').append(Object.assign(document.createElement('h2'), { textContent: title }), list, when, where)
 }
 
 at('ask').addEventListener('submit', async (event) => {

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { after, test } from 'node:test'
-import { ask, locate, QUERIES, tools } from '../src/sawe.mjs'
+import { ask, bases, locate, QUERIES, tools } from '../src/sawe.mjs'
 
 const folder = mkdtempSync(join(tmpdir(), 'sawe-panel-'))
 after(() => rmSync(folder, { recursive: true, force: true }))
@@ -14,7 +14,7 @@ const script = (name, body) => {
   chmodSync(path, 0o755)
   return path
 }
-const base = { path: '/usr/bin:/bin', profile: 'demo', name: 'host.whoami@1' }
+const base = { path: '/usr/bin:/bin', folders: { config: '/c', state: '/s' }, profile: 'demo', name: 'host.whoami@1' }
 const envelope = (more) => JSON.stringify({ protocol: 1, capability: 'host.whoami@1', status: 'ok', ...more })
 
 test('the arguments go as a list, with a fixed consumer and no mode', async () => {
@@ -85,4 +85,17 @@ test('the PATH has the folder of sawe, the given ones, those of the worker and t
   const { readFileSync } = await import('node:fs')
   assert.equal(readFileSync(`${folder}/path.txt`, 'utf8'), found.path)
   assert.doesNotMatch(readFileSync(`${folder}/env.txt`, 'utf8'), /ELECTRON/)
+  assert.match(readFileSync(`${folder}/env.txt`, 'utf8'), /^XDG_CONFIG_HOME=\/c$/m)
+  assert.match(readFileSync(`${folder}/env.txt`, 'utf8'), /^XDG_STATE_HOME=\/s$/m)
+})
+
+test('the base folders are the given ones or the usual ones of sawe, and never relative', () => {
+  assert.deepEqual(bases({ config: ' /c ', state: '~/s' }), { config: '/c', state: join(homedir(), 's') })
+  assert.deepEqual(bases(), { config: join(homedir(), '.config'), state: join(homedir(), '.local/state') })
+  for (const given of [{ config: 'c' }, { state: './s' }]) assert.throws(() => bases(given), { code: 'invalid_params' })
+})
+
+test('a timeout with partial output is a timeout, and not an answer out of the contract', async () => {
+  const program = script('partial', `printf '{"protocol":1,"capa'; sleep 20`)
+  assert.equal((await ask({ ...base, program, timeoutMs: 400 })).kind, 'timeout')
 })

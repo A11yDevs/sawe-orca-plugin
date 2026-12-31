@@ -16,7 +16,7 @@ A side panel for [Orca](https://github.com/stablyai/orca) that shows what [SAWE]
 - SAWE 1.4.0, not yet released, with a profile that declares the `panel` consumer.
 - `opa`, `gh` and `orca` installed, with `gh` authenticated by `gh auth login`: Orca does not pass `GH_TOKEN` to plugins.
 
-In Orca, under Settings > Plugins > SAWE, give the path of `sawe` and, if needed, the folders of those tools. Orca does not pass `XDG_CONFIG_HOME` or `XDG_STATE_HOME` either: if you use them, give the path of a small script that sets them and runs `sawe`.
+In Orca, under Settings > Plugins > SAWE, give the path of `sawe` and, if needed, the folders of those tools. Orca does not pass `XDG_CONFIG_HOME` or `XDG_STATE_HOME` either: if whoever coordinates the work uses them, give both base folders there too. With another state folder, the panel would read another journal.
 
 ## Security
 

@@ -89,7 +89,8 @@ def told(found: dict[str, Any]) -> str:
         more = [f"reconhecido: {SAID[result['recognized']]}", *([str(result["why"])] if result.get("why") else [])]
     if "now" in result:
         more = [f"próximo conhecido: {SAID[result['now'].get('next') is not None]}", f"next_kind {result['now'].get('next_kind')}",
-                *(f"{name} {one.get('status')}" for name, one in result.get("sources", {}).items()), f"{len(json.dumps(result))} caracteres"]
+                *(f"{name} {one.get('status')}" for name, one in result.get("sources", {}).items()),
+                f"há journal: {SAID[result.get('sources', {}).get('journal', {}).get('why') != 'there is no journal yet']}", f"{len(json.dumps(result))} caracteres"]
     checks = (answer.get("details") or result).get("checks", ())
     # O nome do perfil e o do domínio vêm depois dos dois-pontos.
     more += [f"{one['check'].partition(':')[0]} {SAID.get(one['ok'])}" for one in checks]
@@ -97,7 +98,7 @@ def told(found: dict[str, Any]) -> str:
 
 
 def prepare(folder: Path) -> int:
-    """Uma sawe de teste, com configuração e estado próprios. O worker não recebe XDG_CONFIG_HOME: quem o diz é o programa dela."""
+    """Uma sawe de teste, que só responde com a configuração e o estado de teste. Assim a medida prova que as duas preferências chegam a ela."""
     if not (3, 11) <= sys.version_info[:2] <= (3, 14):
         print(f"O SAWE pede Python 3.11 a 3.14, e este é o {sys.version.split()[0]}. Rode com outro, como python3.13. Nada foi feito.")
         return 1
@@ -119,10 +120,12 @@ def prepare(folder: Path) -> int:
         profile["config"]["operations"]["consumers"]["panel"]["capabilities"].append("host.doctor@1")  # D-PN-5
         (config / f"profiles/{name}.json").write_text(json.dumps(profile, indent=2), encoding="utf-8")
     program = folder / "sawe"
-    program.write_text(f"#!/bin/sh\nXDG_CONFIG_HOME={shlex.quote(str(folder / 'config'))} XDG_STATE_HOME={shlex.quote(str(folder / 'estado'))}"
-                       f" exec {shlex.quote(str(venv / 'bin' / 'sawe'))} \"$@\"\n", encoding="utf-8")
+    program.write_text(f"#!/bin/sh\n[ \"$XDG_CONFIG_HOME\" = {shlex.quote(str(folder / 'config'))} ] &&"
+                       f" [ \"$XDG_STATE_HOME\" = {shlex.quote(str(folder / 'estado'))} ] || exit 64\n"
+                       f"exec {shlex.quote(str(venv / 'bin' / 'sawe'))} \"$@\"\n", encoding="utf-8")
     program.chmod(0o755)
-    print(f"Pronto. O caminho a informar no Orca é:\n{program}\nPerfis: acessilia-observe e acessilia-toolbox-observe.")
+    print(f"Pronto. No Orca, informe:\nCaminho da sawe: {program}\nPasta-base de configuração: {folder / 'config'}\n"
+          f"Pasta-base de estado: {folder / 'estado'}\nSem as duas pastas, a sawe de teste não responde (foreign). Perfis: acessilia-observe e acessilia-toolbox-observe.")
     return 0
 
 
@@ -147,7 +150,7 @@ def measure() -> dict[str, Any]:
         return report
     first = asked("environment", {})
     report["preferências já preenchidas ao carregar"] = any((first.get("settings") or {}).values()) if first else None
-    print("\nNo Orca, abra Settings > Plugins > SAWE e confira o Caminho da sawe. Se o opa, o gh ou o orca estiverem em outra pasta, informe-a também.")
+    print("\nNo Orca, abra Settings > Plugins > SAWE e confira o Caminho da sawe e as pastas-base de configuração e de estado. Se o opa, o gh ou o orca estiverem em outra pasta, informe-a também.")
     said("Tecle Enter quando terminar.")
     found = asked("environment", {})
     report |= {name: found.get(key) for name, key in (("API do host", "api"), ("runtime do worker", "runtime"), ("plataforma", "platform"),

@@ -33,9 +33,12 @@ export function lines(read, found) {
     return result.recognized ? [`Reconhecido como ${result.consumer}, no perfil ${result.profile}`] : ['Consumidor não reconhecido', code(String(result.why))]
   }
   const unread = Object.entries(result.sources ?? {}).filter(([, one]) => one.status === 'unavailable' || one.status === 'partial')
+  // No journal is not an empty one: the folder may be the wrong one.
+  const none = result.sources?.journal?.why === 'there is no journal yet'
   return [
+    ...(none ? [`Não há journal nesta pasta de estado: ${found.folders?.state ?? 'desconhecida'}. Confira se é a de quem coordena.`] : []),
     `Próximo: ${result.now?.next ?? 'desconhecido'} (${result.now?.next_kind ?? 'desconhecido'})`,
-    `Operações: ${result.operations?.items ? result.operations.items.length : 'desconhecido'}`,
+    `Operações: ${!none && result.operations?.items ? result.operations.items.length : 'desconhecido'}`,
     `Lacunas: ${result.gaps ? result.gaps.length : 'desconhecido'}`,
     ...unread.map(([name, one]) => `Fonte ${name}: ${one.status === 'partial' ? 'lida em parte' : 'não lida'}`),
   ]

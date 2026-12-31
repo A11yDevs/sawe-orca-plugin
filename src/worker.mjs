@@ -1,5 +1,5 @@
 // The worker of the plugin: it takes what the panel asks to `sawe`. It only reads.
-import { ask, checkTarget, Invalid, locate, tools } from './sawe.mjs'
+import { ask, bases, checkTarget, Invalid, locate, tools } from './sawe.mjs'
 
 // What the panel may ask for, and with which value. It never says a command or the name of a capability.
 const READS = {
@@ -13,7 +13,7 @@ export default function activate(orca) {
   const located = async () => {
     const { settings } = await orca.host.call('settings.get', {})
     const text = (value) => (typeof value === 'string' ? value : '')
-    const told = { sawe: text(settings.sawe), folders: text(settings.folders) }
+    const told = Object.fromEntries(['sawe', 'folders', 'config', 'state'].map((key) => [key, text(settings[key])]))
     return { told, ...locate(told) }
   }
 
@@ -24,9 +24,10 @@ export default function activate(orca) {
     }
     const { name, value } = READS[given.read]
     const asked = value(given)
-    const { program, path } = await located()
-    const found = await ask({ program, path, profile: given.profile, name, value: asked, signal })
-    return { at: new Date().toISOString(), ...found }
+    const { told, program, path } = await located()
+    const folders = bases(told)
+    const found = await ask({ program, path, folders, profile: given.profile, name, value: asked, signal })
+    return { at: new Date().toISOString(), folders, ...found }
   })
 
   // To measure an installation: names, yes and no, and versions. No value of a variable, and no path.
@@ -37,7 +38,7 @@ export default function activate(orca) {
     const mine = workspaces.find((one) => one.id === focused?.workspaceId)
     return {
       api: orca.api, runtime: { node: process.versions.node ?? null, bun: process.versions.bun ?? null }, platform: process.platform,
-      variables: Object.keys(process.env).sort(), settings: { sawe: told.sawe !== '', folders: told.folders !== '' },
+      variables: Object.keys(process.env).sort(), settings: Object.fromEntries(Object.entries(told).map(([key, value]) => [key, value !== ''])),
       sawe: program !== null, tools: tools(path), workspace: { focused: focused !== null, matched: mine !== undefined, remote: Boolean(mine?.hostId && mine.hostId !== 'local') },
     }
   })

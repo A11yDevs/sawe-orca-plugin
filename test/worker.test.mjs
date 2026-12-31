@@ -28,6 +28,8 @@ test('each reading becomes its query', async () => {
   assert.deepEqual([found.kind, found.answer.capability, found.answer.result], ['answer', 'workflow.context@1', { target: 'A/B#1', compact: true }])
   assert.ok(!Number.isNaN(Date.parse(found.at)))
   assert.equal((await read({ read: 'whoami', profile: 'demo' }, {})).answer.capability, 'host.whoami@1')
+  const set = await plugin({ sawe: program, config: '/c', state: '/s' }).read({ read: 'whoami', profile: 'demo' }, {})
+  assert.deepEqual(set.folders, { config: '/c', state: '/s' })
   assert.equal((await plugin({ sawe: '/nada' }).read({ read: 'whoami', profile: 'demo' }, {})).kind, 'absent')
 })
 
@@ -43,7 +45,7 @@ test('the measure has no value, path or branch', async () => {
   process.env.SAWE_TEST_VALUE = 'segredo'
   const found = await plugin({ sawe: program, folders: '/segredo' }).environment()
   assert.ok(found.variables.includes('SAWE_TEST_VALUE'))
-  assert.deepEqual([found.sawe, found.settings, found.workspace], [true, { sawe: true, folders: true }, { focused: true, matched: true, remote: false }])
+  assert.deepEqual([found.sawe, found.settings, found.workspace], [true, { sawe: true, folders: true, config: false, state: false }, { focused: true, matched: true, remote: false }])
   assert.doesNotMatch(JSON.stringify(found), /segredo|\//)
 })
 
@@ -52,6 +54,9 @@ test('an unknown code is shown, and an error does not become an empty context', 
   assert.deepEqual(lines('context', answer({ status: 'denied', reasons: [{ code: 'NOVO' }] })), ['Sem resposta (denied)', 'NOVO'])
   assert.match(lines('context', answer({ status: 'denied', reasons: [{ code: 'POLICY_UNAVAILABLE' }] }))[1], /opa/)
   assert.deepEqual(lines('context', answer({ status: 'ok', result: {} })), ['Próximo: desconhecido (desconhecido)', 'Operações: desconhecido', 'Lacunas: desconhecido'])
+  const none = lines('context', { folders: { config: '/c', state: '/s' }, ...answer({ status: 'ok', result: { operations: { items: [] }, sources: { journal: { status: 'read', why: 'there is no journal yet' } } } }) })
+  assert.match(none[0], /Não há journal.*\/s/)
+  assert.ok(none.includes('Operações: desconhecido'))
   assert.match(lines('whoami', answer({ status: 'ok', result: { recognized: false, why: 'UNKNOWN_CONSUMER' } })).join(), /não reconhecido.*panel/)
   assert.deepEqual(lines('doctor', answer({ status: 'blocked', details: { checks: [{ check: 'gh-auth', ok: false }] } })), ['gh-auth: falhou'])
   for (const kind of ['absent', 'foreign', 'timeout', 'cancelled', 'outro']) assert.equal(lines('context', { kind }).length, 1)
