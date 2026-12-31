@@ -4,7 +4,7 @@
   "execution": "trusted-worker",
   "id": "sawe",
   "name": "SAWE",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "Painel somente leitura: o que o SAWE sabe sobre o trabalho deste workspace.",
   "license": "MIT",
   "repository": "https://github.com/A11yDevs/sawe-orca-plugin",
