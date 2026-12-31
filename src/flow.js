@@ -8,6 +8,12 @@ const CODES = { POLICY_UNAVAILABLE: 'E-08', REQUEST_FAILED: 'E-09' }
 /** Those in which a reading of before, of the same context, stays in sight. */
 export const KEEPS = new Set(['E-02', 'E-03', 'E-04', 'E-08', 'E-09', 'E-10'])
 
+/** Only a number, typed over a work that has a repository, is of that repository. Any other goes as it is: `sawe` judges it. */
+export function whole(typed, before) {
+  const number = /^#?(\d+)$/.exec(typed), repository = /^([^\s#]+\/[^\s#]+)#\d+$/.exec(before)
+  return number && repository ? `${repository[1]}#${number[1]}` : typed
+}
+
 export const codes = (answer) => [...(answer?.reasons ?? []), ...(answer?.error ? [answer.error] : [])].map((one) => String(one.code))
 
 /** What went wrong in one query, or null. In this order: it did not end, it is not of the contract, and only then what it says. */

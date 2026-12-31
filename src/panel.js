@@ -1,5 +1,5 @@
 // The page. What comes from an answer goes in as text, never as HTML or as a link: somebody else may have written it.
-import { OLD_MS, situation } from './flow.js'
+import { OLD_MS, situation, whole } from './flow.js'
 import { blocks, diagnosis, events, old, time } from './told.js'
 
 const { orca } = window
@@ -10,6 +10,7 @@ const el = (tag, props = {}, ...children) => {
   return made
 }
 let view = null, asking = false, wanted = null // `wanted`: what takes the focus once it is in sight
+let before = '' // the work that is being changed for another: its repository serves the next one
 
 const request = (name, input) => orca.plugin.request(name, input, { timeoutMs: 120_000 })
 const ask = (read, more = {}) => request('ask', { epoch: view.epoch, generation: view.generation, read, ...more })
@@ -89,13 +90,19 @@ function frame() {
   const can = view.workspace && view.remote === false && view.program && folders
   at('choose-profile').hidden = !(can && !association)
   at('choose-target').hidden = !(can && association && !association.target)
-  if (wanted && at(wanted).checkVisibility()) at(wanted).focus(), wanted = null
+  if (wanted && at(wanted).checkVisibility()) {
+    at(wanted).focus()
+    // Of the work of before, only the number is to be typed over.
+    if (wanted === 'new-target') at(wanted).setSelectionRange(before.lastIndexOf('#') + 1, before.length)
+    wanted = null
+  }
 }
 
 /** Takes a view, and asks again if there is none of this context or if it is old. What was shown of another context goes away at once. */
-async function enter(next, { force = false } = {}) {
+async function enter(next, { force = false, changing = '' } = {}) {
   if (view && next.epoch === view.epoch && next.generation === view.generation && !force) return
   view = next
+  before = at('new-target').value = changing
   busy(false)
   frame()
   const { last } = view
@@ -134,12 +141,12 @@ async function refresh() {
   }
 }
 
-async function associate(profile, target) {
+async function associate(profile, target, changing) {
   const mine = view
   try {
     const next = await request('associate', { epoch: view.epoch, generation: view.generation, profile, target })
     if (mine !== view) return
-    await enter(next.kind === 'stale' ? await request('view', {}) : next)
+    await (next.kind === 'stale' ? enter(await request('view', {})) : enter(next, { changing }))
   } catch (error) {
     say(error?.code === 'invalid_params' ? 'Esse nome não é válido.' : failed(error))
   }
@@ -169,13 +176,13 @@ at('diagnose').addEventListener('click', async () => {
     if (mine === view) busy(false)
   }
 })
-const changes = (profile, field) => {
+const changes = (profile, field, changing) => {
   wanted = field
-  return associate(profile, null)
+  return associate(profile, null, changing)
 }
-at('change').addEventListener('click', () => changes(view.association.profile, 'new-target'))
+at('change').addEventListener('click', () => changes(view.association.profile, 'new-target', view.association.target))
 at('leave').addEventListener('click', () => changes(null, 'new-profile'))
-for (const [form, field, to] of [['choose-profile', 'new-profile', (value) => [value, null]], ['choose-target', 'new-target', (value) => [view.association.profile, value]]]) {
+for (const [form, field, to] of [['choose-profile', 'new-profile', (value) => [value, null]], ['choose-target', 'new-target', (value) => [view.association.profile, whole(value, before)]]]) {
   at(form).addEventListener('submit', async (event) => {
     event.preventDefault()
     wanted = form === 'choose-profile' ? 'new-target' : 'refresh'

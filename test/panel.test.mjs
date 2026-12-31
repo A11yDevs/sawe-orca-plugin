@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { failure, situation } from '../src/flow.js'
+import { failure, situation, whole } from '../src/flow.js'
 import { blocks, diagnosis, events } from '../src/told.js'
 
 const recorded = (name) => JSON.parse(readFileSync(new URL(`./answers/${name}.json`, import.meta.url), 'utf8'))
@@ -66,6 +66,15 @@ test('E-03, E-04 and E-08 to E-10: an error is told, and the reading of before s
   assert.equal(failure({ kind: 'timeout', answer: { status: 'ok' } }).id, 'E-03')
 })
 
+test('a work told by its number: the repository of the one before serves, and without one the page says what is missing', async () => {
+  for (const [typed, before, is] of [['12', 'A/B#1', 'A/B#12'], ['#12', 'A/B#1', 'A/B#12'], ['12', '', '12'], ['12', '7', '12'], ['report', 'A/B#1', 'report'], ['C/D#2', 'A/B#1', 'C/D#2']]) {
+    assert.equal(whole(typed, before), is)
+  }
+  const failed = (target) => page({ context: good(recorded('of-another-repository')) }, seen({ association: { profile: 'p', target } }))
+  assert.match((await failed('12')).text, /Falta o repositório em 12[^]*DONO\/REPO#12/)
+  assert.doesNotMatch((await failed('A/B#12')).text, /Falta o repositório/)
+})
+
 test('E-11: GitHub was not read, and nothing is recommended', async () => {
   const { id, asked, text } = await context('github-unread')
   assert.deepEqual([id, asked], ['E-11', ['whoami', 'context', 'doctor']])
@@ -98,12 +107,26 @@ test('PN-14: an empty list is an absence only if the answer says so', async () =
   assert.match(issue.text, /Não se sabe qual é o próximo passo\nPor quê: não se conhece uma PR que entregue esta issue\nSe já existe uma PR, troque o trabalho para ela/)
   assert.doesNotMatch(issue.text, /no PR (is|was)|there is no|acp_validator/)
   assert.match(issue.text, /# Achados em aberto \(não se sabe\)/)
-  assert.match((await context('superseded')).text, /# Achados em aberto \(0\)\nNenhum/)
+  assert.match((await context('superseded')).text, /# Achados em aberto \(não se sabe\)/) // read whole, but nobody reviewed it
   const silent = recorded('superseded')
+  delete silent.result.now.impediments.findings_unknown
+  assert.match((await page({ context: good(silent) })).text, /# Achados em aberto \(0\)\nNenhum$/m)
   delete silent.result.findings.complete
   assert.match((await page({ context: good(silent) })).text, /Não se sabe se há achados/)
   silent.result.operations = { status: 'unknown', items: [] }
   assert.match((await page({ context: good(silent) })).text, /Não foi possível ler as operações/)
+})
+
+test('PN-14: with no review in force, no finding registered is not one without problems', async () => {
+  const draft = recorded('superseded')
+  Object.assign(draft.result, { decisions: [{ decision: 'allow_checks', workflows: ['w'] }], sources: { ...draft.result.sources, acp_validator: { status: 'not_consulted', why: 'not_configured' } } })
+  draft.result.now.impediments = { findings_unknown: 'evidence', checks_approval_required: 'human', administrative_not_ready: 'evidence' }
+  const { text } = await page({ context: good(draft) })
+  assert.match(text, /# Achados em aberto \(não se sabe\)\nNenhum achado registrado\. Não se sabe se há algo a corrigir: nenhum parecer vigente/)
+  assert.doesNotMatch(text, /^(checks_approval_required|administrative_not_ready)|: allow_checks$|, not_configured$/m)
+  const some = recorded('findings')
+  some.result.now.impediments = { findings_unknown: 'evidence' }
+  assert.match((await page({ context: good(some) })).text, /\(pelo menos 1\)[^]*Pode haver outros: nenhum parecer vigente/)
 })
 
 test('a journal that is not there is not one without operations', async () => {
