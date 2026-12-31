@@ -27,7 +27,8 @@ FOLDER = Path(os.environ["RECORD_TO"])
 
 def steady(value, name=""):
     if isinstance(value, dict):
-        return {k: steady(v, k) for k, v in value.items()}
+        # `until` is there only if the clock went to another second meanwhile.
+        return {k: steady(v, k) for k, v in value.items() if k != "until"}
     if isinstance(value, list):
         return [steady(v, name) for v in value]
     if isinstance(value, (int, float)) and value > 1e9:

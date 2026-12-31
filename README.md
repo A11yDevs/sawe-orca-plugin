@@ -2,7 +2,7 @@
 
 A side panel for [Orca](https://github.com/stablyai/orca) that shows what [SAWE](https://github.com/A11yDevs/sawe) knows about the work open in your workspace: next step, blockers, findings, operations and what is still unknown.
 
-**Status:** in development, with no published release and not yet tested in Orca. Part of the [SAWE 1.4.0](https://github.com/A11yDevs/sawe/issues/170) plan.
+**Status:** in development, with no published release. It was measured once in Orca 1.4.326 on macOS, and not accepted yet ([docs/aceite.md](docs/aceite.md)). Part of the [SAWE 1.4.0](https://github.com/A11yDevs/sawe/issues/170) plan.
 
 ## What it does
 
@@ -26,4 +26,4 @@ The plugin runs `sawe` in a process with your account's privileges. This is not 
 
 ## Development
 
-JavaScript, with no runtime dependencies and no build step. See [AGENTS.md](AGENTS.md). The specification is under review in [SAWE PR 194](https://github.com/A11yDevs/sawe/pull/194).
+JavaScript, with no runtime dependencies and no build step. See [AGENTS.md](AGENTS.md). What the maintainer checks in Orca before a release is in [docs/aceite.md](docs/aceite.md), in Portuguese. The specification is in [SAWE](https://github.com/A11yDevs/sawe/blob/main/docs/specs/1.4.0/especificacao-painel.md), in Portuguese.

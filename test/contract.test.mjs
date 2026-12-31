@@ -56,13 +56,13 @@ test('the journal read is the one of the given state folder', { skip }, async ()
     mkdirSync(join(config, 'sawe/profiles'), { recursive: true })
     cpSync(join(repo, 'tests/fixtures/domains/software-development'), join(config, 'sawe/domains/software-development'), { recursive: true })
     cpSync(join(repo, 'integration/profiles/acessilia-observe.json'), join(config, 'sawe/profiles/acessilia-observe.json'))
-    if (pending) execFileSync(python, [fileURLToPath(new URL('./pending.py', import.meta.url)), join(given, 'sawe')])
+    if (pending) execFileSync(python, [fileURLToPath(new URL('../tools/seed.py', import.meta.url)), join(given, 'sawe')])
     return { config, state: given }
   }
   const one = made('one', true), two = made('two', false)
   const { path } = locate({ sawe })
   const status = async (folders) => (await ask({ program: sawe, path, folders, profile: 'acessilia-observe', name: 'workflow.status@1' })).answer
-  assert.equal((await status(one)).result.pending.length, 1)
+  assert.equal((await status(one)).result.pending.length, 2) // one for each kind that the number may be of
   assert.equal((await status(two)).result.pending.length, 0)
-  assert.equal((await status({ config: two.config, state: one.state })).result.pending.length, 1)
+  assert.equal((await status({ config: two.config, state: one.state })).result.pending.length, 2)
 })
