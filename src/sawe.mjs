@@ -1,6 +1,6 @@
 // The client of `sawe`: one query per process, with a list of arguments and no shell. Nothing here knows Orca.
 import { spawn } from 'node:child_process'
-import { accessSync, constants, statSync } from 'node:fs'
+import { accessSync, constants, existsSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { delimiter, dirname, isAbsolute, join } from 'node:path'
 
@@ -49,6 +49,15 @@ export function bases({ config = '', state = '' } = {}) {
     return path
   }
   return { config: one(config, '~/.config'), state: one(state, '~/.local/state') }
+}
+
+/**
+ * Where `gh`, which sawe runs, finds its login. It would follow the base folder of configuration, and if nobody logged in there it
+ * would find none, although the person is logged in at the usual place. Only whether the file is there is asked; it is never read.
+ */
+export function login(config, env = process.env) {
+  if (env.GH_CONFIG_DIR || existsSync(join(config, 'gh', 'hosts.yml'))) return {}
+  return { GH_CONFIG_DIR: join(home('~/.config'), 'gh') }
 }
 
 /** Which tools that PATH has. */
@@ -111,7 +120,7 @@ export function ask({ program, path, folders, profile, name, value = {}, env = p
     const { ...given } = env
     for (const one of NOT_OURS) delete given[one]
     try {
-      child = spawn(program, args, { env: { ...given, PATH: path, XDG_CONFIG_HOME: folders.config, XDG_STATE_HOME: folders.state }, stdio: ['ignore', 'pipe', 'ignore'], detached: true })
+      child = spawn(program, args, { env: { ...given, PATH: path, XDG_CONFIG_HOME: folders.config, XDG_STATE_HOME: folders.state, ...login(folders.config, given) }, stdio: ['ignore', 'pipe', 'ignore'], detached: true })
     } catch {
       return done('absent')
     }
