@@ -131,6 +131,15 @@ test('PN-14: with no review in force, no finding registered is not one without p
   assert.match((await page({ context: good(some) })).text, /\(pelo menos 1\)[^]*Pode haver outros: nenhum parecer vigente/)
 })
 
+test('PN-14: what the answer left out to be shorter is counted, and is not nothing', async () => {
+  const short = recorded('superseded')
+  Object.assign(short.result, { operations: { status: 'recorded', items: [] }, reduced: { quotes: 2, records: ['a', 'b'], operations: ['op_1', 'op_2', 'op_3'] } })
+  const { text } = await page({ context: good(short) })
+  assert.match(text, /# Operações \(3\)\nMais 3 terminadas, que a resposta deixou de fora/)
+  assert.match(text, /encurtada: citações: 2, pareceres substituídos: 2, operações terminadas: 3$/m)
+  assert.doesNotMatch(text, /Nenhuma operação|op_1/)
+})
+
 test('what an answer does not bring is not said to be nothing', async () => {
   const view = seen({ association: { profile: 'p', target: null } })
   const some = await page({ status: good({ status: 'ok', result: {} }) }, view)

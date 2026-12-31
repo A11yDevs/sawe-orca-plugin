@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { after, test } from 'node:test'
+import { kept } from '../src/flow.js'
 import activate from '../src/worker.mjs'
 
 const folder = mkdtempSync(join(tmpdir(), 'sawe-panel-'))
@@ -136,7 +137,19 @@ test('a refusal does not take the place of the last good reading', async () => {
   writeFileSync(program, readFileSync(program, 'utf8').replace('"status":"ok"', '"status":"denied"'))
   assert.equal((await orca.ask({ ...of(view), read: 'context' })).answer.status, 'denied')
   writeFileSync(program, `#!/bin/sh\n${ECHO}\n`)
-  assert.deepEqual((await orca.view({})).last, last)
+  assert.deepEqual((await orca.view({})).last, { ...last, fresh: false }) // kept, and to be asked again
+})
+
+test('a reading with a source missing does not take the place of a whole one, and is never fresh', () => {
+  const whole = { now: { next_kind: 'action' }, sources: { orca: { status: 'read' } } }
+  const part = { now: { next_kind: 'action' }, sources: { orca: { status: 'unavailable' } } }, none = { now: { next_kind: 'unavailable' }, sources: {} }
+  const first = kept(null, 't1', whole)
+  assert.deepEqual(first, { at: 't1', answer: { result: whole }, whole: true, fresh: true })
+  for (const later of [part, none, null]) assert.deepEqual(kept(first, 't2', later), { ...first, fresh: false })
+  assert.equal(kept(kept(first, 't2', none), 't3', whole).at, 't3')
+  for (const nothing of [none, null]) assert.equal(kept(null, 't1', nothing), null)
+  const only = kept(null, 't1', part)
+  assert.deepEqual([only.whole, only.fresh, kept(only, 't2', part).at, kept(only, 't2', none).at], [false, false, 't2', 't1'])
 })
 
 test('PN-04: in A, B, A the answer of the first A is not of the second, and its process ended', async () => {
@@ -196,12 +209,9 @@ test('the measure has no value, path or branch', async () => {
   assert.ok(found.variables.includes('SAWE_TEST_VALUE'))
   assert.deepEqual([found.sawe, found.settings, found.workspace], [true, { sawe: true, folders: true, config: false, state: false }, { focused: true, matched: true, remote: false }])
   assert.doesNotMatch(JSON.stringify(found), /segredo|\//)
-  assert.equal((await orca.measure({ read: 'context', profile: 'demo', target: 'A/B#1' })).answer.result.value.target, 'A/B#1')
-  for (const more of [{ read: 'status' }, { read: 'whoami', target: 'A/B#1' }, { read: 'doctor', operation: 'op_1' }, { read: 'whoami', profile: 'a b' }]) {
-    await assert.rejects(orca.measure({ profile: 'demo', ...more }), { code: 'invalid_params' }, JSON.stringify(more))
-  }
+  assert.deepEqual(Object.keys(orca).filter((one) => typeof orca[one] === 'function').sort(), ['ask', 'associate', 'changed', 'environment', 'view']) // nothing goes round `ask`
   const wrong = plugin({ sawe: program, config: 'relativa' })
-  assert.deepEqual([(await wrong.environment()).folders, (await wrong.measure({ read: 'whoami', profile: 'demo' })).kind, (await wrong.view({})).folders], [false, 'misconfigured', null])
+  assert.deepEqual([(await wrong.environment()).folders, (await wrong.view({})).folders], [false, null])
 })
 
 test('nothing in the plugin records, uses the network or reads HTML', () => {

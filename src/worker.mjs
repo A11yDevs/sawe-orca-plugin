@@ -1,5 +1,6 @@
 // The worker of the plugin: it takes what the panel asks to `sawe`, and says of which context each answer is. It only reads.
 import { createHash, randomUUID } from 'node:crypto'
+import { kept } from './flow.js'
 import { ask, bases, checkProfile, checkTarget, Invalid, locate, tools } from './sawe.mjs'
 
 // What the panel may ask for, with which field of its own and which value. It never says a command, a profile or the name of a capability.
@@ -109,7 +110,8 @@ export default function activate(orca) {
       await here() // the context may have changed meanwhile, with nobody to tell
       if (generation !== mine) return { kind: 'stale' }
       const told = { epoch, generation, at: new Date().toISOString(), ...found }
-      if (given.read === 'context' && found.answer?.status === 'ok') last = { at: told.at, answer: found.answer }
+      const good = found.answer?.status === 'ok'
+      if (given.read === 'context' || (given.read === 'whoami' && !good)) last = kept(last, told.at, good ? found.answer.result : null)
       return told
     } finally {
       if (running === mine) running = null
@@ -127,13 +129,5 @@ export default function activate(orca) {
       variables: Object.keys(process.env).sort(), settings: Object.fromEntries(Object.entries(told).map(([key, value]) => [key, value !== ''])),
       sawe: program !== null, folders: bases(told) !== null, tools: tools(path), workspace: { focused: focused !== null, matched: mine !== undefined, remote: Boolean(mine?.hostId && mine.hostId !== 'local') },
     }
-  })
-  orca.panels.handle('measure', async (input, { signal } = {}) => {
-    if (!['whoami', 'doctor', 'context'].includes(input?.read)) throw new Invalid('invalid request')
-    const { name, field, value } = READS[input.read]
-    const given = only(input, ['read', 'profile', ...(field ? [field] : [])])
-    const profile = checkProfile(given.profile), asked = value(given)
-    const { told, program, path } = await located()
-    return ask({ program, path, folders: bases(told), profile, name, value: asked, signal })
   })
 }

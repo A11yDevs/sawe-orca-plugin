@@ -34,6 +34,19 @@ export function before(view) {
 
 export const unread = (result) => Object.entries(result.sources ?? {}).filter(([, one]) => one.status === 'unavailable' || one.status === 'partial')
 
+/** Which of the three situations of a context that was read. */
+export const reading = (result) => (result.now?.next_kind === 'unavailable' ? 'E-11' : unread(result).length ? 'E-12' : 'E-13')
+
+/**
+ * The reading that is kept once another one ends: `result` is null if it failed. A whole one gives its place only to a whole one, and
+ * one without GitHub is never kept. `fresh`: it is whole and the newest, and a page that opens may show it without asking again.
+ */
+export function kept(last, at, result) {
+  const id = result && reading(result)
+  if (id === 'E-13' || (id === 'E-12' && !last?.whole)) return { at, answer: { result }, whole: id === 'E-13', fresh: id === 'E-13' }
+  return last && { ...last, fresh: false }
+}
+
 /** The situation, or null if the context changed meanwhile: then nothing of it may be shown. */
 export async function situation(view, ask) {
   const known = before(view)
@@ -62,7 +75,7 @@ export async function situation(view, ask) {
   const wrong = failure(context)
   if (wrong) return wrong
   const { result } = context.answer
-  const id = result.now?.next_kind === 'unavailable' ? 'E-11' : unread(result).length ? 'E-12' : 'E-13'
+  const id = reading(result)
   const found = { id, at: context.at, result }
   if (id === 'E-13') return found
   const doctor = await query('doctor')

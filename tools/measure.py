@@ -28,6 +28,7 @@ import shutil
 import subprocess
 import sys
 import termios
+import time
 from pathlib import Path
 from typing import Any
 
@@ -80,6 +81,25 @@ def yes(question: str, *, skips: bool = False) -> bool | None:
             return None
         print("Responda sim, não ou não testei." if skips else "Responda sim ou não.")
     return None if skips else False
+
+
+def associated(profile: str, target: str | None) -> bool:
+    """Associa o workspace em foco, como a pessoa faria no painel. Só há resposta para o que está associado."""
+    now = asked("view", {})
+    given = {"epoch": now.get("epoch"), "generation": now.get("generation"), "profile": profile, "target": target}
+    return (asked("associate", given) if now else {}).get("association") == {"profile": profile, "target": target}
+
+
+def reading(read: str) -> dict[str, Any]:
+    """Uma consulta, pelo mesmo pedido que o painel faz. Se ele também estiver consultando, espera a vez."""
+    found: dict[str, Any] = {}
+    for _ in range(20):
+        now = asked("view", {})
+        found = asked("ask", {"epoch": now.get("epoch"), "generation": now.get("generation"), "read": read})
+        if found.get("kind") not in ("stale", "busy", "cancelled"):
+            break
+        time.sleep(1)
+    return found
 
 
 def told(found: dict[str, Any]) -> str:
@@ -185,7 +205,11 @@ def configured(folder: Path) -> str | None:
         return "uma das duas pastas-base não é um caminho completo"
     if not found["sawe"]:
         return "não há um programa no Caminho da sawe informado"
-    who = asked("measure", {"read": "whoami", "profile": PROFILE})
+    if not (found["workspace"]["focused"] and found["workspace"]["matched"]) or found["workspace"]["remote"]:
+        return "é preciso um workspace desta máquina em foco no Orca"
+    if not associated(PROFILE, None):
+        return "o Orca não associou o workspace ao perfil de teste"
+    who = reading("whoami")
     if who.get("kind") == "foreign":
         return "a sawe de teste não respondeu: alguma das duas pastas-base é diferente da lista acima"
     return None if who.get("kind") == "answer" else f"a sawe de teste não respondeu ({who.get('kind', 'sem resposta')})"
@@ -214,6 +238,10 @@ def measure(report: dict[str, Any], folder: Path) -> None:
         return
     first = asked("environment", {})
     report["preferências já preenchidas ao carregar"] = any((first.get("settings") or {}).values()) if first else None
+    mine = asked("view", {}).get("association") or {}
+    if mine.get("profile") not in (None, PROFILE) and not yes("Este workspace já tem um trabalho associado no painel, e a medida troca essa associação. Continuar?"):
+        report["interrompido"] = "o workspace já tinha uma associação"
+        return
     wrong = configured(folder)
     if wrong is None:
         print("\nAs preferências da rodada anterior continuam no Orca, e a sawe de teste respondeu.")
@@ -246,12 +274,14 @@ def measure(report: dict[str, Any], folder: Path) -> None:
     if not target:
         report["interrompido"] = "nenhum trabalho foi informado"
         return
+    if not associated(PROFILE, target):
+        report["interrompido"] = "o Orca não associou o trabalho ao workspace em foco"
+        return
     for name, read in (("reconhecimento", "whoami"), ("diagnóstico", "doctor"), *((f"contexto {n}", "context") for n in (1, 2, 3))):
         print(f"Consultando: {name}…")
-        report[name] = told(asked("measure", {"read": read, "profile": PROFILE, **({"target": target} if read == "context" else {})}))
+        report[name] = told(reading(read))
     report["painel aberto pela CLI"] = orca("plugin", "open", KEY, "--panel", "sawe")[0] == 0
-    print(f"\nNo painel SAWE do Orca, que fica na barra lateral direita:\n  1. Informe o perfil {PROFILE} e escolha Usar este perfil.\n"
-          f"  2. Informe o trabalho {target} e escolha Associar.\n  3. Espere aparecer Consulta terminada.")
+    print(f"\nNo painel SAWE do Orca, que fica na barra lateral direita, o workspace já está associado a {target}. Espere aparecer Consulta terminada.")
     for name, question in (
             ("painel mostra o contexto", "Apareceram o próximo passo, os impedimentos, os achados, as operações e o que não se sabe, legíveis?"),
             ("legível no outro tema", "Troque o tema do Orca. O texto e os botões continuam legíveis?"),

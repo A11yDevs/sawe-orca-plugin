@@ -125,7 +125,7 @@ const ERRORS = {
   'E-03': () => ['A sawe não respondeu a tempo', ['O processo foi encerrado. Tente de novo.']],
   'E-04': () => ['A sawe respondeu algo que não é do contrato', ['Confira se a versão instalada é a 1.4.0 ou mais nova.']],
   'E-06': ({ codes: told }, view) => ['O perfil não reconhece o painel', [
-    ...told.map(code), `Configuração lida em ${view.folders.config}`, 'Corrija o perfil, ou troque de perfil abaixo.']],
+    ...told.map(code), `Configuração lida em ${view.folders.config}`, 'Corrija o perfil, ou escolha Trocar perfil.']],
   'E-08': ({ codes: told }) => ['A consulta ao trabalho foi negada', [
     ...told.map(code), 'Falta o opa nas pastas informadas em Settings > Plugins > SAWE, ou falta a política no domínio.']],
   'E-09': ({ codes: told }, view) => ['A consulta falhou', [...told.map(code), ...(/^#?\d+$/.test(view.association?.target ?? '')
@@ -184,9 +184,11 @@ function work(result, view, doctor) {
   const impediments = holds
     ? block(`Impedimentos (${holds.length})`, holds.length ? holds.map(([one, needs]) => `${code(one)}. Precisa de: ${NEEDS[needs] ?? needs}`) : ['Nenhum'])
     : block('Impedimentos', ['A resposta não diz se há impedimentos'])
-  return [next, impediments, findings(result.findings, Object.hasOwn(now.impediments ?? {}, 'findings_unknown')), operations(result.operations, none, view), unknown(result)]
+  return [next, impediments, findings(result.findings, Object.hasOwn(now.impediments ?? {}, 'findings_unknown')), operations(result.operations, none, view, result.reduced?.operations), unknown(result)]
 }
 
+const many = (one) => (Array.isArray(one) ? one.length : one)
+const REDUCED = { quotes: 'citações', records: 'pareceres substituídos', operations: 'operações terminadas', settled_findings: 'achados resolvidos, sem detalhes' }
 const name = (key) => String(key).split(':').at(-1)
 
 /** `unjudged`: SAWE read everything, and no review in force says whether there is something to correct. An empty list is no absence then. */
@@ -201,10 +203,12 @@ function findings(given, unjudged) {
   ])
 }
 
-function operations(given, none, view) {
+/** `apart`: those that the answer left out to be shorter. They ended, and are still operations of this work. */
+function operations(given, none, view, apart) {
   if (none) return block('Operações', [`Não se sabe: não há journal em ${view.folders.state}`])
   if (!Array.isArray(given?.items) || !['recorded', 'none_recorded'].includes(given.status)) return block('Operações', ['Não foi possível ler as operações'])
-  return block(`Operações (${given.items.length})`, given.items.length ? given.items.map((one) => ({
+  const out = apart ? many(apart) : 0
+  const items = given.items.map((one) => ({
     text: [
       one.purpose ? code(one.purpose) : one.capability ?? 'finalidade desconhecida',
       code(one.recorded_state ?? 'unknown'),
@@ -212,7 +216,9 @@ function operations(given, none, view) {
       ...(one.superseded_by ? [`superada por ${one.superseded_by}`] : []),
     ].join('; '),
     operation: one.id,
-  })) : ['Nenhuma operação registrada para este trabalho'])
+  }))
+  if (out) items.push(`${out === 1 ? 'Mais 1 terminada, que' : `Mais ${out} terminadas, que`} a resposta deixou de fora por tamanho`)
+  return block(`Operações (${given.items.length + (Number(out) || 0)})`, items.length ? items : ['Nenhuma operação registrada para este trabalho'])
 }
 
 function unknown(result) {
@@ -223,7 +229,7 @@ function unknown(result) {
     ...apart.map(([one, told]) => `Fonte ${source(one)}: ${code(told.status)}${told.why ? `, ${code(told.why)}` : ''}`),
     ...(result.gaps ?? []).map((one) => `${code(one.what)}: ${code(one.why)}`),
     ...(hidden ? ['Há uma razão que a resposta não traz'] : []),
-    ...(result.reduced ? [`A resposta foi encurtada: ${Object.entries(result.reduced).map(([one, count]) => `${one} ${count}`).join(', ')}`] : []),
+    ...(result.reduced ? [`A resposta foi encurtada: ${Object.entries(result.reduced).map(([one, count]) => `${REDUCED[one] ?? one}: ${many(count)}`).join(', ')}`] : []),
     ...(result.gaps ? [] : ['A resposta não diz que lacunas há']),
   ]
   return block('O que não se sabe', items.length ? items : ['Nenhuma lacuna foi dita'])
