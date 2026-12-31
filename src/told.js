@@ -11,7 +11,8 @@ const SAID = {
   CHECK_FAILED: 'uma verificação falhou',
 }
 const KIND = {
-  absent: 'A sawe não foi encontrada. Informe o caminho dela em Settings, no plugin SAWE.',
+  misconfigured: 'As pastas-base precisam ser caminhos completos. Corrija-as em Settings, no plugin SAWE.',
+  absent: 'A sawe não foi encontrada. Informe o caminho completo dela em Settings, no plugin SAWE.',
   foreign: 'A sawe respondeu algo que não é do contrato. Confira se a versão é a 1.4.0 ou mais nova.',
   timeout: 'A sawe não respondeu a tempo, e a consulta foi encerrada.',
   cancelled: 'A consulta foi cancelada.',
@@ -25,6 +26,7 @@ export function lines(read, found) {
   const { answer } = found
   if (read === 'doctor' && (answer.result ?? answer.details)?.checks) {
     const { checks } = answer.result ?? answer.details
+    if (!checks.length) return ['Nenhuma verificação veio na resposta']
     return checks.map((one) => `${one.check}: ${one.ok === true ? 'funciona' : one.ok === false ? 'falhou' : 'desconhecido'}`)
   }
   if (answer.status !== 'ok') return [`Sem resposta (${answer.status})`, ...codes(answer)]
@@ -35,10 +37,12 @@ export function lines(read, found) {
   const unread = Object.entries(result.sources ?? {}).filter(([, one]) => one.status === 'unavailable' || one.status === 'partial')
   // No journal is not an empty one: the folder may be the wrong one.
   const none = result.sources?.journal?.why === 'there is no journal yet'
+  // Nor is one that could not be read: then the list is empty and its status is unknown.
+  const known = !none && ['recorded', 'none_recorded'].includes(result.operations?.status) && Array.isArray(result.operations.items)
   return [
     ...(none ? [`Não há journal nesta pasta de estado: ${found.folders?.state ?? 'desconhecida'}. Confira se é a de quem coordena.`] : []),
     `Próximo: ${result.now?.next ?? 'desconhecido'} (${result.now?.next_kind ?? 'desconhecido'})`,
-    `Operações: ${!none && result.operations?.items ? result.operations.items.length : 'desconhecido'}`,
+    `Operações: ${known ? result.operations.items.length : 'desconhecido'}`,
     `Lacunas: ${result.gaps ? result.gaps.length : 'desconhecido'}`,
     ...unread.map(([name, one]) => `Fonte ${name}: ${one.status === 'partial' ? 'lida em parte' : 'não lida'}`),
   ]

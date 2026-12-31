@@ -9,7 +9,7 @@ function show(title, read, found) {
   // Text only: an answer may have what somebody else wrote.
   for (const line of lines(read, found)) list.append(Object.assign(document.createElement('li'), { textContent: line }))
   const when = Object.assign(document.createElement('p'), { textContent: `Lido em ${new Date(found.at).toLocaleTimeString('pt-BR')}, em ${(found.ms / 1000).toFixed(1)} s` })
-  const where = Object.assign(document.createElement('p'), { textContent: `Configuração em ${found.folders.config}; estado em ${found.folders.state}` })
+  const where = Object.assign(document.createElement('p'), { textContent: found.folders ? `Configuração em ${found.folders.config}; estado em ${found.folders.state}` : '' })
   at('told').append(Object.assign(document.createElement('h2'), { textContent: title }), list, when, where)
 }
 
@@ -20,17 +20,22 @@ at('ask').addEventListener('submit', async (event) => {
   at('go').setAttribute('aria-disabled', 'true') // and not disabled, which would take the focus from the button
   at('status').textContent = 'Consultando…'
   at('told').replaceChildren()
-  const input = { profile: at('profile').value.trim(), target: at('target').value.trim() }
+  const profile = at('profile').value.trim(), target = at('target').value.trim()
   let said = 'Consulta terminada.'
-  for (const [read, title] of READS) {
-    try {
-      show(title, read, await orca.plugin.request('read', { read, ...input }, { timeoutMs: 120_000 }))
-    } catch (error) {
-      said = `${title}: a consulta falhou (${error.code ?? 'desconhecido'}).`
-      break
+  let title = ''
+  try {
+    for (const [read, name] of READS) {
+      title = name
+      const found = await orca.plugin.request('read', { read, profile, ...(read === 'context' ? { target } : {}) }, { timeoutMs: 120_000 })
+      show(title, read, found)
+      // Whoever is not recognized is asked nothing else, and what is missing would be missing for the others.
+      if (read === 'whoami' && found.answer?.result?.recognized !== true) break
     }
+  } catch (error) {
+    said = `${title}: a consulta falhou (${error?.code ?? 'desconhecido'}).`
+  } finally {
+    at('status').textContent = said
+    at('go').removeAttribute('aria-disabled')
+    asking = false
   }
-  at('status').textContent = said
-  at('go').removeAttribute('aria-disabled')
-  asking = false
 })

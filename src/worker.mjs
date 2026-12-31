@@ -1,13 +1,12 @@
 // The worker of the plugin: it takes what the panel asks to `sawe`. It only reads.
-import { ask, bases, checkTarget, Invalid, locate, tools } from './sawe.mjs'
+import { ask, bases, checkProfile, checkTarget, Invalid, locate, tools } from './sawe.mjs'
 
-// What the panel may ask for, and with which value. It never says a command or the name of a capability.
+// What the panel may ask for, with which fields and which value. It never says a command or the name of a capability.
 const READS = {
-  whoami: { name: 'host.whoami@1', value: () => ({}) },
-  doctor: { name: 'host.doctor@1', value: () => ({}) },
-  context: { name: 'workflow.context@1', value: ({ target }) => ({ target: checkTarget(target), compact: true }) },
+  whoami: { name: 'host.whoami@1', fields: ['read', 'profile'], value: () => ({}) },
+  doctor: { name: 'host.doctor@1', fields: ['read', 'profile'], value: () => ({}) },
+  context: { name: 'workflow.context@1', fields: ['read', 'profile', 'target'], value: ({ target }) => ({ target: checkTarget(target), compact: true }) },
 }
-const FIELDS = ['read', 'profile', 'target']
 
 export default function activate(orca) {
   const located = async () => {
@@ -19,14 +18,13 @@ export default function activate(orca) {
 
   orca.panels.handle('read', async (input, { signal } = {}) => {
     const given = input ?? {}
-    if (typeof given !== 'object' || Object.keys(given).some((one) => !FIELDS.includes(one)) || !Object.hasOwn(READS, given.read)) {
-      throw new Invalid('invalid request')
-    }
-    const { name, value } = READS[given.read]
-    const asked = value(given)
+    if (typeof given !== 'object' || !Object.hasOwn(READS, given.read)) throw new Invalid('invalid request')
+    const { name, fields, value } = READS[given.read]
+    if (Object.keys(given).some((one) => !fields.includes(one))) throw new Invalid('invalid request')
+    const profile = checkProfile(given.profile), asked = value(given)
     const { told, program, path } = await located()
     const folders = bases(told)
-    const found = await ask({ program, path, folders, profile: given.profile, name, value: asked, signal })
+    const found = await ask({ program, path, folders, profile, name, value: asked, signal })
     return { at: new Date().toISOString(), folders, ...found }
   })
 
@@ -39,7 +37,7 @@ export default function activate(orca) {
     return {
       api: orca.api, runtime: { node: process.versions.node ?? null, bun: process.versions.bun ?? null }, platform: process.platform,
       variables: Object.keys(process.env).sort(), settings: Object.fromEntries(Object.entries(told).map(([key, value]) => [key, value !== ''])),
-      sawe: program !== null, tools: tools(path), workspace: { focused: focused !== null, matched: mine !== undefined, remote: Boolean(mine?.hostId && mine.hostId !== 'local') },
+      sawe: program !== null, folders: bases(told) !== null, tools: tools(path), workspace: { focused: focused !== null, matched: mine !== undefined, remote: Boolean(mine?.hostId && mine.hostId !== 'local') },
     }
   })
 }

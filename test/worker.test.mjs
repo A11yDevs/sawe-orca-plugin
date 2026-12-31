@@ -30,15 +30,23 @@ test('each reading becomes its query', async () => {
   assert.equal((await read({ read: 'whoami', profile: 'demo' }, {})).answer.capability, 'host.whoami@1')
   const set = await plugin({ sawe: program, config: '/c', state: '/s' }).read({ read: 'whoami', profile: 'demo' }, {})
   assert.deepEqual(set.folders, { config: '/c', state: '/s' })
+  // A preference that is wrong is not a request that is wrong.
+  const wrong = plugin({ sawe: program, config: 'relativa' }), told = await wrong.read({ read: 'whoami', profile: 'demo' })
+  assert.deepEqual([told.kind, told.folders, (await wrong.environment()).folders], ['misconfigured', null, false])
+  assert.match(lines('whoami', told).join(), /caminhos completos/)
   assert.equal((await plugin({ sawe: '/nada' }).read({ read: 'whoami', profile: 'demo' }, {})).kind, 'absent')
 })
 
 test('the panel chooses no capability, consumer or option', async () => {
   const { read } = plugin({ sawe: program })
   for (const given of [null, {}, { read: 'workflow.context@1' }, { read: 'constructor' }, { read: 'whoami', name: 'x' }, { read: 'whoami', consumer: 'coordinator' },
-    { read: 'whoami', mode: 'x' }, { read: 'context', profile: 'demo' }, { read: 'context', profile: 'demo', target: 'a\nb' }, { read: 'whoami', profile: '--mode' }]) {
+    { read: 'whoami', mode: 'x' }, { read: 'whoami', target: 'A/B#1' }, { read: 'doctor', target: 'A/B#1' }, { read: 'context', profile: 'demo' }, { read: 'context', profile: 'demo', target: 'a\nb' }, { read: 'whoami', profile: '--mode' }]) {
     await assert.rejects(read(given && { profile: 'demo', ...given }, {}), { code: 'invalid_params' }, JSON.stringify(given))
   }
+  // refused before anything is read of the machine
+  const untouched = {}
+  activate({ host: { call: () => assert.fail('it asked Orca') }, panels: { handle: (name, run) => { untouched[name] = run } } })
+  await assert.rejects(untouched.read({ read: 'whoami', profile: 'a b' }), { code: 'invalid_params' })
 })
 
 test('the measure has no value, path or branch', async () => {
@@ -54,12 +62,16 @@ test('an unknown code is shown, and an error does not become an empty context', 
   assert.deepEqual(lines('context', answer({ status: 'denied', reasons: [{ code: 'NOVO' }] })), ['Sem resposta (denied)', 'NOVO'])
   assert.match(lines('context', answer({ status: 'denied', reasons: [{ code: 'POLICY_UNAVAILABLE' }] }))[1], /opa/)
   assert.deepEqual(lines('context', answer({ status: 'ok', result: {} })), ['Próximo: desconhecido (desconhecido)', 'Operações: desconhecido', 'Lacunas: desconhecido'])
+  const read = (status, journal = 'read') => lines('context', answer({ status: 'ok', result: { operations: { status, items: [] }, sources: { journal: { status: journal } } } })).join()
+  assert.match(read('unknown', 'unavailable'), /Operações: desconhecido.*Fonte journal: não lida/) // PN-14
+  assert.match(read('none_recorded'), /Operações: 0/)
+  assert.deepEqual(lines('doctor', answer({ status: 'ok', result: { checks: [] } })), ['Nenhuma verificação veio na resposta'])
   const none = lines('context', { folders: { config: '/c', state: '/s' }, ...answer({ status: 'ok', result: { operations: { items: [] }, sources: { journal: { status: 'read', why: 'there is no journal yet' } } } }) })
   assert.match(none[0], /Não há journal.*\/s/)
   assert.ok(none.includes('Operações: desconhecido'))
   assert.match(lines('whoami', answer({ status: 'ok', result: { recognized: false, why: 'UNKNOWN_CONSUMER' } })).join(), /não reconhecido.*panel/)
   assert.deepEqual(lines('doctor', answer({ status: 'blocked', details: { checks: [{ check: 'gh-auth', ok: false }] } })), ['gh-auth: falhou'])
-  for (const kind of ['absent', 'foreign', 'timeout', 'cancelled', 'outro']) assert.equal(lines('context', { kind }).length, 1)
+  for (const kind of ['absent', 'misconfigured', 'foreign', 'timeout', 'cancelled', 'outro']) assert.equal(lines('context', { kind }).length, 1)
 })
 
 test('nothing in the plugin records, uses the network or reads HTML', () => {

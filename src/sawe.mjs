@@ -40,15 +40,15 @@ export function locate({ sawe = '', folders = '' } = {}, env = process.env) {
 
 /**
  * The base folders of configuration and state, always told to sawe: Orca does not pass them on, and sawe would silently read another journal.
- * A relative one is refused, because sawe would read it from wherever it was started.
+ * Null if one is relative, because sawe would read it from wherever it was started. It is a preference that is wrong, and not a request.
  */
 export function bases({ config = '', state = '' } = {}) {
   const one = (given, usual) => {
     const path = home(given.trim() || usual)
-    if (!isAbsolute(path)) throw new Invalid('a base folder must be absolute')
-    return path
+    return isAbsolute(path) ? path : null
   }
-  return { config: one(config, '~/.config'), state: one(state, '~/.local/state') }
+  const found = { config: one(config, '~/.config'), state: one(state, '~/.local/state') }
+  return found.config && found.state ? found : null
 }
 
 /**
@@ -78,7 +78,8 @@ export function checkTarget(target) {
 function contract(name, text) {
   try {
     const told = JSON.parse(text)
-    return told?.protocol === 1 && told.capability === name && typeof told.status === 'string' ? told : null
+    if (told?.protocol !== 1 || told.capability !== name || typeof told.status !== 'string') return null
+    return told.status === 'ok' && (typeof told.result !== 'object' || told.result === null) ? null : told
   } catch {
     return null
   }
@@ -86,7 +87,7 @@ function contract(name, text) {
 
 /**
  * Asks one query. It always resolves with `{ kind, ms }`: `answer`, with `answer` and `exit`, also when sawe refuses or fails;
- * `absent`, if there is no program; `timeout`; `cancelled`; and `foreign`, if the output is not of the contract or is too long.
+ * `cancelled`; `misconfigured`, if `folders` is null; `absent`, if there is no program; `timeout`; and `foreign`, if the output is not of the contract or is too long.
  */
 export function ask({ program, path, folders, profile, name, value = {}, env = process.env, timeoutMs = LIMITS.timeoutMs, bytes = LIMITS.bytes, signal }) {
   if (!QUERIES.includes(name)) throw new Invalid('unknown query')
@@ -115,12 +116,15 @@ export function ask({ program, path, folders, profile, name, value = {}, env = p
       done(kind)
     }
     const cancel = () => stop('cancelled')
-    if (!program) return done('absent')
+    // What was cancelled is of nobody any more, whatever else is wrong.
     if (signal?.aborted) return done('cancelled')
+    if (!folders) return done('misconfigured')
+    if (!program) return done('absent')
     const { ...given } = env
     for (const one of NOT_OURS) delete given[one]
+    Object.assign(given, { PATH: path, XDG_CONFIG_HOME: folders.config, XDG_STATE_HOME: folders.state }, login(folders.config, given))
     try {
-      child = spawn(program, args, { env: { ...given, PATH: path, XDG_CONFIG_HOME: folders.config, XDG_STATE_HOME: folders.state, ...login(folders.config, given) }, stdio: ['ignore', 'pipe', 'ignore'], detached: true })
+      child = spawn(program, args, { env: given, stdio: ['ignore', 'pipe', 'ignore'], detached: true })
     } catch {
       return done('absent')
     }
