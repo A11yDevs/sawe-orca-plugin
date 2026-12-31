@@ -1,0 +1,36 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SAWE_REQUIRE: '1'
+      SAWE_REPO: ${{ github.workspace }}/sawe
+      SAWE_PYTHON: ${{ github.workspace }}/venv/bin/python
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: A11yDevs/sawe
+          ref: db1383d3ca0e2e706605f834cab1933bc656c7d8
+          path: sawe
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: open-policy-agent/setup-opa@v2
+        with:
+          version: '1.23.2'
+      - run: python -m venv venv && venv/bin/pip install ./sawe
+      - run: npm test
+      - run: python tools/measure.py

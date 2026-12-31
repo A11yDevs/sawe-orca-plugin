@@ -1,0 +1,36 @@
+{
+  "$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schemas/plugins/orca-plugin.v2.schema.json",
+  "manifestVersion": 2,
+  "execution": "trusted-worker",
+  "id": "sawe",
+  "name": "SAWE",
+  "version": "0.0.1",
+  "description": "Painel somente leitura: o que o SAWE sabe sobre o trabalho deste workspace.",
+  "license": "MIT",
+  "repository": "https://github.com/A11yDevs/sawe-orca-plugin",
+  "engines": { "orca": ">=1.4.291" },
+  "pluginApi": 1,
+  "main": "src/worker.mjs",
+  "contributes": {
+    "panels": [{ "id": "sawe", "title": "SAWE", "icon": "activity", "entry": "src/panel.html" }],
+    "settings": [
+      {
+        "key": "sawe",
+        "title": "Caminho da sawe",
+        "description": "Caminho completo do programa. Vazio: procura nas pastas abaixo. No terminal, `command -v sawe` mostra o caminho.",
+        "type": "string",
+        "maxLength": 1024,
+        "placeholder": "/Users/voce/.venvs/sawe/bin/sawe"
+      },
+      {
+        "key": "folders",
+        "title": "Pastas das ferramentas",
+        "description": "Onde a sawe acha opa, gh e orca, separadas por dois-pontos. Somam-se às do Orca, à pasta da sawe, a /opt/homebrew/bin e a /usr/local/bin.",
+        "type": "string",
+        "maxLength": 4096,
+        "placeholder": "/opt/homebrew/bin:/Users/voce/bin"
+      }
+    ]
+  },
+  "capabilities": [{ "kind": "workspace:read" }, { "kind": "settings:own" }]
+}

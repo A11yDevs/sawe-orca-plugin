@@ -1,0 +1,118 @@
+// The client of `sawe`: one query per process, with a list of arguments and no shell. Nothing here knows Orca.
+import { spawn } from 'node:child_process'
+import { accessSync, constants, statSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { delimiter, dirname, isAbsolute, join } from 'node:path'
+
+export const CONSUMER = 'panel'
+// Queries only. What records is not here, and the option that lets something be recorded is never passed.
+export const QUERIES = Object.freeze([
+  'host.whoami@1', 'host.doctor@1', 'workflow.context@1', 'workflow.status@1', 'workflow.operation@1'])
+export const LIMITS = Object.freeze({ timeoutMs: 110_000, bytes: 900 * 1024 }) // Orca waits up to 120 s and takes up to 1 MiB
+const USUAL = ['/opt/homebrew/bin', '/usr/local/bin']
+const PROFILE = /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/
+// They are of Orca's own process, and change how other programs start.
+const NOT_OURS = ['ELECTRON_RUN_AS_NODE', 'BUN_BE_BUN', 'BUN_OPTIONS']
+
+export class Invalid extends Error {
+  code = 'invalid_params'
+}
+
+const home = (path) => (path === '~' || path.startsWith('~/') ? join(homedir(), path.slice(1)) : path)
+
+function runs(path) {
+  try {
+    accessSync(path, constants.X_OK)
+    return statSync(path).isFile()
+  } catch {
+    return false
+  }
+}
+
+/** The program, or null, and the PATH that it is given. A relative folder is ignored: it would be of whoever calls. */
+export function locate({ sawe = '', folders = '' } = {}, env = process.env) {
+  const given = folders.split(delimiter).map((one) => home(one.trim()))
+  const all = (first = []) => [...new Set([...first, ...given, ...(env.PATH ?? '').split(delimiter), ...USUAL])].filter((one) => isAbsolute(one))
+  const told = home(sawe.trim())
+  const program = told ? (isAbsolute(told) && runs(told) ? told : null) : (all().map((one) => join(one, 'sawe')).find(runs) ?? null)
+  return { program, path: all(program ? [dirname(program)] : []).join(delimiter) }
+}
+
+/** Which tools that PATH has. */
+export const tools = (path) => Object.fromEntries(['opa', 'gh', 'orca'].map((name) => [name, path.split(delimiter).some((one) => runs(join(one, name)))]))
+
+export function checkProfile(profile) {
+  if (typeof profile !== 'string' || profile.length > 128 || !PROFILE.test(profile)) throw new Invalid('invalid profile')
+  return profile
+}
+
+export function checkTarget(target) {
+  // The form of a target is of the domain. Only what is no name is refused here.
+  if (typeof target !== 'string' || target.length > 256 || !target.trim() || /[\u0000-\u001f\u007f]/.test(target)) throw new Invalid('invalid target')
+  return target.trim()
+}
+
+/** The answer, if the output is one of the contract to this query. A usage error is JSON too, and is not one. */
+function contract(name, text) {
+  try {
+    const told = JSON.parse(text)
+    return told?.protocol === 1 && told.capability === name && typeof told.status === 'string' ? told : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Asks one query. It always resolves with `{ kind, ms }`: `answer`, with `answer` and `exit`, also when sawe refuses or fails;
+ * `absent`, if there is no program; `timeout`; `cancelled`; and `foreign`, if the output is not of the contract or is too long.
+ */
+export function ask({ program, path, profile, name, value = {}, env = process.env, timeoutMs = LIMITS.timeoutMs, bytes = LIMITS.bytes, signal }) {
+  if (!QUERIES.includes(name)) throw new Invalid('unknown query')
+  const args = ['--profile', checkProfile(profile), '--consumer', CONSUMER, name, JSON.stringify(value)]
+  const began = Date.now()
+  return new Promise((resolve) => {
+    let child, timer, size = 0, ended = false
+    const chunks = []
+    const kill = () => {
+      try {
+        process.kill(-child.pid, 'SIGKILL') // the group: sawe may be waiting for gh or orca
+      } catch {
+        child?.kill('SIGKILL')
+      }
+    }
+    const done = (kind, more = {}) => {
+      if (ended) return
+      ended = true
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', cancel)
+      resolve({ kind, ms: Date.now() - began, ...more })
+    }
+    const stop = (kind) => {
+      if (ended) return
+      kill()
+      done(kind)
+    }
+    const cancel = () => stop('cancelled')
+    if (!program) return done('absent')
+    if (signal?.aborted) return done('cancelled')
+    const { ...given } = env
+    for (const one of NOT_OURS) delete given[one]
+    try {
+      child = spawn(program, args, { env: { ...given, PATH: path }, stdio: ['ignore', 'pipe', 'ignore'], detached: true })
+    } catch {
+      return done('absent')
+    }
+    child.on('error', () => done('absent'))
+    child.stdout?.on('data', (chunk) => {
+      size += chunk.length
+      if (size > bytes) stop('foreign')
+      else chunks.push(chunk)
+    })
+    child.on('close', (exit) => {
+      const answer = contract(name, Buffer.concat(chunks).toString('utf8'))
+      done(answer ? 'answer' : 'foreign', answer ? { answer, exit } : { exit })
+    })
+    timer = setTimeout(() => stop('timeout'), timeoutMs)
+    signal?.addEventListener('abort', cancel, { once: true })
+  })
+}
