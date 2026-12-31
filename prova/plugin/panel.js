@@ -65,5 +65,12 @@ orca.plugin.on('slow', async () => {
   } catch (error) {
     outcome = { epoch: null, code: code(error) }
   }
-  await tell('slow', outcome) // to the worker that there is now, which may be another
+  // To the worker that there is now, which may be another, and may still be starting.
+  for (let turn = 0; turn < 20; turn += 1) {
+    try {
+      return await tell('slow', outcome)
+    } catch {
+      await wait(500)
+    }
+  }
 })

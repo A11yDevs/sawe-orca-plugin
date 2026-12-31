@@ -140,7 +140,10 @@ class Plugin:
 
     def waited(self, about: str, since: int, seconds: int) -> dict[str, Any] | None:
         for _ in range(seconds):
-            found = self.told(about, since)
+            try:
+                found = self.told(about, since)
+            except Stop:  # um worker que acabou de ser reiniciado pode ainda recusar
+                found = []
             if found:
                 return found[0]
             time.sleep(1)
@@ -309,7 +312,9 @@ def or8(plugin: Plugin) -> Parts:
     another = plugin.ask("who")["epoch"] != before
     if not another:
         raise Stop("o worker continuou o mesmo")
-    return {"resposta": found is not None and found["code"] is not None, "o painel recebeu": "nada" if found is None else code(found["code"]) if found["code"] else "uma resposta"}
+    if found is None:  # ele pode ter recebido o erro sem conseguir contar
+        raise Stop("o painel não disse o que recebeu")
+    return {"resposta": found["code"] is not None, "o painel recebeu": code(found["code"]) if found["code"] else "uma resposta"}
 
 
 def or9(plugin: Plugin) -> Parts:
@@ -360,8 +365,9 @@ def or6(plugins: list[Plugin]) -> Parts:
     for name, plugin in zip(("com", "sem"), plugins):
         alive[name] = plugin.ask("who")["epoch"] == begun[name]
     quiet = measure.yes("O painel ficou fechado o tempo todo?")
-    good = not slept and quiet
-    return {"resposta": alive["com"] if good else None, "com item, o worker continuou": alive["com"], "sem item, o worker continuou": alive["sem"],
+    why = ("o Mac dormiu" if slept else "o painel não ficou fechado" if not quiet else
+           "o worker sem item também continuou, e não se sabe se foi o item que manteve o outro" if alive["com"] and alive["sem"] else None)
+    return {"resposta": None if why else alive["com"], **({"motivo": why} if why else {}), "com item, o worker continuou": alive["com"], "sem item, o worker continuou": alive["sem"],
             "o item apareceu": shown, "o Mac dormiu": slept, "o painel ficou fechado": quiet}
 
 

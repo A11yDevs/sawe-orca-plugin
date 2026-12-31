@@ -44,7 +44,8 @@ O script retira os plugins no fim, também se for interrompido com Ctrl-C, e apa
 
 - **Não testado** nunca vale como não. O motivo vem ao lado.
 - **OR-1:** um terminal que abre ou fecha também gera aviso. Os avisos repetidos do mesmo workspace são contados à parte e não reprovam.
-- **OR-6:** a resposta é a do plugin com o item. A do que não tem item vem ao lado, porque o roteiro só diz que ele *pode* ser encerrado.
+- **OR-6:** a resposta é a do plugin com o item. A do que não tem item vem ao lado. Se os dois continuarem vivos, o resultado é não testado: não se sabe se foi o item que manteve o worker.
+- **OR-8:** se o painel não conseguir contar o que recebeu, o resultado é não testado, porque ele pode ter recebido o erro.
 - **OR-7:** se as duas notificações aparecerem, fica provado só que a API não errou nesses dois casos. Se ela avisa quando *não* entrega não é testado.
 - **Outra máquina:** a OR-3 diz quantos workspaces de outra máquina havia. Com zero, esse caso não foi testado.
 

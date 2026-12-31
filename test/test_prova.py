@@ -125,6 +125,20 @@ class Probe(unittest.TestCase):
             with self.subTest(question):
                 self.assertEqual(self.run_it(question, **answers)[question], "não testado")
 
+    def test_a_worker_that_takes_long_to_start_again(self):
+        self.assertEqual(self.run_it("OR-8", wrong=["slow-start"])["OR-8"], "sim")
+        self.assertIn("o painel recebeu: unavailable", self.report)
+
+    def test_a_page_that_cannot_tell_is_not_a_no(self):
+        self.assertEqual(self.run_it("OR-8", wrong=["mute"])["OR-8"], "não testado")
+        self.assertIn("motivo: o painel não disse o que recebeu", self.report)
+
+    def test_both_workers_alive_do_not_prove_the_item(self):
+        self.assertEqual(self.run_it("OR-6", wrong=["none-stops"])["OR-6"], "não testado")
+        self.assertIn("motivo: o worker sem item também continuou", self.report)
+        for name in ("com", "sem"):
+            self.assertIn(f"{name} item, o worker continuou: sim", self.report)
+
     def test_only_the_permissions_of_the_chosen_questions(self):
         kinds = lambda *chosen: [[one["kind"] for one in given["capabilities"]] for given in prova.manifests(set(chosen))]  # noqa: E731
         self.assertEqual(kinds("OR-4", "OR-5", "OR-8"), [[]])

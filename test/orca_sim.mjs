@@ -50,6 +50,7 @@ async function worker(plugin) {
   return mine
 }
 async function request(plugin, name, input, panel) {
+  if (Date.now() < plugin.starting || (wrong.has('mute') && name === 'tell')) throw failure('unavailable')
   const mine = await worker(plugin)
   if (!mine.handlers[name]) throw failure('unknown_method')
   let fail
@@ -64,6 +65,7 @@ async function request(plugin, name, input, panel) {
 function stop(plugin) {
   const old = plugin.worker
   plugin.worker = null
+  plugin.starting = wrong.has('slow-start') ? Date.now() + 40 : 0 // ms, while nobody is answered
   if (!old) return
   old.dead = true
   for (const fail of old.pending) fail(failure('unavailable'))
@@ -99,7 +101,11 @@ function page(plugin, window) {
     plugin: {
       on: (name, run) => { (mine.posts[name] ??= []).push(run) },
       request: async (name, input) => {
-        if (name === 'slow' && wrong.has('stale')) { const { epoch } = await request(plugin, 'who', {}, mine.id); await settle(); return { epoch } }
+        if (name === 'slow' && wrong.has('stale')) { // the answer of the old worker comes after it is gone
+          const { epoch } = await request(plugin, 'who', {}, mine.id), old = plugin.worker
+          while (plugin.worker === old) await settle()
+          return { epoch }
+        }
         return request(plugin, name, input, mine.id)
       },
     },
@@ -183,7 +189,7 @@ const person = {
   async closed(minutes) { // the panel is closed, and that time goes by
     for (const plugin of plugins.values()) {
       plugin.pages = []
-      if (minutes > 5 && (wrong.has('all-stop') || !plugin.manifest.contributes.statusBarItems)) stop(plugin)
+      if (minutes > 5 && !wrong.has('none-stops') && (wrong.has('all-stop') || !plugin.manifest.contributes.statusBarItems)) stop(plugin)
     }
   },
   async world() { return { clipboard: world.clipboard, opened: world.opened, notified: world.notified, loaded: plugins.size } },
