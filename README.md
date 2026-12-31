@@ -1,2 +1,25 @@
-# sawe-orca-plugin
-Read-only SAWE panel for Orca: next step, blockers and operations for the work open in your workspace.
+# SAWE for Orca
+
+A side panel for [Orca](https://github.com/stablyai/orca) that shows what [SAWE](https://github.com/A11yDevs/sawe) knows about the work open in your workspace: next step, blockers, findings, operations and what is still unknown.
+
+**Status:** in development, with no published release and not yet tested in Orca. Part of the [SAWE 1.4.0](https://github.com/A11yDevs/sawe/issues/170) plan.
+
+## What it does
+
+- Queries the `sawe` installed on your machine and displays the answer.
+- Read-only. It does not record anything, dispatch agents, publish or merge.
+- Optional for using SAWE: the command line offers the same queries.
+
+## Requirements
+
+- Orca 1.4.291 or later, desktop app.
+- SAWE 1.4.0, not yet released, with a profile that declares the `panel` consumer.
+- `opa`, `gh` and `orca` installed, with `gh` authenticated.
+
+## Security
+
+The plugin runs `sawe` in a process with your account's privileges. This is not isolation, and Orca asks for your approval before enabling it. The plugin does not request or store credentials.
+
+## Development
+
+JavaScript, with no runtime dependencies and no build step. The specification is under review in [SAWE PR 194](https://github.com/A11yDevs/sawe/pull/194).
