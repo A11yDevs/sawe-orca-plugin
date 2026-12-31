@@ -8,7 +8,7 @@ Roteiro do mantenedor (especificação do painel, §7). Só lê. O que você nã
 python3 tools/accept.py
 ```
 
-Ele confere sozinho os passos de instalar, quando o Orca deixa ler o que precisa. Lê este documento, troca o que está entre chaves pelos seus valores, mostra o que a CLI responde para comparar com o painel, guarda cada resposta e monta o relato no fim. Rode-o no terminal do coordenador, e faça os passos fora dele: no Orca, ou em outra janela do terminal.
+Ele confere sozinho os passos 1, 2 e 4 de instalar, quando o Orca deixa ler o que precisa. O passo 3 é sempre seu, porque só o painel mostra o que ele leu. Lê este documento, troca o que está entre chaves pelos seus valores, mostra o que a CLI responde para comparar com o painel, guarda cada resposta e monta o relato no fim. Rode-o no terminal do coordenador, e faça os passos fora dele: no Orca, ou em outra janela do terminal.
 
 O repositório é público: no relato não entram caminhos, contas, tokens, títulos nem conteúdo do journal.
 
@@ -30,7 +30,7 @@ Não serve de aceite: a `sawe` não era a wheel candidata, não havia journal, e
 
 ## O que o aceite já mostrou
 
-Feito em 31/12/2026 no Mac do mantenedor. Ele respondeu às conferências 7 a 10; as outras foram de um agente, com cliques na tela e `orca plugin shot`: plugin no commit `41310fe`, instalado do repositório, Orca 1.4.326 e SAWE no commit `6808261`. A configuração e o journal eram cópias, em pastas próprias, com operações reais do coordenador.
+Feito em 31/12/2026 no Mac do mantenedor. Ele respondeu às conferências 7 a 10; as outras foram de um agente, com cliques na tela e `orca plugin shot`: plugin 0.0.1 no commit `41310fe`, instalado do repositório, Orca 1.4.326 com `pluginApi` 1, SAWE 1.3.0 no commit `6808261` da `main`, sem wheel, e `a11ydevs-ctk` 0.3.0, SHA-256 `52ed0565cb0c119a14bdd0125c664a881507809c3d5c5831e71bfdbce66723d1`. A configuração e o journal eram cópias, em pastas próprias, com operações reais do coordenador.
 
 | # | Resultado |
 | --- | --- |

@@ -44,6 +44,7 @@ def one(name):
     return {"version": d.version, "url": json.loads(d.read_text("direct_url.json") or "{}")}
 print(json.dumps({"sawe": one("sawe-engine"), "ctk": one("a11ydevs-ctk")}))
 """
+CHANGED = " com mudanças"
 
 
 class Stopped(Exception):
@@ -84,7 +85,7 @@ def ran(*words: str, timeout: int = 150) -> str:
 
 def commit(folder: str) -> str | None:
     head = ran("git", "-C", folder, "rev-parse", "HEAD")
-    return head and head + (" com mudanças" if ran("git", "-C", folder, "status", "--porcelain", "--untracked-files=no") else "") or None
+    return head and head + (CHANGED if ran("git", "-C", folder, "status", "--porcelain", "--untracked-files=no") else "") or None
 
 
 def installed(program: str) -> dict[str, Any]:
@@ -200,9 +201,12 @@ def copies() -> tuple[dict[str, Any] | None, bool]:
 def preferences(key: str) -> dict[str, Any] | None:
     """As preferências que o Orca guardou para este plugin, só lidas. None, se a pasta do Orca não for a esperada."""
     given = os.environ.get("ORCA_USER_DATA_PATH")
-    mac, linux = Path.home() / "Library/Application Support/orca", Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "orca"
-    data = (Path(given) if given else mac if sys.platform == "darwin" else linux) / "plugins-data"
-    if not data.is_dir():
+    usual = Path.home() / ("Library/Application Support" if sys.platform == "darwin" else ".config")
+    # XDG_CONFIG_HOME pode ser só da sawe deste terminal: ela só vale para o Orca se ele guarda algo ali.
+    base = os.environ.get("XDG_CONFIG_HOME") if sys.platform != "darwin" else None
+    places = [Path(given)] if given else [*([Path(base) / "orca"] if base else []), usual / "orca"]
+    data = next((one / "plugins-data" for one in places if (one / "plugins-data").is_dir()), None)
+    if data is None:
         return None
     try:
         found = json.loads((data / key / "settings.json").read_text(encoding="utf-8"))
@@ -211,6 +215,17 @@ def preferences(key: str) -> dict[str, Any] | None:
     except (OSError, ValueError):
         return None
     return found if isinstance(found, dict) else None
+
+
+def place(given: str) -> Path | None:
+    """O caminho de uma preferência, como o plugin o lê: aceita ~, e recusa um relativo."""
+    path = Path.home() / given[2:] if given.startswith("~/") else Path.home() if given == "~" else Path(given)
+    return path.resolve() if path.is_absolute() else None
+
+
+def reason(lacks: list[str]) -> str:
+    """O que faltou, para o relatório, que é público: sem os caminhos, que vêm depois de dois-pontos ou de um ponto."""
+    return "; ".join(["conferido pelo script", *(re.split(r": |\. ", line)[0].rstrip(".") for line in lacks)])
 
 
 def checked(name: str, values: dict[str, str], profile: str) -> tuple[bool | None, list[str]]:
@@ -225,6 +240,8 @@ def checked(name: str, values: dict[str, str], profile: str) -> tuple[bool | Non
         return False, ["O SAWE ainda não está instalado no Orca." + (" Só a versão de teste está carregada." if testing else "")]
     if name == "I1":
         wrong = ["A versão de teste ainda está carregada: retire-a com o primeiro comando."] if testing else []
+        if values.get("mudanças"):
+            wrong.append("O código do plugin nesta pasta tem mudanças sem commit. O instalado não as tem: guarde-as em um commit, ou desfaça-as, e rode de novo.")
         found = (installed_one.get("source") or {}).get("resolvedCommit")
         # Sem os objetos do git não se sabe o que cada commit executa: aí só vale o mesmo commit.
         if found and found != values["commit"] and not (code(found) and code(found) == code(values["commit"])):
@@ -241,9 +258,12 @@ def checked(name: str, values: dict[str, str], profile: str) -> tuple[bool | Non
         has = kept.get(key)
         if not isinstance(has, str) or not has.strip():
             wrong.append(f"{title} está vazio. O valor é {wanted}")
-        elif Path(has.strip()).resolve() != Path(wanted).resolve():
+        elif place(has.strip()) is None:
+            wrong.append(f"{title} não é um caminho completo: {has.strip()}. O valor é {wanted}")
+        elif place(has.strip()) != Path(wanted).resolve():
             wrong.append(f"{title} é outro: {has.strip()}. O valor é {wanted}")
-    return not wrong, wrong
+    # O arquivo diz o que o Orca guardou, e não o que o painel lê: no passo 3, só a pessoa vê o painel.
+    return (False, wrong) if wrong else (True if name == "I2" else None, [])
 
 
 def helped(number: str, profile: str, target: str) -> list[str]:
@@ -270,11 +290,18 @@ def code(one: str) -> str:
 def accepted(before: str) -> str:
     """O commit que se aceita: o das respostas guardadas, se o plugin ainda é o mesmo. O roteiro e os scripts podem mudar."""
     if ran("git", "-C", str(FOLDER), "status", "--porcelain", "--", *CODE):
-        return commit(str(FOLDER)) or "commit desconhecido"
+        return f"{ran('git', '-C', str(FOLDER), 'rev-parse', 'HEAD') or 'commit desconhecido'}{CHANGED}"
     old = before.rpartition(", ")[2]
     if old and code(old) and code(old) == code("HEAD"):
         return old
     return ran("git", "-C", str(FOLDER), "rev-parse", "HEAD") or "commit desconhecido"
+
+
+def expected(state: dict[str, Any]) -> dict[str, str]:
+    """O que se espera achar no Orca."""
+    config, folder = bases()
+    told = state["combination"][PLUGIN].rpartition(", ")[2]
+    return {"commit": told.removesuffix(CHANGED), "mudanças": "sim" if told.endswith(CHANGED) else "", "sawe": program(), "config": config, "estado": folder}
 
 
 def undo(number: str) -> list[str]:
@@ -331,8 +358,7 @@ def recheck(state: dict[str, Any]) -> None:
     answers = state["answers"]
     if "13" in answers:  # o plugin já foi desligado
         return
-    config, folder = bases()
-    values = {"commit": state["combination"][PLUGIN].rpartition(", ")[2].split()[0], "sawe": program(), "config": config, "estado": folder}
+    values = expected(state)
     for name in ("I1", "I2", "I3"):
         if answers.get(name, {}).get("answer") == "sim" and checked(name, values, "")[0] is False:
             del answers[name]
@@ -349,9 +375,7 @@ def run(state: dict[str, Any], script: list[dict[str, str]]) -> None:
     if not measure.PROFILES.fullmatch(f"{profile}.json") or not target:
         print("Sem um perfil e um trabalho não dá para conferir. Nada foi respondido.")
         raise Stopped
-    config, folder = bases()
-    values = {"plugin": str(FOLDER), "commit": state["combination"][PLUGIN].rpartition(", ")[2].split()[0], "sawe": program(),
-              "config": config, "estado": folder, "perfil": profile, "trabalho": target, "casa": str(Path.home())}
+    values = {**expected(state), "plugin": str(FOLDER), "perfil": profile, "trabalho": target, "casa": str(Path.home())}
     print("\nDeixe esta janela aberta e faça cada passo fora dela, onde ele disser. Depois volte e responda. Com parar, dá para continuar outra hora.")
     for one in pending:
         name = one["name"]
@@ -367,7 +391,7 @@ def run(state: dict[str, Any], script: list[dict[str, str]]) -> None:
                 break
             right, lacks = checked(name, values, profile)
         if right is not None:
-            state["answers"][name] = {"answer": "sim" if right else answer, "note": "conferido pelo script"}
+            state["answers"][name] = {"answer": "sim" if right else answer, "note": reason(lacks)}
             save(state)
             if right:
                 print("Conferi sozinho: está certo.")
@@ -385,11 +409,12 @@ def run(state: dict[str, Any], script: list[dict[str, str]]) -> None:
         while back:
             stop = measure.said("Tecle Enter quando desfizer.").lower() in ("parar", "p")
             right, lacks = checked("I2", values, profile)
-            if right is not False:
-                break
-            print("\n".join(["Conferi, e falta:", *(f"  {line}" for line in lacks)]))
+            if right is False:
+                print("\n".join(["Conferi, e falta:", *(f"  {line}" for line in lacks)]))
             if stop:
                 raise Stopped
+            if right is not False:
+                break
 
 
 def main() -> int:
