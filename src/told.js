@@ -167,7 +167,7 @@ export function diagnosis(doctor) {
 
 function work(result, view, doctor) {
   const now = result.now ?? {}, { journal } = result.sources ?? {}
-  const none = journal?.why === NO_JOURNAL
+  const none = journal?.why === NO_JOURNAL, named = names(result)
   const step = now.next == null ? 'desconhecido' : code(now.next)
   const phrase = Object.hasOwn(KIND, now.next_kind) ? KIND[now.next_kind](step) : `${step}, do tipo ${now.next_kind ?? 'desconhecido'}`
   const next = block('Próximo passo', [
@@ -177,28 +177,38 @@ function work(result, view, doctor) {
     ...(none ? [{ text: `Não há journal nesta pasta de estado: ${view.folders.state}. Confira se é a de quem coordena.`, warning: true }] : []),
     ...unread(result).map(([name, one]) => ({ text: `Fonte ${source(name)}: ${code(one.status)}`, warning: true })),
     ...diagnosis(doctor),
-    ...(result.decisions ?? []).map((one) => `Decisão de uma pessoa: ${code(one.decision)}${one.finding ? `, ${name(one.finding)}` : ''}${
+    ...(result.decisions ?? []).map((one) => `Decisão de uma pessoa: ${code(one.decision)}${one.finding ? `, ${named(one.finding)}` : ''}${
       'ready' in one ? `. ${one.ready === true ? 'Pode ser tomada' : one.ready === false ? 'Ainda não pode ser tomada' : 'Não se sabe se já pode ser tomada'}` : ''}`),
   ])
   const holds = now.impediments ? Object.entries(now.impediments) : null
   const impediments = holds
     ? block(`Impedimentos (${holds.length})`, holds.length ? holds.map(([one, needs]) => `${code(one)}. Precisa de: ${NEEDS[needs] ?? needs}`) : ['Nenhum'])
     : block('Impedimentos', ['A resposta não diz se há impedimentos'])
-  return [next, impediments, findings(result.findings, Object.hasOwn(now.impediments ?? {}, 'findings_unknown')), operations(result.operations, none, view, result.reduced?.operations), unknown(result)]
+  return [next, impediments, findings(result.findings, Object.hasOwn(now.impediments ?? {}, 'findings_unknown'), named), operations(result.operations, none, view, result.reduced?.operations), unknown(result)]
 }
 
 const many = (one) => (Array.isArray(one) ? one.length : one)
 const REDUCED = { quotes: 'citações', records: 'pareceres substituídos', operations: 'operações terminadas', settled_findings: 'achados resolvidos, sem detalhes' }
 const name = (key) => String(key).split(':').at(-1)
+/** Each review numbers its own findings: two of them may have the same name, and then the review that raised it is told too. */
+function names(result) {
+  const items = Array.isArray(result.findings?.items) ? result.findings.items : []
+  const keys = new Set([...items.map((one) => one.key), ...(result.decisions ?? []).map((one) => one.finding)].filter(Boolean).map(String))
+  return (key) => {
+    if ([...keys].filter((one) => name(one) === name(key)).length < 2) return name(key)
+    const { origin } = items.find((one) => one.key === key) ?? {}
+    return `${name(key)} (do parecer ${origin ?? String(key).split(':').at(-2)})`
+  }
+}
 
 /** `unjudged`: SAWE read everything, and no review in force says whether there is something to correct. An empty list is no absence then. */
-function findings(given, unjudged) {
+function findings(given, unjudged, named) {
   if (!Array.isArray(given?.items)) return block('Achados em aberto', ['A resposta não diz se há achados'])
   const open = given.items.filter((one) => !SETTLED.includes(one.state)), read = given.complete === true, whole = read && !unjudged
   const why = read ? 'nenhum parecer vigente avaliou esta revisão por completo' : 'a leitura não foi completa'
   const none = read ? 'Nenhum achado registrado. Não se sabe se há algo a corrigir' : 'Não se sabe se há achados'
   return block(`Achados em aberto (${whole ? open.length : open.length ? `pelo menos ${open.length}` : 'não se sabe'})`, [
-    ...open.map((one) => ({ text: [name(one.key ?? one.id ?? 'sem nome'), one.severity, code(one.state ?? 'unknown')].filter(Boolean).join(', '), ...from(one) })),
+    ...open.map((one) => ({ text: [named(one.key ?? one.id ?? 'sem nome'), one.severity, code(one.state ?? 'unknown')].filter(Boolean).join(', '), ...from(one) })),
     ...(whole ? (open.length ? [] : ['Nenhum']) : [`${open.length ? 'Pode haver outros' : none}: ${why}`]),
   ])
 }

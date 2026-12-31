@@ -1,6 +1,6 @@
 # Aceite do painel no Orca
 
-Roteiro do mantenedor (especificação do painel, §7). Só lê. O que você não fizer é relatado como não testado. **Este roteiro ainda não foi executado.** Antes dele houve a medida abaixo.
+Roteiro do mantenedor (especificação do painel, §7). Só lê. O que você não fizer é relatado como não testado. **As 13 conferências passaram** no plugin `41310fe`, em 31/12/2026, sobre cópias da configuração e do journal. Falta repeti-las na E3.
 
 **Com o script,** é uma pergunta por passo, com sim, não ou não testei:
 
@@ -8,7 +8,7 @@ Roteiro do mantenedor (especificação do painel, §7). Só lê. O que você nã
 python3 tools/accept.py
 ```
 
-Ele lê este documento, preenche a combinação, mostra o que a CLI responde para comparar com o painel, guarda cada resposta e monta o relato no fim. Rode-o no terminal do coordenador.
+Ele confere sozinho os passos 1, 2 e 4 de instalar, quando o Orca deixa ler o que precisa. O passo 3 é sempre seu, porque só o painel mostra o que ele leu. Lê este documento, troca o que está entre chaves pelos seus valores, mostra o que a CLI responde para comparar com o painel, guarda cada resposta e monta o relato no fim. Rode-o no terminal do coordenador, e faça os passos fora dele: no Orca, ou em outra janela do terminal.
 
 O repositório é público: no relato não entram caminhos, contas, tokens, títulos nem conteúdo do journal.
 
@@ -28,9 +28,27 @@ Feita pelo mantenedor em 31/12/2026 com `tools/measure.py --testar`: plugin no c
 
 Não serve de aceite: a `sawe` não era a wheel candidata, não havia journal, e por isso nenhuma operação foi aberta. Os textos e a troca de trabalho mudaram depois dela.
 
+## O que o aceite já mostrou
+
+Feito em 31/12/2026 no Mac do mantenedor. Ele respondeu às conferências 7 a 10; as outras foram de um agente, com cliques na tela e `orca plugin shot`: plugin 0.0.1 no commit `41310fe`, instalado do repositório, Orca 1.4.326 com `pluginApi` 1, SAWE 1.3.0 no commit `6808261` da `main`, sem wheel, e `a11ydevs-ctk` 0.3.0, SHA-256 `52ed0565cb0c119a14bdd0125c664a881507809c3d5c5831e71bfdbce66723d1`. A configuração e o journal eram cópias, em pastas próprias, com operações reais do coordenador.
+
+| # | Resultado |
+| --- | --- |
+| I1 a I4 | Sim |
+| 1 a 6 | Sim. As operações são as mesmas da CLI, o histórico tem datas, o diagnóstico é todo positivo e nada do primeiro workspace aparece depois da troca |
+| 7 | Sim |
+| 8 | Sim. A menor largura que o Orca deu foi de 219 px |
+| 9 | Sim |
+| 10 | Sim, com o VoiceOver |
+| 11 | Sim. Avisa que não há journal, e Operações diz que não se sabe |
+| 12 | Sim. Uma só operação, a de teste |
+| 13 | Sim. Perfis e journals iguais aos de antes. Para religar o plugin, o Orca pede a aprovação de novo |
+
+É refeito na E3, com a wheel candidata e o journal em uso.
+
 ## O que é aceito
 
-O script preenche. O aceite vale para esta combinação, e é refeito na E3 com a wheel candidata.
+O script preenche. O aceite vale para esta combinação, e é refeito na E3 com a wheel candidata. Do plugin, conta o que ele executa: `orca-plugin.json`, `package.json` e `src/`. Se só este roteiro ou o script mudar, as respostas já dadas continuam valendo.
 
 | O que | Valor |
 | --- | --- |
@@ -42,27 +60,190 @@ O script preenche. O aceite vale para esta combinação, e é refeito na E3 com 
 
 ## Instalar
 
-1. Instale do repositório, no commit que vai ser aceito: `orca plugin install A11yDevs/sawe-orca-plugin@COMMIT`. O Orca mostra o que o plugin pede: ler workspaces, e guardar as próprias preferências e associações.
-2. Em Settings > Plugins > SAWE, informe o caminho da `sawe` e, se for preciso, as pastas das ferramentas.
-3. No terminal em que o coordenador trabalha, rode `echo "${XDG_CONFIG_HOME:-$HOME/.config}" "${XDG_STATE_HOME:-$HOME/.local/state}"`. As duas pastas têm de ser as que aparecem no fim do painel. Se não forem, corrija-as nas preferências.
-4. O perfil precisa ter o consumidor `panel` com `workflow.context@1`, `workflow.status@1`, `workflow.operation@1` e `host.doctor@1`.
+### I1. Instalar o plugin
+
+**Onde:** em outra janela do terminal.
+
+1. Retire a versão de teste. Se não houver nenhuma, o Orca avisa, e está certo:
+
+```sh
+orca plugin dev unload {plugin}
+```
+
+2. Instale o plugin, neste commit exato:
+
+```sh
+orca plugin install A11yDevs/sawe-orca-plugin@{commit}
+```
+
+3. O Orca mostra o que o plugin pede: ler workspaces, e guardar as próprias preferências e associações. Se ele imprimir um comando com --approve, copie-o e rode-o para aprovar.
+
+**Pergunta:** O SAWE aparece em Settings > Plugins, no Orca?
+
+### I2. Preencher as preferências
+
+**Onde:** no Orca, em Settings > Plugins > SAWE.
+
+1. Caminho da sawe: `{sawe}`
+2. Pasta-base de configuração: `{config}`
+3. Pasta-base de estado: `{estado}`
+
+Estas preferências são do plugin instalado. As que você preencheu para a versão de teste são de outro, e não valem aqui.
+
+4. Pastas das ferramentas: deixe vazio. Só preencha se o Diagnóstico disser que falta o opa, o gh ou o orca.
+
+**Pergunta:** Os três campos estão preenchidos com esses valores?
+
+### I3. Conferir as pastas
+
+**Onde:** no Orca, no painel SAWE, na barra lateral direita. Abra antes um workspace deste computador.
+
+1. Olhe o fim do painel. Ele diz: "Configuração em {config}. Estado em {estado}."
+
+**Pergunta:** As duas pastas são essas?
+
+### I4. Conferir o perfil
+
+**Onde:** aqui mesmo. O script confere sozinho.
+
+1. O perfil precisa ter o consumidor panel com `workflow.context@1`, `workflow.status@1`, `workflow.operation@1` e `host.doctor@1`.
+
+**Pergunta:** O perfil tem as quatro consultas?
 
 ## Conferir
 
-| # | Faça | Esperado | Resultado |
-| --- | --- | --- | --- |
-| 1 | Abra o painel em um workspace e associe o perfil e o trabalho | Aparecem o próximo passo, os impedimentos, os achados, as operações e o que não se sabe | |
-| 2 | No terminal do coordenador, rode `sawe --profile PERFIL --consumer panel workflow.context@1 '{"target":"DONO/REPO#N","compact":true}'` | O mesmo `next`, `next_kind` e as mesmas operações | |
-| 3 | Abra no painel uma operação que o coordenador registrou | Os eventos dela. **É o que prova que o journal é o mesmo** | |
-| 4 | Escolha Diagnóstico | O que falha é dito pelo nome | |
-| 5 | Escolha Atualizar e, antes do fim, troque de workspace | O workspace novo não mostra nada do anterior | |
-| 6 | Escolha Atualizar, feche o painel antes do fim e abra-o de novo | A última leitura volta com a hora dela, ou uma nova começa | |
-| 7 | Reinicie o Orca | As preferências e a associação continuam | |
-| 8 | Troque o tema, e use o zoom de 200% e a menor largura do painel | Tudo legível, sem rolagem para os lados | |
-| 9 | Percorra tudo só com o teclado | O foco é sempre visível e não se perde ao atualizar | |
-| 10 | Repita com o VoiceOver | Títulos e listas são anunciados, e o fim da consulta em uma frase | |
-| 11 | Informe por um momento uma pasta de estado vazia | "Não há journal nesta pasta de estado", e nunca "nenhuma operação". Desfaça depois | |
-| 12 | Prepare um ambiente isolado, com uma cópia do perfil e outro journal, em que há uma operação de teste do mesmo trabalho: `python3 tools/measure.py --preparar ~/sawe-aceite --perfil ARQUIVO --operacao DONO/REPO#N`. Informe no plugin os três valores que ele mostra | O painel mostra uma operação, a de teste, e nenhuma do coordenador. Desfaça depois | |
-| 13 | Desligue o plugin | O journal, o perfil e o trabalho estão como antes | |
+### 1. Ver o trabalho no painel
+
+**Onde:** no Orca, no painel SAWE.
+
+1. Informe o perfil `{perfil}` e escolha Usar este perfil.
+2. Informe o trabalho `{trabalho}` e escolha Associar.
+3. Espere aparecer "Consulta terminada".
+
+**Pergunta:** Aparecem o próximo passo, os impedimentos, os achados, as operações e o que não se sabe?
+
+### 2. Comparar com o terminal
+
+**Onde:** no painel, ao lado deste terminal.
+
+1. Compare o painel com a resposta da CLI. O script a mostra; sem ele, rode no terminal do coordenador:
+
+```sh
+sawe --profile {perfil} --consumer panel workflow.context@1 '{"target":"{trabalho}","compact":true}'
+```
+
+2. Na CLI o próximo passo é um código, como merge. No painel ele vem em português, com o código entre parênteses.
+
+**Pergunta:** O próximo passo e as operações são os mesmos nos dois?
+
+### 3. Abrir uma operação
+
+**Onde:** no painel, em Operações. É o que prova que o journal é o mesmo do coordenador.
+
+1. Escolha um botão "Eventos de op_…", de uma operação que o coordenador registrou.
+
+**Pergunta:** Aparece o histórico dela, com datas?
+
+### 4. Ver o diagnóstico
+
+**Onde:** no painel.
+
+1. Escolha Diagnóstico.
+
+**Pergunta:** Ele diz que todas as verificações funcionam, ou o nome da que falhou?
+
+### 5. Trocar de workspace no meio
+
+**Onde:** no Orca, com dois workspaces abertos.
+
+1. Escolha Atualizar no painel e, antes de terminar, troque de workspace. A consulta leva uns 2 segundos.
+
+**Pergunta:** O outro workspace aparece sem nada do primeiro?
+
+### 6. Fechar o painel no meio
+
+**Onde:** no painel.
+
+1. Escolha Atualizar, feche o painel antes de terminar e abra-o de novo.
+
+**Pergunta:** A última leitura volta com a hora dela, ou começa uma nova?
+
+### 7. Reiniciar o Orca
+
+**Onde:** no Orca.
+
+1. Feche o Orca por completo e abra-o de novo no mesmo workspace.
+2. Abra o painel e olhe as preferências do SAWE.
+
+**Pergunta:** As preferências, o perfil e o trabalho continuam lá?
+
+### 8. Ler em outro tema, com zoom e estreito
+
+**Onde:** no Orca.
+
+1. Troque o tema.
+2. Ponha o zoom em 200%.
+3. Deixe o painel o mais estreito possível.
+
+**Pergunta:** Dá para ler tudo, sem rolar para os lados?
+
+### 9. Usar só o teclado
+
+**Onde:** no painel, sem o mouse.
+
+1. Percorra tudo com Tab e Shift+Tab, e acione os botões com Enter ou Espaço.
+2. Escolha Atualizar e espere terminar.
+
+**Pergunta:** Você sempre vê onde está o foco, também depois de atualizar?
+
+### 10. Usar o VoiceOver
+
+**Onde:** no painel, com o leitor de tela ligado. No Mac, Cmd+F5 liga e desliga o VoiceOver.
+
+1. Percorra o painel e escolha Atualizar.
+
+**Pergunta:** Ele anuncia os títulos, as listas e o fim da consulta em uma frase?
+
+### 11. Informar uma pasta sem journal
+
+**Onde:** em outra janela do terminal, e depois em Settings > Plugins > SAWE.
+
+1. Crie uma pasta vazia:
+
+```sh
+mkdir -p ~/sawe-vazio
+```
+
+2. Troque a Pasta-base de estado por `{casa}/sawe-vazio` e escolha Atualizar no painel.
+
+**Pergunta:** O painel diz "Não há journal nesta pasta de estado", e em nenhum lugar "Nenhuma operação"?
+
+### 12. Informar outro journal
+
+**Onde:** em outra janela do terminal, e depois em Settings > Plugins > SAWE.
+
+1. Prepare um ambiente de teste, com uma cópia do perfil e um journal com uma operação de mentira. Demora cerca de um minuto:
+
+```sh
+cd {plugin}
+python3 tools/measure.py --preparar ~/sawe-aceite --perfil {config}/sawe/profiles/{perfil}.json --operacao {trabalho}
+```
+
+2. Ponha nas preferências os três valores que ele mostrar, e escolha Atualizar no painel.
+
+**Pergunta:** Aparece uma só operação, a de teste, e nenhuma do coordenador?
+
+### 13. Desligar o plugin
+
+**Onde:** em Settings > Plugins, e depois no terminal do coordenador.
+
+1. Desligue o SAWE.
+2. Veja se a CLI ainda responde com as operações do perfil. O script pergunta por você; sem ele:
+
+```sh
+sawe --profile {perfil} --consumer panel workflow.status@1 '{}'
+```
+
+**Pergunta:** O journal e o perfil continuam como antes?
 
 Depois disso, sai a versão 0.1.0.

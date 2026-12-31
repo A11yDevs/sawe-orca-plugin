@@ -2,6 +2,7 @@
 import contextlib
 import io
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -178,8 +179,9 @@ class Accept(Case):
         super().setUp()
         self.folder.mkdir()
         self.asked = []
-        self.change(accept, SAVED=self.folder / ".aceite.json", combination=lambda: dict(self.COMBINATION), query=self.query, commit=lambda _: "abc com mudanças")
+        self.change(accept, SAVED=self.folder / ".aceite.json", combination=lambda _: dict(self.COMBINATION), query=self.query, commit=lambda _: "abc com mudanças")
         self.enterContext(mock.patch("shutil.which", return_value="/x"))
+        self.change(accept, plugins=lambda: None)
 
     def query(self, profile, name, value):
         self.asked.append((profile, name))
@@ -196,15 +198,55 @@ class Accept(Case):
         return code, self.out.getvalue()
 
     def test_the_document_has_the_whole_script(self):
-        install, checks = accept.steps()
-        self.assertEqual([one[0] for one in checks], [str(n) for n in range(1, 14)])
-        self.assertEqual(len(install), 4)
-        self.assertTrue(all(action and expected for _, action, expected in checks))
+        script = accept.steps()
+        self.assertEqual([one["name"] for one in script], [*(f"I{n}" for n in range(1, 5)), *(str(n) for n in range(1, 14))])
+        for one in script:
+            self.assertTrue(one["todo"].startswith("**Onde:** ") and one["action"] and one["question"].endswith("?"), one)
+
+    def test_each_step_is_told_with_the_values_ready_to_copy(self):
+        _, out = self.main(person=["demo", "A/B#1", *["sim"] * 14, "", "sim", "", "", "sim"])
+        self.assertIn(f"\n    orca plugin dev unload {accept.FOLDER}\n", out)
+        self.assertIn("--perfil", out)
+        self.assertIn("--operacao A/B#1\n", out)
+        steps = out.split("=== Relatório")[0]
+        self.assertNotRegex(steps, r"\{\w+\}|\*\*|```")
+        self.assertIn('\'{"target":"A/B#1","compact":true}\'', steps)
+
+    def test_the_answers_stay_while_the_plugin_is_the_same(self):
+        repository = self.folder / "plugin"
+        (repository / "src").mkdir(parents=True)
+
+        def git(*words):
+            return subprocess.run(["git", "-C", str(repository), "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", *words],
+                                  check=True, capture_output=True, text=True).stdout.strip()
+
+        def write(name, text):
+            (repository / name).write_text(text)
+            git("add", ".")
+            git("commit", "-qm", name)
+            return git("rev-parse", "HEAD")
+        git("init", "-q")
+        for name in ("orca-plugin.json", "package.json"):
+            write(name, "{}")
+        first = write("src/a.js", "1")
+        self.change(accept, FOLDER=repository)
+        self.assertEqual(accept.accepted(""), first)
+        write("roteiro.md", "outro texto")
+        self.assertEqual(accept.accepted(f"0.0.1, {first}"), first)
+        self.assertNotEqual(accept.accepted("0.0.1, commit desconhecido"), first)
+        last = write("src/a.js", "2")
+        self.assertEqual(accept.accepted(f"0.0.1, {first}"), last)
+        (repository / "src/a.js").write_text("3")
+        self.assertEqual(accept.accepted(f"0.0.1, {last}"), last + accept.CHANGED)
+        git("checkout", "-q", "src/a.js")
+        self.assertEqual(accept.accepted(""), last)
+        (repository / "src/novo.js").write_text("4")  # still unknown to git
+        self.assertEqual(accept.accepted(f"0.0.1, {last}"), last + accept.CHANGED)
 
     def test_it_stops_goes_on_and_ends(self):
-        code, out = self.main(person=["demo", "A/B#1", "sim", "sim", "talvez", "sim", "sim", "sim", "parar"])
+        code, out = self.main(person=["demo", "A/B#1", "sim", "sim", "talvez", "sim", "sim", "parar"])
         self.assertEqual(code, 0)
-        self.assertIn("sawe-orca-plugin@abc`", out)
+        self.assertIn("sawe-orca-plugin@abc\n", out)
         self.assertIn("Operação op_1: committed", out)
         self.assertIn("Mais 1 terminadas", out)
         self.assertIn("5 de 17 passaram", out)
@@ -213,7 +255,7 @@ class Accept(Case):
             self.assertNotIn(private, saved)
             self.assertNotIn(private, out.split("=== Relatório")[1])
         # goes on at the second one; 11 and 12 wait until what they changed is undone
-        code, out = self.main(person=["demo", "A/B#1", *["sim"] * 10, "", "sim", "", "sim"])
+        code, out = self.main(person=["demo", "A/B#1", *["sim"] * 10, "", "sim", "", "", "sim"])
         self.assertIn("Conferência 2 de 13", out)
         self.assertNotIn("Conferência 1 de 13", out)
         self.assertIn("**Aceito nesta combinação:**", out)
@@ -223,16 +265,99 @@ class Accept(Case):
 
     def test_another_combination_does_not_take_the_answers(self):
         self.main(person=["demo", "A/B#1", "sim", "parar"])
-        self.change(accept, combination=lambda: {"Versão e commit do plugin": "0.0.1, def"})
+        self.change(accept, combination=lambda _: {"Versão e commit do plugin": "0.0.1, def"})
         code, _ = self.main(person=["não"])
         self.assertEqual((code, len(accept.load()["answers"])), (1, 1))
         code, out = self.main(person=["sim", "demo", "A/B#1", "parar"])
         self.assertIn("0 de 17 passaram", out)
 
     def test_no_answer_is_no_yes(self):
-        code, out = self.main(person=["demo", "A/B#1", *["não testei"] * 17])
-        self.assertIn("**Incompleto:** 0 de 17 passaram, 17 não", out)
-        self.assertEqual(self.main("--relatorio")[1].count("| não testei |"), 17)
+        code, out = self.main(person=["demo", "A/B#1", *["não testei"] * 15, "", "não testei"])
+        self.assertIn("**Incompleto:** 1 de 17 passaram, 16 não", out)
+        self.assertEqual(self.main("--relatorio")[1].count("| não testei |"), 16)
+
+    def installed(self, commit="abc", status="running", testing=False, **settings):
+        """Um Orca com o SAWE instalado e estas preferências."""
+        data = self.folder / "orca/plugins-data/a11ydevs.sawe"
+        data.mkdir(parents=True, exist_ok=True)
+        (data / "settings.json").write_text(json.dumps(settings))
+        self.enterContext(mock.patch.dict("os.environ", {"ORCA_USER_DATA_PATH": str(self.folder / "orca")}))
+        found = [{"pluginKey": "a11ydevs.sawe", "isDev": False, "status": status, "source": {"resolvedCommit": commit}}]
+        self.change(accept, plugins=lambda: [*found, *([{"pluginKey": "local.sawe", "isDev": True}] if testing else [])], code=lambda one: one)
+
+    def test_a_yes_that_is_not_so_does_not_go_on(self):
+        config, state = accept.bases()
+        right = {"sawe": "/x", "config": config, "state": state}
+        self.main(person=["demo", "A/B#1", "sim", "sim", "sim", "parar"])
+        self.installed()  # as preferências foram para a versão de teste
+        code, out = self.main(person=["demo", "A/B#1", "sim", "não testei", "não", "parar"])
+        self.assertIn("O passo 2 de instalar tinha sim", out)
+        self.assertEqual(out.split("=== Relatório")[0].count("Caminho da sawe está vazio"), 3)  # no passo 2, depois do sim, e no 3
+        self.assertEqual([accept.load()["answers"][one]["answer"] for one in ("I1", "I2", "I3")], ["sim", "não testei", "não"])
+        note = accept.load()["answers"]["I2"]["note"]
+        self.assertIn("Caminho da sawe está vazio; Pasta-base de configuração está vazio", note)
+        self.assertNotIn("/", note)
+        self.installed(**{**right, "state": "/outra"})
+        self.assertIn("Pasta-base de estado é outro: /outra", accept.checked("I2", {**right, "estado": state}, "")[1][0])
+        self.installed(**right)
+        accept.SAVED.unlink()
+        # the third one is of the person: the file does not say what the panel read
+        code, out = self.main(person=["demo", "A/B#1", "sim", "parar"])
+        self.assertEqual(out.count("Conferi sozinho: está certo."), 3)
+        self.assertIn("As duas pastas são essas?", " ".join(self.questions))
+        self.assertIn("4 de 17 passaram", out)
+        # whoever stops after undoing stops there
+        code, out = self.main("--refazer", "11", person=["demo", "A/B#1", *["sim"] * 11, "parar"])
+        self.assertNotIn("Conferência 12", out)
+
+    def test_a_preference_is_read_as_the_plugin_reads_it(self):
+        self.enterContext(mock.patch.dict("os.environ", {"HOME": str(self.folder)}))
+        wanted = {"sawe": str(self.folder / "sawe"), "config": str(self.folder / "config"), "estado": str(self.folder / "estado")}
+        self.installed(sawe="~/sawe", config=" ~/config ", state="~/estado")
+        self.assertEqual(accept.checked("I2", wanted, ""), (True, []))
+        self.assertEqual(accept.checked("I3", wanted, ""), (None, []))
+        self.enterContext(contextlib.chdir(self.folder))
+        self.installed(sawe="sawe", config="config", state="estado")
+        for step in ("I2", "I3"):
+            right, lacks = accept.checked(step, wanted, "")
+            self.assertEqual((right, len(lacks)), (False, 3))
+            self.assertIn("não é um caminho completo", lacks[0])
+            self.assertNotIn(str(self.folder), accept.reason(lacks))
+
+    def test_on_linux_the_folder_of_sawe_is_not_the_one_of_orca(self):
+        self.change(sys, platform="linux")
+        own = self.folder / "propria"
+        for where, value in ((self.folder / ".config", "comum"), (own, "da pessoa")):
+            with mock.patch.dict("os.environ", {"HOME": str(self.folder), "XDG_CONFIG_HOME": str(own), "ORCA_USER_DATA_PATH": ""}):
+                self.assertNotEqual((accept.preferences("x") or {}).get("sawe"), value)
+                (where / "orca/plugins-data/x").mkdir(parents=True)
+                (where / "orca/plugins-data/x/settings.json").write_text(json.dumps({"sawe": value}))
+                self.assertEqual(accept.preferences("x"), {"sawe": value})
+
+    def test_code_without_a_commit_is_not_the_installed_one(self):
+        self.installed()
+        state = {"combination": {accept.PLUGIN: f"0.0.1, abc{accept.CHANGED}"}}
+        values = accept.expected(state)
+        self.assertEqual(values["commit"], "abc")
+        right, lacks = accept.checked("I1", values, "")
+        self.assertIs(right, False)
+        self.assertIn("mudanças sem commit", lacks[0])
+
+    def test_which_copy_is_installed(self):
+        for given, told in (({"commit": "def"}, "outro: def"), ({"status": "pending"}, "não o ativou"), ({"testing": True}, "versão de teste")):
+            self.installed(**given)
+            right, lacks = accept.checked("I1", {"commit": "abc"}, "")
+            self.assertIs(right, False)
+            self.assertIn(told, " ".join(lacks))
+        self.installed(commit="def")
+        self.change(accept, code=lambda _: "")  # uma cópia sem o git
+        self.assertIs(accept.checked("I1", {"commit": "abc"}, "")[0], False)
+        self.change(accept, code=lambda _: "o mesmo src")
+        self.assertIs(accept.checked("I1", {"commit": "abc"}, "")[0], True)
+        self.change(accept, plugins=lambda: [])
+        self.assertIn("não está instalado", accept.checked("I1", {"commit": "abc"}, "")[1][0])
+        self.change(accept, plugins=lambda: None)
+        self.assertEqual(accept.checked("I1", {"commit": "abc"}, ""), (None, []))
 
     def test_what_the_profile_lacks_is_told(self):
         lacking = lambda profile, name, value: ({"status": "ok", "result": {"recognized": True}} if name == "host.whoami@1" else  # noqa: E731
