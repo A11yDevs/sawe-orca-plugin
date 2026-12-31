@@ -108,6 +108,13 @@ const KIND = {
   unavailable: () => 'Não há próximo passo: uma fonte necessária não foi lida',
 }
 
+const FIX = {
+  'gh-auth': 'o gh não confirmou o login no GitHub. No terminal, gh auth status diz por quê, e gh auth login o refaz',
+  orca: 'a CLI do Orca não respondeu',
+  'orca-workers': 'a lista de workers do Orca não foi lida inteira',
+  opa: 'o opa não foi encontrado',
+  journal: 'o journal não pode ser lido por esta versão',
+}
 /** Which tool is missing. The diagnosis is about the installation, and changes nothing of the work. */
 export function diagnosis(doctor) {
   if (!doctor) return []
@@ -115,7 +122,7 @@ export function diagnosis(doctor) {
   const { checks } = doctor.answer.result ?? doctor.answer.details ?? {}
   if (Array.isArray(checks)) {
     const failed = checks.filter((one) => one.ok !== true)
-    return failed.length ? failed.map((one) => `Verificação que ${one.ok === false ? 'falhou' : 'não se sabe'}: ${one.check}`) : ['Todas as verificações do diagnóstico funcionam']
+    return failed.length ? failed.map((one) => `Verificação que ${one.ok === false ? 'falhou' : 'não se sabe'}: ${one.check}${Object.hasOwn(FIX, one.check) ? `, ${FIX[one.check]}` : ''}`) : ['Todas as verificações do diagnóstico funcionam']
   }
   const told = codes(doctor.answer)
   if (told.includes('UNKNOWN_CAPABILITY')) return ['Para o painel dizer que ferramenta falta, acrescente "host.doctor@1" à lista do consumidor panel, no perfil']
