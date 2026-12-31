@@ -62,7 +62,7 @@ Feito em 31/12/2026 no mesmo Mac, com a configuração e o journal em uso. Os 17
 | I3, 1 a 6, 11 e 12 | Um agente, pelo que viu no painel |
 | 7 a 10 e 13 | O mantenedor |
 
-Os passos 11 e 12 usam pastas de teste, como o roteiro manda. No 12, o validador de ACP apareceu indisponível; na configuração em uso, o diagnóstico não teve falhas.
+Os passos 11 e 12 usam pastas de teste, como o roteiro manda. Nelas, o validador de ACP apareceu indisponível; na configuração em uso, o diagnóstico não teve falhas.
 
 ## O que é aceito
 
