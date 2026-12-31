@@ -73,9 +73,20 @@ const SAID = {
 }
 const NEEDS = { wait: 'esperar', human: 'uma pessoa', correction: 'uma correção', report: 'um parecer', evidence: 'uma evidência' }
 const SETTLED = ['resolved', 'not_blocking']
-const NO_JOURNAL = 'there is no journal yet'
+const NO_JOURNAL = 'there is no journal yet', NO_PR = 'no PR is known to deliver this'
+// The sentences of SAWE that are not codes. The Portuguese takes the place of the English.
+const SENTENCES = {
+  [NO_JOURNAL]: 'ainda não há journal nesta pasta de estado',
+  [NO_PR]: 'não se conhece uma PR que entregue esta issue',
+  'no PR was read': 'nenhuma PR foi lida',
+  'the PR was not read': 'a PR não foi lida',
+  'no report to judge': 'não há parecer para avaliar',
+  'no dispatch or worktree is known': 'não se conhece despacho nem worktree deste trabalho',
+}
+const SOURCES = { github: 'GitHub', journal: 'journal', orca: 'Orca', acp_validator: 'validador dos pareceres' }
 
-export const code = (one) => (Object.hasOwn(SAID, one) ? `${SAID[one]} (${one})` : String(one))
+export const code = (one) => (Object.hasOwn(SENTENCES, one) ? SENTENCES[one] : Object.hasOwn(SAID, one) ? `${SAID[one]} (${one})` : String(one))
+const source = (one) => (Object.hasOwn(SOURCES, one) ? SOURCES[one] : one)
 export const time = (at) => new Date(at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 const block = (title, items, more = {}) => ({ title, items: items.map((one) => (typeof one === 'string' ? { text: one } : one)), ...more })
 const from = (one) => (one?.quote?.text ? { quote: String(one.quote.text) } : {})
@@ -137,8 +148,9 @@ function work(result, view, doctor) {
   const next = block('Próximo passo', [
     { text: phrase, strong: true },
     ...(now.next == null && now.why ? [`Por quê: ${code(now.why)}`] : []),
+    ...(now.why === NO_PR ? ['Se já existe uma PR, troque o trabalho para ela'] : []),
     ...(none ? [{ text: `Não há journal nesta pasta de estado: ${view.folders.state}. Confira se é a de quem coordena.`, warning: true }] : []),
-    ...unread(result).map(([name, one]) => ({ text: `Fonte ${name}: ${code(one.status)}`, warning: true })),
+    ...unread(result).map(([name, one]) => ({ text: `Fonte ${source(name)}: ${code(one.status)}`, warning: true })),
     ...diagnosis(doctor),
     ...(result.decisions ?? []).map((one) => `Decisão de uma pessoa: ${code(one.decision)}${one.finding ? `, ${name(one.finding)}` : ''}${
       'ready' in one ? `. ${one.ready === true ? 'Pode ser tomada' : one.ready === false ? 'Ainda não pode ser tomada' : 'Não se sabe se já pode ser tomada'}` : ''}`),
@@ -179,8 +191,8 @@ function unknown(result) {
   const apart = Object.entries(result.sources ?? {}).filter(([, one]) => !['read', 'partial', 'unavailable'].includes(one.status))
   const hidden = [...Object.values(result.sources ?? {}), result.now ?? {}].some((one) => one.why_withheld)
   const items = [
-    ...unread(result).map(([one, told]) => `Fonte ${one}: ${code(told.status)}${told.why ? `, ${told.why}` : ''}`),
-    ...apart.map(([one, told]) => `Fonte ${one}: ${code(told.status)}${told.why ? `, ${told.why}` : ''}`),
+    ...unread(result).map(([one, told]) => `Fonte ${source(one)}: ${code(told.status)}${told.why ? `, ${code(told.why)}` : ''}`),
+    ...apart.map(([one, told]) => `Fonte ${source(one)}: ${code(told.status)}${told.why ? `, ${code(told.why)}` : ''}`),
     ...(result.gaps ?? []).map((one) => `${code(one.what)}: ${code(one.why)}`),
     ...(hidden ? ['Há uma razão que a resposta não traz'] : []),
     ...(result.reduced ? [`A resposta foi encurtada: ${Object.entries(result.reduced).map(([one, count]) => `${one} ${count}`).join(', ')}`] : []),

@@ -69,7 +69,7 @@ test('E-03, E-04 and E-08 to E-10: an error is told, and the reading of before s
 test('E-11: GitHub was not read, and nothing is recommended', async () => {
   const { id, asked, text } = await context('github-unread')
   assert.deepEqual([id, asked], ['E-11', ['whoami', 'context', 'doctor']])
-  assert.match(text, /Não há próximo passo[^]*Fonte github: não lida[^]*falhou: gh-auth/)
+  assert.match(text, /Não há próximo passo[^]*Fonte GitHub: não lida[^]*falhou: gh-auth/)
   assert.match(text, /Não se sabe se há achados/)
   assert.match(text, /Há uma razão que a resposta não traz/)
   assert.doesNotMatch(text, /Recomendação/)
@@ -79,8 +79,8 @@ test('E-12: a source is missing and there is a next step; both are told, side by
   const orca = await context('orca-unread'), part = await context('partly-read')
   assert.deepEqual([orca.id, part.id], ['E-12', 'E-12'])
   const beside = (one) => one.told[0].items.filter((item) => item.warning).map((item) => item.text).join()
-  assert.match(beside(orca), /Fonte orca: não lida/)
-  assert.match(beside(part), /Fonte github: lida em parte/)
+  assert.match(beside(orca), /Fonte Orca: não lida/)
+  assert.match(beside(part), /Fonte GitHub: lida em parte/)
   assert.match(part.told[0].items[0].text, /^Recomendação: revisão arquitetural/)
 })
 
@@ -95,7 +95,8 @@ test('E-13: the whole context', async () => {
 
 test('PN-14: an empty list is an absence only if the answer says so', async () => {
   const issue = await context('issue-without-pr')
-  assert.match(issue.text, /Não se sabe qual é o próximo passo\nPor quê: no PR is known/)
+  assert.match(issue.text, /Não se sabe qual é o próximo passo\nPor quê: não se conhece uma PR que entregue esta issue\nSe já existe uma PR, troque o trabalho para ela/)
+  assert.doesNotMatch(issue.text, /no PR (is|was)|there is no|acp_validator/)
   assert.match(issue.text, /# Achados em aberto \(não se sabe\)/)
   assert.match((await context('superseded')).text, /# Achados em aberto \(0\)\nNenhum/)
   const silent = recorded('superseded')
