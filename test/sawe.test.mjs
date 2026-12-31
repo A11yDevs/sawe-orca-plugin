@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { after, test } from 'node:test'
-import { ask, bases, locate, QUERIES, tools } from '../src/sawe.mjs'
+import { ask, bases, locate, login, QUERIES, tools } from '../src/sawe.mjs'
 
 const folder = mkdtempSync(join(tmpdir(), 'sawe-panel-'))
 after(() => rmSync(folder, { recursive: true, force: true }))
@@ -93,6 +93,24 @@ test('the base folders are the given ones or the usual ones of sawe, and never r
   assert.deepEqual(bases({ config: ' /c ', state: '~/s' }), { config: '/c', state: join(homedir(), 's') })
   assert.deepEqual(bases(), { config: join(homedir(), '.config'), state: join(homedir(), '.local/state') })
   for (const given of [{ config: 'c' }, { state: './s' }]) assert.throws(() => bases(given), { code: 'invalid_params' })
+})
+
+test('gh finds the usual login if the folder of configuration has none, and the one of that folder if it has', async () => {
+  const usual = { GH_CONFIG_DIR: join(homedir(), '.config/gh') }, config = join(folder, 'config')
+  mkdirSync(join(config, 'gh'), { recursive: true })
+  writeFileSync(join(config, 'gh/config.yml'), '') // gh itself writes this one without a login
+  assert.deepEqual(login(config, {}), usual)
+  const program = script('login', `printf '%s' "$GH_CONFIG_DIR" > '${folder}/login.txt'`)
+  const { GH_CONFIG_DIR: _, ...env } = process.env
+  const given = async (more = {}) => {
+    await ask({ ...base, program, folders: { config, state: '/s' }, env: { ...env, ...more } })
+    const { readFileSync } = await import('node:fs')
+    return readFileSync(`${folder}/login.txt`, 'utf8')
+  }
+  assert.equal(await given(), usual.GH_CONFIG_DIR)
+  assert.equal(await given({ GH_CONFIG_DIR: '/mine' }), '/mine')
+  writeFileSync(join(config, 'gh/hosts.yml'), '')
+  assert.equal(await given(), '')
 })
 
 test('a timeout with partial output is a timeout, and not an answer out of the contract', async () => {

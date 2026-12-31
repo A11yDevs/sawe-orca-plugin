@@ -131,7 +131,8 @@ test('only an action is a recommendation, and a kind nobody knows is shown as it
 })
 
 test('the four answers of the diagnosis', () => {
-  assert.deepEqual(diagnosis(checked), ['Verificação que falhou: gh-auth'])
+  assert.deepEqual(diagnosis(checked), ['Verificação que falhou: gh-auth, o gh não confirmou o login no GitHub. No terminal, gh auth status diz por quê, e gh auth login o refaz'])
+  assert.deepEqual(diagnosis(good({ status: 'blocked', details: { checks: [{ check: 'nova', ok: false }] } })), ['Verificação que falhou: nova'])
   assert.deepEqual(diagnosis(good({ status: 'ok', result: { checks: [{ check: 'opa', ok: true }] } })), ['Todas as verificações do diagnóstico funcionam'])
   assert.match(diagnosis(good({ status: 'error', error: { code: 'UNKNOWN_CAPABILITY' } }))[0], /acrescente "host.doctor@1"/)
   assert.match(diagnosis(good({ status: 'denied', reasons: [{ code: 'POLICY_UNAVAILABLE' }] }))[0], /POLICY_UNAVAILABLE/)
