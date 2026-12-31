@@ -2,6 +2,14 @@
 
 Roteiro do mantenedor (especificação do painel, §7). Só lê. O que você não fizer é relatado como não testado. **Este roteiro ainda não foi executado.** Antes dele houve a medida abaixo.
 
+**Com o script,** é uma pergunta por passo, com sim, não ou não testei:
+
+```sh
+python3 tools/accept.py
+```
+
+Ele lê este documento, preenche a combinação, mostra o que a CLI responde para comparar com o painel, guarda cada resposta e monta o relato no fim. Rode-o no terminal do coordenador.
+
 O repositório é público: no relato não entram caminhos, contas, tokens, títulos nem conteúdo do journal.
 
 ## O que a medida já mostrou
@@ -22,7 +30,7 @@ Não serve de aceite: a `sawe` não era a wheel candidata, não havia journal, e
 
 ## O que é aceito
 
-Preencha antes de começar. O aceite vale para esta combinação, e é refeito na E3 com a wheel candidata.
+O script preenche. O aceite vale para esta combinação, e é refeito na E3 com a wheel candidata.
 
 | O que | Valor |
 | --- | --- |
@@ -54,7 +62,7 @@ Preencha antes de começar. O aceite vale para esta combinação, e é refeito n
 | 9 | Percorra tudo só com o teclado | O foco é sempre visível e não se perde ao atualizar | |
 | 10 | Repita com o VoiceOver | Títulos e listas são anunciados, e o fim da consulta em uma frase | |
 | 11 | Informe por um momento uma pasta de estado vazia | "Não há journal nesta pasta de estado", e nunca "nenhuma operação". Desfaça depois | |
-| 12 | Prepare o ambiente isolado de `tools/measure.py --preparar PASTA`, com um perfil de mesmo nome, e informe as pastas dele | O painel não mostra as operações do coordenador. Desfaça depois | |
+| 12 | Prepare um ambiente isolado, com uma cópia do perfil e outro journal, em que há uma operação de teste do mesmo trabalho: `python3 tools/measure.py --preparar ~/sawe-aceite --perfil ARQUIVO --operacao DONO/REPO#N`. Informe no plugin os três valores que ele mostra | O painel mostra uma operação, a de teste, e nenhuma do coordenador. Desfaça depois | |
 | 13 | Desligue o plugin | O journal, o perfil e o trabalho estão como antes | |
 
 Depois disso, sai a versão 0.1.0.

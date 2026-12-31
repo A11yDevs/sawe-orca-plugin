@@ -11,7 +11,9 @@ An Orca panel that shows what [SAWE](https://github.com/A11yDevs/sawe) knows. Th
 ```sh
 npm test    # without SAWE_REPO and SAWE_PYTHON, the contract tests are skipped, and that proves nothing
 node test/browser.mjs    # the page, with a playwright that you have
+python3 -m unittest discover -s test    # the scripts of the maintainer, with an Orca that is not there
 python3 tools/measure.py    # what the maintainer runs in a real Orca
+python3 tools/accept.py    # the acceptance, step by step: it reads docs/aceite.md
 ```
 
 `test/answers` is written by `tools/record_answers.py`, over the simulators of SAWE, and never by hand. The commit of SAWE is in the CI and in `tools/measure.py`: when one changes, change both and record again.

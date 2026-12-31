@@ -1,0 +1,254 @@
+"""The scripts of the maintainer, with an Orca, a sawe and a person that are not there. Nothing is installed, and no network is used."""
+import contextlib
+import io
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+import accept  # noqa: E402
+import measure  # noqa: E402
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name).resolve() / "teste"
+        self.out = io.StringIO()
+        self.enterContext(contextlib.redirect_stdout(self.out))
+
+    def change(self, where, **names):
+        for name, value in names.items():
+            self.enterContext(mock.patch.object(where, name, value))
+
+    def person(self, *answers):
+        """What is typed, in this order. One more question than that is a failure."""
+        given = iter(answers)
+        self.questions = []
+        self.change(measure, said=lambda question: (self.questions.append(question), next(given))[1])
+
+
+class Orca:
+    """The CLI, and the worker behind it, as far as the measure asks them."""
+
+    def __init__(self, folder, **more):
+        self.folder, self.calls, self.asked, self.association, self.generation = folder, [], [], None, 1
+        self.settings = {"sawe": True, "folders": False, "config": True, "state": True}
+        self.bases = {"config": str(folder / "config"), "state": str(folder / "estado")}
+        self.workspace = {"focused": True, "matched": True, "remote": False}
+        self.recognized, self.marks, self.unload = True, True, 0
+        self.__dict__.update(more)
+
+    def __call__(self, *words, timeout=60):
+        self.calls.append(words[:3])
+        if words[:3] == ("plugin", "dev", "request"):
+            answer = self.request(words[4], json.loads(words[6]))
+            text = json.dumps({"ok": True, "result": {"name": words[4], "result": answer}})
+            return 0, text, text + "\num aviso"
+        return (self.unload if words[:3] == ("plugin", "dev", "unload") else 0), "1.4.326", "1.4.326"
+
+    def request(self, name, given):
+        view = {"epoch": "e", "generation": self.generation, "folders": self.bases, "association": self.association}
+        if name == "environment":
+            return {"settings": self.settings, "folders": True, "sawe": True, "workspace": self.workspace}
+        if name == "associate":
+            self.generation += 1
+            self.association = {"profile": given["profile"], "target": given["target"]}
+            return {**view, "association": self.association}
+        if name == "ask":
+            self.asked.append(given["read"])
+            if self.marks:
+                (self.folder / "usada").touch()
+            result = {"recognized": self.recognized, "why": None if self.recognized else "UNKNOWN_CONSUMER"} if given["read"] == "whoami" else {}
+            return {"kind": "answer", "ms": 1, "answer": {"status": "ok", "result": result}}
+        return view
+
+
+class Measure(Case):
+    def orca(self, **more):
+        self.folder.mkdir(parents=True)
+        orca = Orca(self.folder, **more)
+        self.change(measure, orca=orca, seed=lambda *_: True)
+        return orca
+
+    def test_the_test_sawe_and_no_other(self):
+        orca = self.orca()
+        self.assertIsNone(measure.configured(self.folder))
+        for more, words in (({"marks": False}, "não foi a sawe de teste"), ({"recognized": False}, "UNKNOWN_CONSUMER"),
+                            ({"settings": {}}, "ainda não recebeu"), ({"settings": None, "workspace": None}, "ainda não recebeu"),
+                            ({"workspace": {"focused": True, "matched": True, "remote": True}}, "workspace desta máquina")):
+            with self.subTest(more), mock.patch.multiple(orca, **more):
+                self.assertIn(words, measure.configured(self.folder))
+
+    def test_with_the_folders_of_the_coordinator_nothing_is_asked_or_associated(self):
+        orca = self.orca(bases={"config": "/home/x/.config", "state": "/home/x/.local/state"}, association={"profile": "real", "target": "A/B#1"})
+        self.assertIn("não são as da sawe de teste", measure.configured(self.folder))
+        self.assertEqual((orca.asked, orca.association), ([], {"profile": "real", "target": "A/B#1"}))
+
+    def test_whoever_stops_is_not_measured(self):
+        orca = self.orca(settings={})
+        self.person("parar")
+        report = {}
+        measure.measure(report, self.folder)
+        self.assertEqual(report["interrompido"], "a pessoa parou a medida")
+        self.assertEqual(orca.asked, [])
+
+    def test_the_whole_measure(self):
+        orca = self.orca()
+        self.person("abc", "#12", "sim", "não testei", "não", "sim")
+        report = {}
+        measure.measure(report, self.folder)
+        self.assertEqual(orca.asked, ["whoami", "whoami", "doctor", "context", "context", "context"])
+        self.assertEqual(orca.association, {"profile": measure.PROFILE, "target": f"{measure.REPOSITORY}#12"})
+        self.assertEqual([report[one] for one in list(report)[-4:]], [True, None, False, True])
+        self.assertNotIn("#12", json.dumps(report))
+
+    def test_an_interruption_unloads_and_says_if_it_could_not(self):
+        orca = self.orca(unload=1)
+        self.change(measure, ready=lambda _: True, yes=lambda *_, **__: True, asked=mock.Mock(side_effect=KeyboardInterrupt))
+        self.enterContext(mock.patch("shutil.which", return_value="/x"))
+        self.enterContext(mock.patch.object(sys, "argv", ["measure.py", "--testar", str(self.folder)]))
+        with self.assertRaises(KeyboardInterrupt):
+            measure.main()
+        self.assertIn(("plugin", "dev", "unload"), orca.calls)
+        self.assertIn("ATENÇÃO", self.out.getvalue())
+
+    def made(self, mark):
+        for one in ("fonte/.git", "venv"):
+            (self.folder / one).mkdir(parents=True)
+        (self.folder / "sawe").touch()
+        if mark:
+            (self.folder / "preparada").write_text(mark)
+
+    def test_a_test_sawe_of_another_commit_is_not_used(self):
+        done = []
+        self.change(measure, python=lambda: "/py", install=lambda folder, *_: (folder.mkdir(), done.append(folder)))
+        for mark in ("outro", None):
+            self.made(mark)
+            self.assertFalse(measure.ready(self.folder))
+            self.person("não")
+            self.assertEqual(measure.prepare(self.folder), 1)
+            self.assertTrue((self.folder / "sawe").exists())
+            self.person("sim")
+            self.assertEqual(measure.prepare(self.folder), 0)
+            self.assertFalse((self.folder / "sawe").exists())
+            self.folder.rmdir()
+        self.assertEqual(len(done), 2)
+        self.made(measure.MARK)
+        self.person()
+        self.assertEqual((measure.prepare(self.folder), len(done)), (0, 2))
+
+    def test_a_folder_of_somebody_else_stays(self):
+        self.folder.mkdir()
+        (self.folder / "meu.txt").touch()
+        self.person()
+        self.assertEqual(measure.prepare(self.folder), 1)
+        self.assertTrue((self.folder / "meu.txt").exists())
+
+    def test_an_installation_that_fails_leaves_nothing(self):
+        def install(folder, *_):
+            folder.mkdir()
+            raise OSError
+        self.change(measure, python=lambda: "/py", install=install)
+        self.assertEqual(measure.prepare(self.folder), 1)
+        self.assertFalse(self.folder.exists())
+
+    def test_a_python_without_venv_does_not_serve(self):
+        ran = lambda words, **_: mock.Mock(returncode=int(words[0] != "/bin/python3.12"))  # noqa: E731
+        self.enterContext(mock.patch("subprocess.run", ran))
+        self.enterContext(mock.patch("shutil.which", lambda name, path: f"/bin/{name}"))
+        self.assertEqual(measure.python(), "/bin/python3.12")
+
+    def test_a_journal_that_was_not_read_is_not_told_as_there(self):
+        def told(**journal):
+            return measure.told({"kind": "answer", "ms": 1, "answer": {"status": "ok", "result": {"now": {}, "sources": {"journal": journal}}}})
+        self.assertIn("há journal: sim", told(status="read"))
+        self.assertIn("há journal: não,", told(status="read", why="there is no journal yet"))
+        self.assertIn("há journal: não lido", told(status="unavailable"))
+
+
+class Accept(Case):
+    COMBINATION = {"Versão e commit do plugin": "0.0.1, abc"}
+
+    def setUp(self):
+        super().setUp()
+        self.folder.mkdir()
+        self.asked = []
+        self.change(accept, SAVED=self.folder / ".aceite.json", combination=lambda: dict(self.COMBINATION), query=self.query, commit=lambda _: "abc com mudanças")
+        self.enterContext(mock.patch("shutil.which", return_value="/x"))
+
+    def query(self, profile, name, value):
+        self.asked.append((profile, name))
+        return {"status": "ok", "result": {
+            "recognized": True, "now": {"next": "merge", "next_kind": "action"},
+            "operations": {"status": "recorded", "items": [{"id": "op_1", "recorded_state": "committed"}]}, "reduced": {"operations": ["op_2"]}}}
+
+    def main(self, *words, person=()):
+        self.person(*person)
+        self.out.seek(0)
+        self.out.truncate()
+        with mock.patch.object(sys, "argv", ["accept.py", *words]):
+            code = accept.main()
+        return code, self.out.getvalue()
+
+    def test_the_document_has_the_whole_script(self):
+        install, checks = accept.steps()
+        self.assertEqual([one[0] for one in checks], [str(n) for n in range(1, 14)])
+        self.assertEqual(len(install), 4)
+        self.assertTrue(all(action and expected for _, action, expected in checks))
+
+    def test_it_stops_goes_on_and_ends(self):
+        code, out = self.main(person=["demo", "A/B#1", "sim", "sim", "talvez", "sim", "sim", "sim", "parar"])
+        self.assertEqual(code, 0)
+        self.assertIn("sawe-orca-plugin@abc`", out)
+        self.assertIn("Operação op_1: committed", out)
+        self.assertIn("Mais 1 terminadas", out)
+        self.assertIn("5 de 17 passaram", out)
+        saved = accept.SAVED.read_text()
+        for private in ("demo", "A/B#1", str(Path.home())):
+            self.assertNotIn(private, saved)
+            self.assertNotIn(private, out.split("=== Relatório")[1])
+        # goes on at the second one; 11 and 12 wait until what they changed is undone
+        code, out = self.main(person=["demo", "A/B#1", *["sim"] * 10, "", "sim", "", "sim"])
+        self.assertIn("Conferência 2 de 13", out)
+        self.assertNotIn("Conferência 1 de 13", out)
+        self.assertIn("**Aceito nesta combinação:**", out)
+        code, out = self.main("--refazer", "5", person=["demo", "A/B#1", "não", "piscou | uma vez"])
+        self.assertIn("**Não aceito:** 1 de 17", out)
+        self.assertIn("| não | piscou \\| uma vez |", out)
+
+    def test_another_combination_does_not_take_the_answers(self):
+        self.main(person=["demo", "A/B#1", "sim", "parar"])
+        self.change(accept, combination=lambda: {"Versão e commit do plugin": "0.0.1, def"})
+        code, _ = self.main(person=["não"])
+        self.assertEqual((code, len(accept.load()["answers"])), (1, 1))
+        code, out = self.main(person=["sim", "demo", "A/B#1", "parar"])
+        self.assertIn("0 de 17 passaram", out)
+
+    def test_no_answer_is_no_yes(self):
+        code, out = self.main(person=["demo", "A/B#1", *["não testei"] * 17])
+        self.assertIn("**Incompleto:** 0 de 17 passaram, 17 não", out)
+        self.assertEqual(self.main("--relatorio")[1].count("| não testei |"), 17)
+
+    def test_what_the_profile_lacks_is_told(self):
+        lacking = lambda profile, name, value: ({"status": "ok", "result": {"recognized": True}} if name == "host.whoami@1" else  # noqa: E731
+                                                {"status": "error", "error": {"code": "UNKNOWN_CAPABILITY" if name == "host.doctor@1" else "REQUEST_FAILED"}})
+        self.change(accept, query=lacking)
+        self.assertIn("panel: host.doctor@1.", accept.ability("demo"))
+        self.change(accept, query=lambda *_: {})
+        self.assertIn("não reconhece", accept.ability("demo"))
+        self.assertIn("não respondeu", accept.seen("demo", "A/B#1")[0])
+
+    def test_where_sawe_came_from_without_its_folder(self):
+        self.assertEqual(accept.origin({"url": {"vcs_info": {"commit_id": "c1"}}}), ("c1", None))
+        self.assertEqual(accept.origin({"url": {"url": "file:///home/x/w.whl", "archive_info": {"hashes": {"sha256": "s1"}}}}), (None, "s1"))
+        self.assertEqual(accept.origin({"url": {"url": "file:///home/x", "dir_info": {}}}), ("abc com mudanças", None))
+        self.assertEqual(accept.origin({}), (None, None))
+
+
+if __name__ == "__main__":
+    unittest.main()
