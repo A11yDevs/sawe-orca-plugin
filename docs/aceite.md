@@ -1,8 +1,24 @@
 # Aceite do painel no Orca
 
-Roteiro do mantenedor (especificação do painel, §7). Só lê. O que você não fizer é relatado como não testado. **Nada disto foi executado ainda.**
+Roteiro do mantenedor (especificação do painel, §7). Só lê. O que você não fizer é relatado como não testado. **Este roteiro ainda não foi executado.** Antes dele houve a medida abaixo.
 
 O repositório é público: no relato não entram caminhos, contas, tokens, títulos nem conteúdo do journal.
+
+## O que a medida já mostrou
+
+Feita pelo mantenedor em 31/12/2026 com `tools/measure.py --testar`: plugin no commit `45380da`, carregado como pasta de desenvolvimento, Orca 1.4.326 no macOS, e uma `sawe` de teste, com pastas próprias e sem journal.
+
+| O que | Resultado |
+| --- | --- |
+| Manifesto, carga e descarga | Aceitos |
+| `opa`, `gh` e `orca` | Achados sem informar pastas |
+| Preferências depois de reiniciar o Orca | Continuam |
+| `host.whoami@1` | 175 ms |
+| `host.doctor@1` | Tudo funciona, 2,0 s |
+| `workflow.context@1` de uma issue, com o GitHub e o Orca lidos | 2,3 a 2,7 s em três consultas |
+| Contexto na tela, outro tema, teclado com foco visível, e fechar no meio de uma consulta e voltar | Sim, pelo mantenedor |
+
+Não serve de aceite: a `sawe` não era a wheel candidata, não havia journal, e por isso nenhuma operação foi aberta. Os textos e a troca de trabalho mudaram depois dela.
 
 ## O que é aceito
 
