@@ -2,13 +2,14 @@
 """E2-a: mede, no seu Orca, o que o painel do SAWE precisa saber. Só lê.
 
     python3 tools/measure.py                     mostra o que será feito; não chama o Orca
-    python3 tools/measure.py --preparar PASTA    instala em PASTA, que não pode existir, uma sawe de teste
-    python3 tools/measure.py --testar            pergunta antes, carrega esta pasta como plugin de desenvolvimento, mede e a descarrega
+    python3 tools/measure.py --testar [PASTA]    pergunta antes, instala em PASTA uma sawe de teste, se ela ainda não existe, carrega
+                                                 esta pasta como plugin de desenvolvimento, mede e a descarrega
+    python3 tools/measure.py --preparar PASTA    só instala a sawe de teste
 
-Com --preparar, baixa o SAWE em um commit fixo, instala-a em um ambiente próprio e copia os perfis de exemplo do Core e da Toolbox.
+Sem PASTA, vale ~/sawe-teste. A preparação baixa o SAWE em um commit fixo, instala-a em um ambiente próprio e copia os perfis de exemplo do Core e da Toolbox.
 A sua sawe, os seus perfis e o seu journal não são lidos nem mudados: a de teste usa só PASTA. Para desfazer, apague PASTA.
 
-Com --testar, chama só a CLI do Orca: version, plugin validate, plugin dev load, plugin dev request, plugin open e plugin dev unload.
+A medida chama só a CLI do Orca: version, plugin validate, plugin dev load, plugin dev request, plugin open e plugin dev unload.
 O plugin roda a sawe com cinco consultas possíveis e nenhum registro; esta medida usa três. Cada contexto pergunta ao GitHub e ao Orca.
 O worker roda com os privilégios da sua conta: não é isolamento, e o Orca pede a sua aprovação.
 
@@ -32,7 +33,8 @@ from typing import Any
 
 FOLDER, KEY = Path(__file__).resolve().parent.parent, "local.sawe"
 SAWE = "68082610d55ff639a01c2dc261ba6b219172235a"  # main after E2-b; the CI has the same
-SAID = {True: "sim", False: "não", None: "não lido"}
+PROFILE, REPOSITORY = "acessilia-observe", "A11yDevs/acessilia"
+SAID = {True: "sim", False: "não", None: "não lido ou não testado"}
 
 
 def orca(*args: str, timeout: int = 60) -> tuple[int, str]:
@@ -67,13 +69,16 @@ def said(question: str) -> str:
         return ""
 
 
-def yes(question: str) -> bool:
+def yes(question: str, *, skips: bool = False) -> bool | None:
+    """None, se a pessoa não testou: isso não é um não."""
     for _ in range(5):
-        answer = said(f"{question} [sim/não]").lower()
+        answer = said(f"{question} [{'sim/não/não testei' if skips else 'sim/não'}]").lower()
         if answer in ("sim", "s", "não", "nao", "n"):
             return answer in ("sim", "s")
-        print("Responda sim ou não.")
-    return False
+        if skips and answer in ("não testei", "nao testei", "nt"):
+            return None
+        print("Responda sim, não ou não testei." if skips else "Responda sim ou não.")
+    return None if skips else False
 
 
 def told(found: dict[str, Any]) -> str:
@@ -97,20 +102,60 @@ def told(found: dict[str, Any]) -> str:
     return ", ".join([answer["status"], *codes, *more, f"{found.get('ms')} ms"])
 
 
+def python() -> str | None:
+    """Um Python que o SAWE aceita, 3.11 a 3.14: este, ou um dos que há na máquina."""
+    if (3, 11) <= sys.version_info[:2] <= (3, 14):
+        return sys.executable
+    places = os.pathsep.join((os.environ.get("PATH", ""), "/opt/homebrew/bin", "/usr/local/bin"))
+    for name in ("python3.13", "python3.14", "python3.12", "python3.11"):
+        found = shutil.which(name, path=places)
+        if found and subprocess.run([found, "-c", "import venv, ensurepip"], capture_output=True).returncode == 0:
+            return found
+    return None
+
+
+def ready(folder: Path) -> bool:
+    """O programa é o último arquivo que a preparação escreve."""
+    return (folder / "sawe").is_file()
+
+
+def values(folder: Path) -> str:
+    return (f"  Caminho da sawe:             {folder / 'sawe'}\n  Pasta-base de configuração:  {folder / 'config'}\n"
+            f"  Pasta-base de estado:        {folder / 'estado'}")
+
+
 def prepare(folder: Path) -> int:
     """Uma sawe de teste, que só responde com a configuração e o estado de teste. Assim a medida prova que as duas preferências chegam a ela."""
-    if not (3, 11) <= sys.version_info[:2] <= (3, 14):
-        print(f"O SAWE pede Python 3.11 a 3.14, e este é o {sys.version.split()[0]}. Rode com outro, como python3.13. Nada foi feito.")
-        return 1
+    if ready(folder):
+        print(f"A sawe de teste já está pronta. As preferências do plugin são:\n{values(folder)}")
+        return 0
     if folder.exists() or FOLDER == folder or FOLDER in folder.parents:
-        print("A pasta já existe, ou está dentro do plugin. Escolha outra. Nada foi feito.")
+        print("A pasta já existe e não tem uma sawe de teste pronta, ou está dentro do plugin. Escolha outra. Nada foi feito.")
         return 1
+    interpreter = python()
+    if interpreter is None:
+        print(f"O SAWE pede Python 3.11 a 3.14. Este é o {sys.version.split()[0]}, e não achei outro. Com o Homebrew: brew install python@3.13. Nada foi feito.")
+        return 1
+    print("Instalando a sawe de teste. Leva cerca de um minuto…")
+    try:
+        install(folder, interpreter)
+    except BaseException as exc:  # o que ficou pela metade é só desta pasta, que não existia
+        shutil.rmtree(folder, ignore_errors=True)
+        if not isinstance(exc, (OSError, subprocess.CalledProcessError)):
+            raise
+        print("A instalação da sawe de teste falhou, e o que ela criou foi apagado. O motivo está acima.")
+        return 1
+    print(f"Pronta. As preferências do plugin são:\n{values(folder)}")
+    return 0
+
+
+def install(folder: Path, interpreter: str) -> None:
     source, venv, config = folder / "fonte", folder / "venv", folder / "config" / "sawe"
     source.mkdir(parents=True)
     for words in (["git", "init", "-q", str(source)],
                   ["git", "-C", str(source), "fetch", "-q", "--depth", "1", "https://github.com/A11yDevs/sawe", SAWE],
                   ["git", "-C", str(source), "checkout", "-q", "FETCH_HEAD"],
-                  [sys.executable, "-m", "venv", str(venv)],
+                  [interpreter, "-m", "venv", str(venv)],
                   [str(venv / "bin" / "pip"), "install", "-q", "--disable-pip-version-check", str(source)]):
         subprocess.run(words, check=True)
     (config / "profiles").mkdir(parents=True)
@@ -122,12 +167,26 @@ def prepare(folder: Path) -> int:
                        f" [ \"$XDG_STATE_HOME\" = {shlex.quote(str(folder / 'estado'))} ] || exit 64\n"
                        f"exec {shlex.quote(str(venv / 'bin' / 'sawe'))} \"$@\"\n", encoding="utf-8")
     program.chmod(0o755)
-    print(f"Pronto. No Orca, informe:\nCaminho da sawe: {program}\nPasta-base de configuração: {folder / 'config'}\n"
-          f"Pasta-base de estado: {folder / 'estado'}\nSem as duas pastas, a sawe de teste não responde (foreign). Perfis: acessilia-observe e acessilia-toolbox-observe.")
-    return 0
 
 
-def measure() -> dict[str, Any]:
+def configured(folder: Path) -> str | None:
+    """O que ainda falta para a sawe de teste responder pelo worker, ou None."""
+    found = asked("environment", {})
+    if not found:
+        return "o worker do plugin não respondeu"
+    missing = [title for key, title in (("sawe", "Caminho da sawe"), ("config", "Pasta-base de configuração"), ("state", "Pasta-base de estado"))
+               if not found["settings"].get(key)]
+    if missing:
+        return f"o plugin ainda não recebeu: {', '.join(missing)}"
+    if not found["sawe"]:
+        return "não há um programa no Caminho da sawe informado"
+    who = asked("measure", {"read": "whoami", "profile": PROFILE})
+    if who.get("kind") == "foreign":
+        return "a sawe de teste não respondeu: alguma das duas pastas-base é diferente da lista acima"
+    return None if who.get("kind") == "answer" else f"a sawe de teste não respondeu ({who.get('kind', 'sem resposta')})"
+
+
+def measure(folder: Path) -> dict[str, Any]:
     report: dict[str, Any] = {}
     version = re.search(r"\d+\.\d+\.\d+", orca("--version")[1])
     report["versão do Orca"] = version[0] if version else None
@@ -148,49 +207,73 @@ def measure() -> dict[str, Any]:
         return report
     first = asked("environment", {})
     report["preferências já preenchidas ao carregar"] = any((first.get("settings") or {}).values()) if first else None
-    print("\nNo Orca, abra Settings > Plugins > SAWE e confira o Caminho da sawe e as pastas-base de configuração e de estado. Se o opa, o gh ou o orca estiverem em outra pasta, informe-a também.")
-    said("Tecle Enter quando terminar.")
+    print(f"\nNo Orca, abra Settings > Plugins > SAWE e cole estes três valores. Deixe Pastas das ferramentas vazio.\n{values(folder)}")
+    for _ in range(6):
+        stopped = said("Tecle Enter quando terminar, ou digite parar.").lower() == "parar"
+        wrong = configured(folder)
+        if wrong is None or stopped:
+            break
+        print(f"Ainda não: {wrong}.")
     found = asked("environment", {})
     report |= {name: found.get(key) for name, key in (("API do host", "api"), ("runtime do worker", "runtime"), ("plataforma", "platform"),
                ("preferências lidas", "settings"), ("sawe encontrada", "sawe"), ("ferramentas no PATH", "tools"), ("workspace", "workspace"),
                ("variáveis do worker", "variables"))}
     report["XDG_CONFIG_HOME ou XDG_STATE_HOME no terminal"] = any(one in os.environ for one in ("XDG_CONFIG_HOME", "XDG_STATE_HOME"))
     report["GH_TOKEN ou GITHUB_TOKEN no terminal"] = any(one in os.environ for one in ("GH_TOKEN", "GITHUB_TOKEN"))
-    profile, target = said("Perfil do SAWE para testar (não entra no relatório):"), said("Trabalho, como DONO/REPO#N (não entra no relatório):")
-    if profile and target:
-        for name, read in (("reconhecimento", "whoami"), ("diagnóstico", "doctor"), *((f"contexto {n}", "context") for n in (1, 2, 3))):
-            print(f"Consultando: {name}…")
-            report[name] = told(asked("measure", {"read": read, "profile": profile, **({"target": target} if read == "context" else {})}))
+    if wrong is not None:
+        # Sem a sawe não há o que ver no painel, e um "não" das perguntas de baixo não diria nada dele.
+        return {**report, "interrompido": wrong}
+    print(f"\nEscolha uma issue ou uma PR do A11yDevs/acessilia. O perfil de teste é {PROFILE}, que é desse repositório.")
+    target = ""
+    for _ in range(5):
+        number = said("Só o número dela (não entra no relatório):").lstrip("#")
+        if number.isdecimal():
+            target = f"{REPOSITORY}#{number}"
+            break
+        print("Digite só o número, como 123.")
+    if not target:
+        return {**report, "interrompido": "nenhum trabalho foi informado"}
+    for name, read in (("reconhecimento", "whoami"), ("diagnóstico", "doctor"), *((f"contexto {n}", "context") for n in (1, 2, 3))):
+        print(f"Consultando: {name}…")
+        report[name] = told(asked("measure", {"read": read, "profile": PROFILE, **({"target": target} if read == "context" else {})}))
     report["painel aberto pela CLI"] = orca("plugin", "open", KEY, "--panel", "sawe")[0] == 0
-    print("\nNo painel SAWE do Orca, informe o perfil, associe o trabalho e espere a consulta.")
+    print(f"\nNo painel SAWE do Orca, que fica na barra lateral direita:\n  1. Informe o perfil {PROFILE} e escolha Usar este perfil.\n"
+          f"  2. Informe o trabalho {target} e escolha Associar.\n  3. Espere aparecer Consulta terminada.")
     for name, question in (
             ("painel mostra o contexto", "Apareceram o próximo passo, os impedimentos, os achados, as operações e o que não se sabe, legíveis?"),
             ("legível no outro tema", "Troque o tema do Orca. O texto e os botões continuam legíveis?"),
             ("tudo pelo teclado, com foco visível", "Só com o teclado, dá para atualizar, abrir uma operação e trocar o trabalho, vendo onde está o foco?"),
             ("fechar no meio e voltar funciona", "Escolha Atualizar, troque de aba do painel antes do fim e volte. O painel abre e consulta de novo?")):
-        report[name] = yes(question)
+        report[name] = yes(question, skips=True)
     return report
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--testar", action="store_true", help="carregar o plugin no Orca, depois de perguntar")
+    parser.add_argument("--testar", metavar="PASTA", type=Path, nargs="?", const=Path("~/sawe-teste"), help="medir no Orca, depois de perguntar")
     parser.add_argument("--preparar", metavar="PASTA", type=Path, help="instalar uma sawe de teste em uma pasta nova")
     args = parser.parse_args()
     if args.preparar is not None:
         return prepare(args.preparar.expanduser().resolve())
-    if not args.testar:
-        print(f"{__doc__}\nNada foi executado. Primeiro --preparar PASTA, depois --testar")
+    if args.testar is None:
+        print(f"{__doc__}\nNada foi executado. Para medir: --testar")
         return 0
     if shutil.which("orca") is None:
         print("A CLI do Orca não está no PATH. Nada foi feito.")
         return 1
+    folder = args.testar.expanduser().resolve()
+    if not ready(folder):
+        if not yes(f"Instalar uma sawe de teste em {folder}, separada da sua?"):
+            print("Nada foi feito.")
+            return 1
+        if prepare(folder) != 0:
+            return 1
     if not yes("Carregar este plugin no Orca desta máquina, medir e descarregá-lo no fim?"):
         print("Nada foi feito.")
         return 1
     report: dict[str, Any] = {}
     try:
-        report = measure()
+        report = measure(folder)
     finally:  # também se foi interrompido
         code = orca("plugin", "dev", "unload", str(FOLDER))[0]
         if report.get("carregado"):
