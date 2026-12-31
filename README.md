@@ -26,4 +26,4 @@ The plugin runs `sawe` in a process with your account's privileges. This is not 
 
 ## Development
 
-JavaScript, with no runtime dependencies and no build step. See [AGENTS.md](AGENTS.md). The specification is under review in [SAWE PR 194](https://github.com/A11yDevs/sawe/pull/194).
+JavaScript, with no runtime dependencies and no build step. See [AGENTS.md](AGENTS.md). What the maintainer checks in Orca before a release is in [docs/aceite.md](docs/aceite.md), in Portuguese. The specification is under review in [SAWE PR 194](https://github.com/A11yDevs/sawe/pull/194).
