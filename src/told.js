@@ -41,6 +41,20 @@ const SAID = {
   merge_conflict: 'conflito de merge',
   draft: 'a PR é um rascunho',
   operation_outcome_unproven: 'uma operação terminou sem prova do efeito',
+  administrative_not_ready: 'falta provar que a PR está administrativamente pronta',
+  checks_approval_required: 'as checagens esperam alguém autorizar a execução delas',
+  checks_action_required: 'uma checagem pede uma ação de alguém',
+  checks_missing: 'uma checagem obrigatória não apareceu',
+  checks_unknown: 'não se sabe o resultado de uma checagem',
+  mergeable_unknown: 'não se sabe se há conflito de merge',
+  conflicting_decisions: 'os pareceres se contradizem',
+  reconciliation_required: 'há uma contradição a resolver',
+  consolidation_required: 'falta um parecer que considere todos os outros',
+  additional_review_required: 'um parecer pediu mais uma revisão',
+  classification_unresolved: 'não se sabe a classe do trabalho',
+  impact_unknown: 'o impacto na arquitetura não foi declarado',
+  operation_in_progress: 'uma operação já está fazendo isso',
+  operation_overlap_unknown: 'não se sabe se uma operação já está fazendo isso',
   // findings
   open: 'aberto',
   awaiting_reassessment: 'corrigido, falta reavaliar',
@@ -59,12 +73,21 @@ const SAID = {
   unverifiable: 'não dá para verificar',
   // gaps and sources
   merge: 'merge',
+  allow_checks: 'autorizar a execução das checagens no GitHub',
+  cleanup: 'remover o que sobrou do trabalho',
   follow_up: 'o que fazer com um achado que não bloqueia',
   delivery_attribution: 'quem fez a entrega',
   global_capacity: 'a ocupação de todos os workers',
   unregistered_operations: 'operações que ninguém registrou',
   decisions_outside_the_sources: 'decisões tomadas fora do GitHub e do journal',
   delivering_pr: 'qual PR entrega esta issue',
+  finding_disposition: 'o que foi feito de um achado',
+  recorded_outcome: 'como terminou uma operação',
+  published_evidence: 'uma publicação da PR',
+  kind_of_target: 'se o trabalho é uma issue ou uma PR',
+  only_candidates_are_known: 'só se conhecem candidatas',
+  taken_as_a_pr_without_an_answer: 'foi lido como PR, sem confirmação',
+  not_configured: 'não configurado',
   not_consulted: 'não consultado',
   not_searched: 'não procurado',
   not_readable: 'não dá para ler daqui',
@@ -160,17 +183,20 @@ function work(result, view, doctor) {
   const impediments = holds
     ? block(`Impedimentos (${holds.length})`, holds.length ? holds.map(([one, needs]) => `${code(one)}. Precisa de: ${NEEDS[needs] ?? needs}`) : ['Nenhum'])
     : block('Impedimentos', ['A resposta não diz se há impedimentos'])
-  return [next, impediments, findings(result.findings), operations(result.operations, none, view), unknown(result)]
+  return [next, impediments, findings(result.findings, Object.hasOwn(now.impediments ?? {}, 'findings_unknown')), operations(result.operations, none, view), unknown(result)]
 }
 
 const name = (key) => String(key).split(':').at(-1)
 
-function findings(given) {
+/** `unjudged`: SAWE read everything, and no review in force says whether there is something to correct. An empty list is no absence then. */
+function findings(given, unjudged) {
   if (!Array.isArray(given?.items)) return block('Achados em aberto', ['A resposta não diz se há achados'])
-  const open = given.items.filter((one) => !SETTLED.includes(one.state)), whole = given.complete === true
+  const open = given.items.filter((one) => !SETTLED.includes(one.state)), read = given.complete === true, whole = read && !unjudged
+  const why = read ? 'nenhum parecer vigente avaliou esta revisão por completo' : 'a leitura não foi completa'
+  const none = read ? 'Nenhum achado registrado. Não se sabe se há algo a corrigir' : 'Não se sabe se há achados'
   return block(`Achados em aberto (${whole ? open.length : open.length ? `pelo menos ${open.length}` : 'não se sabe'})`, [
     ...open.map((one) => ({ text: [name(one.key ?? one.id ?? 'sem nome'), one.severity, code(one.state ?? 'unknown')].filter(Boolean).join(', '), ...from(one) })),
-    ...(whole ? (open.length ? [] : ['Nenhum']) : [open.length ? 'Pode haver outros: a leitura não foi completa' : 'Não se sabe se há achados: a leitura não foi completa']),
+    ...(whole ? (open.length ? [] : ['Nenhum']) : [`${open.length ? 'Pode haver outros' : none}: ${why}`]),
   ])
 }
 

@@ -107,12 +107,26 @@ test('PN-14: an empty list is an absence only if the answer says so', async () =
   assert.match(issue.text, /Não se sabe qual é o próximo passo\nPor quê: não se conhece uma PR que entregue esta issue\nSe já existe uma PR, troque o trabalho para ela/)
   assert.doesNotMatch(issue.text, /no PR (is|was)|there is no|acp_validator/)
   assert.match(issue.text, /# Achados em aberto \(não se sabe\)/)
-  assert.match((await context('superseded')).text, /# Achados em aberto \(0\)\nNenhum/)
+  assert.match((await context('superseded')).text, /# Achados em aberto \(não se sabe\)/) // read whole, but nobody reviewed it
   const silent = recorded('superseded')
+  delete silent.result.now.impediments.findings_unknown
+  assert.match((await page({ context: good(silent) })).text, /# Achados em aberto \(0\)\nNenhum$/m)
   delete silent.result.findings.complete
   assert.match((await page({ context: good(silent) })).text, /Não se sabe se há achados/)
   silent.result.operations = { status: 'unknown', items: [] }
   assert.match((await page({ context: good(silent) })).text, /Não foi possível ler as operações/)
+})
+
+test('PN-14: with no review in force, no finding registered is not one without problems', async () => {
+  const draft = recorded('superseded')
+  Object.assign(draft.result, { decisions: [{ decision: 'allow_checks', workflows: ['w'] }], sources: { ...draft.result.sources, acp_validator: { status: 'not_consulted', why: 'not_configured' } } })
+  draft.result.now.impediments = { findings_unknown: 'evidence', checks_approval_required: 'human', administrative_not_ready: 'evidence' }
+  const { text } = await page({ context: good(draft) })
+  assert.match(text, /# Achados em aberto \(não se sabe\)\nNenhum achado registrado\. Não se sabe se há algo a corrigir: nenhum parecer vigente/)
+  assert.doesNotMatch(text, /^(checks_approval_required|administrative_not_ready)|: allow_checks$|, not_configured$/m)
+  const some = recorded('findings')
+  some.result.now.impediments = { findings_unknown: 'evidence' }
+  assert.match((await page({ context: good(some) })).text, /\(pelo menos 1\)[^]*Pode haver outros: nenhum parecer vigente/)
 })
 
 test('a journal that is not there is not one without operations', async () => {
