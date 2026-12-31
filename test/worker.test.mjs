@@ -63,7 +63,7 @@ test('each reading becomes its query, with the profile and the work of the works
 test('the panel chooses no capability, consumer, profile or option', async () => {
   const orca = plugin(), view = await associated(orca)
   for (const more of [{}, { read: 'workflow.context@1' }, { read: 'constructor' }, { read: 'whoami', name: 'x' }, { read: 'whoami', consumer: 'coordinator' },
-    { read: 'whoami', mode: 'x' }, { read: 'context', target: 'x' }, { read: 'whoami', profile: 'x' }, { read: 'operation' }, { read: 'operation', operation: 'a\nb' }]) {
+    { read: 'whoami', mode: 'x' }, { read: 'context', target: 'x' }, { read: 'context', operation: 'op_1' }, { read: 'whoami', operation: 'op_1' }, { read: 'whoami', profile: 'x' }, { read: 'operation' }, { read: 'operation', operation: 'a\nb' }]) {
     await assert.rejects(orca.ask({ ...of(view), ...more }), { code: 'invalid_params' }, JSON.stringify(more))
   }
   for (const more of [{ profile: '--mode' }, { profile: '' }, { profile: 'demo', target: 'a\nb' }, { profile: 'demo', other: 1 }]) {
@@ -197,7 +197,11 @@ test('the measure has no value, path or branch', async () => {
   assert.deepEqual([found.sawe, found.settings, found.workspace], [true, { sawe: true, folders: true, config: false, state: false }, { focused: true, matched: true, remote: false }])
   assert.doesNotMatch(JSON.stringify(found), /segredo|\//)
   assert.equal((await orca.measure({ read: 'context', profile: 'demo', target: 'A/B#1' })).answer.result.value.target, 'A/B#1')
-  await assert.rejects(orca.measure({ read: 'status', profile: 'demo' }), { code: 'invalid_params' })
+  for (const more of [{ read: 'status' }, { read: 'whoami', target: 'A/B#1' }, { read: 'doctor', operation: 'op_1' }, { read: 'whoami', profile: 'a b' }]) {
+    await assert.rejects(orca.measure({ profile: 'demo', ...more }), { code: 'invalid_params' }, JSON.stringify(more))
+  }
+  const wrong = plugin({ sawe: program, config: 'relativa' })
+  assert.deepEqual([(await wrong.environment()).folders, (await wrong.measure({ read: 'whoami', profile: 'demo' })).kind, (await wrong.view({})).folders], [false, 'misconfigured', null])
 })
 
 test('nothing in the plugin records, uses the network or reads HTML', () => {

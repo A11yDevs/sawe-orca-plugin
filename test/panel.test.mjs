@@ -113,6 +113,8 @@ test('PN-14: an empty list is an absence only if the answer says so', async () =
   assert.match((await page({ context: good(silent) })).text, /# Achados em aberto \(0\)\nNenhum$/m)
   delete silent.result.findings.complete
   assert.match((await page({ context: good(silent) })).text, /Não se sabe se há achados/)
+  silent.result.operations = { items: [] }
+  assert.match((await page({ context: good(silent) })).text, /Não foi possível ler as operações/)
   silent.result.operations = { status: 'unknown', items: [] }
   assert.match((await page({ context: good(silent) })).text, /Não foi possível ler as operações/)
 })
@@ -127,6 +129,15 @@ test('PN-14: with no review in force, no finding registered is not one without p
   const some = recorded('findings')
   some.result.now.impediments = { findings_unknown: 'evidence' }
   assert.match((await page({ context: good(some) })).text, /\(pelo menos 1\)[^]*Pode haver outros: nenhum parecer vigente/)
+})
+
+test('what an answer does not bring is not said to be nothing', async () => {
+  const view = seen({ association: { profile: 'p', target: null } })
+  const some = await page({ status: good({ status: 'ok', result: {} }) }, view)
+  assert.match(some.text, /Não foi possível ler as sugestões/)
+  assert.doesNotMatch(some.text, /Nenhuma/)
+  assert.deepEqual(diagnosis(good({ status: 'ok', result: { checks: [] } })), ['O diagnóstico não trouxe nenhuma verificação'])
+  assert.match(events(good({ status: 'ok', result: { state: 'committed' } })).join(), /não traz os eventos/)
 })
 
 test('a journal that is not there is not one without operations', async () => {

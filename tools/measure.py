@@ -37,17 +37,18 @@ PROFILE, REPOSITORY = "acessilia-observe", "A11yDevs/acessilia"
 SAID = {True: "sim", False: "não", None: "não lido ou não testado"}
 
 
-def orca(*args: str, timeout: int = 60) -> tuple[int, str]:
+def orca(*args: str, timeout: int = 60) -> tuple[int, str, str]:
+    """O código, a saída, e a saída com os avisos, que não são da resposta."""
     try:
         done = subprocess.run(["orca", *args], capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
     except (OSError, subprocess.TimeoutExpired) as exc:
-        return 127, type(exc).__name__
-    return done.returncode, done.stdout + done.stderr
+        return 127, "", type(exc).__name__
+    return done.returncode, done.stdout, done.stdout + done.stderr
 
 
 def asked(name: str, value: dict[str, Any]) -> dict[str, Any]:
     """O que o worker respondeu, pelo caminho que o painel usa."""
-    code, text = orca("plugin", "dev", "request", str(FOLDER), name, "--data", json.dumps(value), "--timeout-ms", "120000", "--json", timeout=170)
+    code, text, _ = orca("plugin", "dev", "request", str(FOLDER), name, "--data", json.dumps(value), "--timeout-ms", "120000", "--json", timeout=170)
     try:
         found = json.loads(text)
     except ValueError:
@@ -93,9 +94,11 @@ def told(found: dict[str, Any]) -> str:
     if "recognized" in result:
         more = [f"reconhecido: {SAID[result['recognized']]}", *([str(result["why"])] if result.get("why") else [])]
     if "now" in result:
+        journal = (result.get("sources") or {}).get("journal") or {}
+        there = journal.get("why") != "there is no journal yet" if journal.get("status") == "read" else None  # não lido não é ausente
         more = [f"próximo conhecido: {SAID[result['now'].get('next') is not None]}", f"next_kind {result['now'].get('next_kind')}",
                 *(f"{name} {one.get('status')}" for name, one in result.get("sources", {}).items()),
-                f"há journal: {SAID[result.get('sources', {}).get('journal', {}).get('why') != 'there is no journal yet']}", f"{len(json.dumps(result))} caracteres"]
+                f"há journal: {SAID[there]}", f"{len(json.dumps(result))} caracteres"]
     checks = (answer.get("details") or result).get("checks", ())
     # O nome do perfil e o do domínio vêm depois dos dois-pontos.
     more += [f"{one['check'].partition(':')[0]} {SAID.get(one['ok'])}" for one in checks]
@@ -178,6 +181,8 @@ def configured(folder: Path) -> str | None:
                if not found["settings"].get(key)]
     if missing:
         return f"o plugin ainda não recebeu: {', '.join(missing)}"
+    if not found["folders"]:
+        return "uma das duas pastas-base não é um caminho completo"
     if not found["sawe"]:
         return "não há um programa no Caminho da sawe informado"
     who = asked("measure", {"read": "whoami", "profile": PROFILE})
@@ -186,25 +191,27 @@ def configured(folder: Path) -> str | None:
     return None if who.get("kind") == "answer" else f"a sawe de teste não respondeu ({who.get('kind', 'sem resposta')})"
 
 
-def measure(folder: Path) -> dict[str, Any]:
-    report: dict[str, Any] = {}
-    version = re.search(r"\d+\.\d+\.\d+", orca("--version")[1])
+def measure(report: dict[str, Any], folder: Path) -> None:
+    """Escreve em ``report`` à medida que sabe: o que já se sabe serve também se a medida for interrompida."""
+    version = re.search(r"\d+\.\d+\.\d+", orca("--version")[2])
     report["versão do Orca"] = version[0] if version else None
-    code, text = orca("plugin", "validate", str(FOLDER))
+    code, _, text = orca("plugin", "validate", str(FOLDER))
     report["manifesto válido"] = code == 0
     if code != 0:
         print(text.replace(str(FOLDER), "PASTA"))
-        return report
-    code, text = orca("plugin", "dev", "load", str(FOLDER))
+        return
+    report["carregado"] = False  # desde aqui há o que descarregar, também se a medida for interrompida
+    code, _, text = orca("plugin", "dev", "load", str(FOLDER))
     if code != 0:
         print(text.replace(str(FOLDER), "PASTA"))
         mark = re.search(r"--approve[ =]([\w:.+/=-]+)", text)
         if mark is None or not yes("O Orca mostrou acima o que o plugin pede. Aprovar?"):
-            return {**report, "carregado": False, "aprovação pedida": mark is not None}
-        code, text = orca("plugin", "dev", "load", str(FOLDER), "--approve", mark[1])
+            report["aprovação pedida"] = mark is not None
+            return
+        code, _, text = orca("plugin", "dev", "load", str(FOLDER), "--approve", mark[1])
     report["carregado"] = code == 0
     if code != 0:
-        return report
+        return
     first = asked("environment", {})
     report["preferências já preenchidas ao carregar"] = any((first.get("settings") or {}).values()) if first else None
     wrong = configured(folder)
@@ -226,7 +233,8 @@ def measure(folder: Path) -> dict[str, Any]:
     report["GH_TOKEN ou GITHUB_TOKEN no terminal"] = any(one in os.environ for one in ("GH_TOKEN", "GITHUB_TOKEN"))
     if wrong is not None:
         # Sem a sawe não há o que ver no painel, e um "não" das perguntas de baixo não diria nada dele.
-        return {**report, "interrompido": wrong}
+        report["interrompido"] = wrong
+        return
     print(f"\nEscolha uma issue ou uma PR do A11yDevs/acessilia. O perfil de teste é {PROFILE}, que é desse repositório.")
     target = ""
     for _ in range(5):
@@ -236,7 +244,8 @@ def measure(folder: Path) -> dict[str, Any]:
             break
         print("Digite só o número, como 123.")
     if not target:
-        return {**report, "interrompido": "nenhum trabalho foi informado"}
+        report["interrompido"] = "nenhum trabalho foi informado"
+        return
     for name, read in (("reconhecimento", "whoami"), ("diagnóstico", "doctor"), *((f"contexto {n}", "context") for n in (1, 2, 3))):
         print(f"Consultando: {name}…")
         report[name] = told(asked("measure", {"read": read, "profile": PROFILE, **({"target": target} if read == "context" else {})}))
@@ -249,7 +258,6 @@ def measure(folder: Path) -> dict[str, Any]:
             ("tudo pelo teclado, com foco visível", "Só com o teclado, dá para atualizar, abrir uma operação e trocar o trabalho, vendo onde está o foco?"),
             ("fechar no meio e voltar funciona", "Escolha Atualizar, troque de aba do painel antes do fim e volte. O painel abre e consulta de novo?")):
         report[name] = yes(question, skips=True)
-    return report
 
 
 def main() -> int:
@@ -277,16 +285,17 @@ def main() -> int:
         return 1
     report: dict[str, Any] = {}
     try:
-        report = measure(folder)
+        measure(report, folder)
     finally:  # também se foi interrompido
-        code = orca("plugin", "dev", "unload", str(FOLDER))[0]
-        if report.get("carregado"):
-            report["descarregado"] = code == 0
+        if "carregado" in report:  # também se só faltou aprovar: a pasta fica na lista do Orca
+            gone = orca("plugin", "dev", "unload", str(FOLDER))[0] == 0
+            if report["carregado"]:
+                report["descarregado"] = gone
+            if not gone:
+                print(f"ATENÇÃO: retire o plugin {KEY} à mão, em Settings > Plugins.")
     print("\n=== Relatório: cole daqui para baixo ===")
     for name, value in report.items():
         print(f"{name}: {SAID[value] if value is None or isinstance(value, bool) else value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)}")
-    if report.get("carregado") and not report["descarregado"]:
-        print(f"ATENÇÃO: retire o plugin {KEY} à mão, em Settings > Plugins.")
     print("\nSe você fechou e abriu o Orca desde a rodada anterior, a linha 'preferências já preenchidas ao carregar' diz se elas ficaram.")
     return 0
 
