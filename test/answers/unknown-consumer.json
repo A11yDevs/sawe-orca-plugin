@@ -1,0 +1,13 @@
+{
+ "capability": "host.whoami@1",
+ "protocol": 1,
+ "result": {
+  "assurance": "unknown",
+  "consumer": null,
+  "profile": null,
+  "recognized": false,
+  "why": "UNKNOWN_CONSUMER"
+ },
+ "resultType": "host.whoami.output@1",
+ "status": "ok"
+}

@@ -1,0 +1,273 @@
+{
+ "capability": "workflow.context@1",
+ "protocol": 1,
+ "result": {
+  "decisions": [
+   {
+    "decision": "follow_up",
+    "finding": "A11yDevs/acessilia:pr999999:00000000-0000-0000-0000-000000000001:RV-02",
+    "issue": null
+   }
+  ],
+  "domain": "software-development",
+  "findings": {
+   "complete": true,
+   "counts": {
+    "awaiting_reassessment": 1,
+    "not_blocking": 1,
+    "open": 0,
+    "resolved": 0,
+    "revalidation_required": 0,
+    "unknown": 0
+   },
+   "items": [
+    {
+     "about": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "answers": [
+      {
+       "by": "issuecomment-103",
+       "proposal": "FIX_REPORTED"
+      }
+     ],
+     "blocking": true,
+     "by": "pullrequestreview-102",
+     "declared": [
+      {
+       "blocking": true,
+       "by": "pullrequestreview-102",
+       "status": "OPEN"
+      }
+     ],
+     "key": "A11yDevs/acessilia:pr999999:00000000-0000-0000-0000-000000000001:RV-01",
+     "origin": "pullrequestreview-102",
+     "quote": {
+      "text": "Synthetic."
+     },
+     "severity": "P1",
+     "state": "awaiting_reassessment",
+     "why": "correction_not_assessed"
+    },
+    {
+     "about": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "blocking": false,
+     "by": "pullrequestreview-102",
+     "declared": [
+      {
+       "blocking": false,
+       "by": "pullrequestreview-102",
+       "status": "OPEN"
+      }
+     ],
+     "key": "A11yDevs/acessilia:pr999999:00000000-0000-0000-0000-000000000001:RV-02",
+     "origin": "pullrequestreview-102",
+     "quote": {
+      "text": "Synthetic."
+     },
+     "severity": "P1",
+     "state": "not_blocking",
+     "why": "never_blocking"
+    }
+   ]
+  },
+  "gaps": [
+   {
+    "needs": "read it again",
+    "what": "orca",
+    "why": "unavailable"
+   },
+   {
+    "needs": "workflow.track@1",
+    "operation": "op_00000000000000000000000000000001",
+    "what": "delivery_attribution",
+    "why": "not_tracked_yet"
+   },
+   {
+    "what": "global_capacity",
+    "why": "not_consulted"
+   },
+   {
+    "needs": "the id of the execution",
+    "what": "unregistered_operations",
+    "why": "not_searched"
+   },
+   {
+    "needs": "human",
+    "what": "decisions_outside_the_sources",
+    "why": "not_readable"
+   }
+  ],
+  "goal": "change_delivered",
+  "now": {
+   "checks": [],
+   "class": {
+    "status": "not_configured"
+   },
+   "impediments": {
+    "findings_unresolved": "correction",
+    "merge_not_recommended": "report",
+    "pending_operations": "wait",
+    "reassessment_required": "report",
+    "reviews_not_current": "report",
+    "stages_missing": "report"
+   },
+   "merge_ready": false,
+   "next": "await_operation",
+   "next_kind": "waiting",
+   "pending_stage": "architectural_review",
+   "required_checks": "passed",
+   "transition": null
+  },
+  "operations": {
+   "items": [
+    {
+     "acts_as": {
+      "expected": [
+       "developer"
+      ],
+      "observed": null,
+      "status": "not_observed"
+     },
+     "authority": {},
+     "capability": "dispatch_developer",
+     "execution": "ctx_000000000001",
+     "expects": [
+      "implementation-report"
+     ],
+     "holds": "orca/worktree/local:/w/pr-1",
+     "id": "op_00000000000000000000000000000001",
+     "model": {
+      "launched": "provider/model-a",
+      "observed": null,
+      "requested": "provider/model-a"
+     },
+     "observed_now": {
+      "answer": "unavailable",
+      "why_withheld": true
+     },
+     "published_since": [
+      {
+       "ref": "issuecomment-101",
+       "type": "implementation-report"
+      },
+      {
+       "ref": "issuecomment-103",
+       "type": "correction-report"
+      }
+     ],
+     "purpose": "implementation",
+     "recorded": {
+      "claimed": null,
+      "compliance": "not_observed",
+      "delivery": "not_observed",
+      "objective": "not_observed",
+      "worker": "not_observed"
+     },
+     "recorded_at": "2026-01-01T00:00:00Z",
+     "recorded_state": "submitted",
+     "role": "developer",
+     "runtime": {
+      "launched": "opencode",
+      "observed": null,
+      "requested": "opencode"
+     },
+     "started_from": "cccccccccccccccccccccccccccccccccccccccc"
+    }
+   ],
+   "status": "recorded"
+  },
+  "profile": "p",
+  "records": [
+   {
+    "about": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "current": false,
+    "published_at": "2026-01-01T00:00:00Z",
+    "ref": "issuecomment-101",
+    "role": "developer",
+    "succeeded_by": [
+     "issuecomment-103"
+    ],
+    "type": "implementation-report"
+   },
+   {
+    "about": "cccccccccccccccccccccccccccccccccccccccc",
+    "current": true,
+    "published_at": "2026-01-01T00:00:00Z",
+    "ref": "issuecomment-103",
+    "responds_to": [
+     "pullrequestreview-102"
+    ],
+    "role": "developer",
+    "type": "correction-report"
+   },
+   {
+    "about": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "current": false,
+    "declares": "CHANGES_REQUIRED",
+    "published_at": "2026-01-01T00:00:00Z",
+    "ref": "pullrequestreview-102",
+    "role": "reviewer",
+    "type": "technical-review"
+   }
+  ],
+  "references": [],
+  "resources": [
+   {
+    "answer": "unavailable",
+    "basis": "operation",
+    "id": "repo::/w/pr-1",
+    "kind": "worktree",
+    "why_withheld": true
+   }
+  ],
+  "snapshot": {
+   "base": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "base_ref": "develop",
+   "head": "cccccccccccccccccccccccccccccccccccccccc",
+   "known": true
+  },
+  "sources": {
+   "acp_validator": {
+    "at": "2026-01-01T00:00:00Z",
+    "scope": "3 published reports",
+    "status": "read"
+   },
+   "github": {
+    "at": "2026-01-01T00:00:00Z",
+    "scope": "the PR, its reports and checks",
+    "status": "read"
+   },
+   "journal": {
+    "at": "2026-01-01T00:00:00Z",
+    "scope": "all of it, at one moment",
+    "status": "read"
+   },
+   "orca": {
+    "at": "2026-01-01T00:00:00Z",
+    "scope": "known identities only",
+    "status": "unavailable",
+    "why_withheld": true
+   }
+  },
+  "unclassified": {
+   "count": 0,
+   "latest": null
+  },
+  "work": {
+   "issue": null,
+   "pr": {
+    "branch": "me/topic",
+    "draft": false,
+    "issue_association": "none",
+    "milestone": "0.3.0",
+    "number": 999999,
+    "quote": {
+     "text": "t"
+    },
+    "state": "OPEN"
+   }
+  },
+  "work_unit": "A11yDevs/acessilia#pr999999"
+ },
+ "resultType": "workflow.context.output@1",
+ "status": "ok"
+}

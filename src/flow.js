@@ -1,0 +1,63 @@
+// Which queries are asked, in which order, and which of the situations of the specification (§4, E-01 to E-13) came of it.
+// It knows neither the page nor Orca: `ask` is given, and answers what the worker does.
+
+export const OLD_MS = 5 * 60_000
+
+const FAILED = { absent: 'E-02', timeout: 'E-03', foreign: 'E-04' }
+const CODES = { POLICY_UNAVAILABLE: 'E-08', REQUEST_FAILED: 'E-09' }
+/** Those in which a reading of before, of the same context, stays in sight. */
+export const KEEPS = new Set(['E-02', 'E-03', 'E-04', 'E-08', 'E-09', 'E-10'])
+
+export const codes = (answer) => [...(answer?.reasons ?? []), ...(answer?.error ? [answer.error] : [])].map((one) => String(one.code))
+
+/** What went wrong in one query, or null. In this order: it did not end, it is not of the contract, and only then what it says. */
+export function failure(found) {
+  if (found.kind !== 'answer') return { id: FAILED[found.kind] ?? 'E-10', codes: FAILED[found.kind] ? [] : [String(found.kind)] }
+  if (found.answer.status === 'ok') return null
+  const told = codes(found.answer)
+  return { id: told.map((one) => CODES[one]).find(Boolean) ?? 'E-10', codes: told.length ? told : [String(found.answer.status)] }
+}
+
+/** What is known without asking `sawe` anything. */
+export function before(view) {
+  if (!view.workspace) return { id: 'no-workspace' }
+  if (view.remote !== false) return { id: 'E-01', unknown: view.remote === null }
+  if (!view.program || !view.folders) return { id: 'E-02', codes: [], folders: view.folders !== null }
+  return view.association ? null : { id: 'E-05' }
+}
+
+export const unread = (result) => Object.entries(result.sources ?? {}).filter(([, one]) => one.status === 'unavailable' || one.status === 'partial')
+
+/** The situation, or null if the context changed meanwhile: then nothing of it may be shown. */
+export async function situation(view, ask) {
+  const known = before(view)
+  if (known) return known
+  let stale = false
+  const query = async (read) => {
+    const found = await ask(read)
+    if (['stale', 'cancelled', 'busy'].includes(found.kind) || found.epoch !== view.epoch || found.generation !== view.generation) stale = true
+    return found
+  }
+  const who = await query('whoami')
+  if (stale) return null
+  const refused = failure(who)
+  if (refused) return refused
+  if (who.answer.result?.recognized !== true) return { id: 'E-06', codes: [String(who.answer.result?.why ?? 'unknown')] }
+  if (!view.association.target) {
+    const status = await query('status')
+    if (stale) return null
+    const wrong = failure(status)
+    const targets = wrong ? [] : [...new Set((status.answer.result.pending ?? []).map((one) => one.target).filter((one) => typeof one === 'string'))]
+    return { id: 'E-07', codes: wrong ? [...wrong.codes, ...(wrong.codes.length ? [] : [wrong.id])] : [], failed: wrong !== null, targets }
+  }
+  const context = await query('context')
+  if (stale) return null
+  const wrong = failure(context)
+  if (wrong) return wrong
+  const { result } = context.answer
+  const id = result.now?.next_kind === 'unavailable' ? 'E-11' : unread(result).length ? 'E-12' : 'E-13'
+  const found = { id, at: context.at, result }
+  if (id === 'E-13') return found
+  const doctor = await query('doctor')
+  return stale ? null : { ...found, doctor }
+}

@@ -1,0 +1,97 @@
+{
+ "capability": "workflow.context@1",
+ "protocol": 1,
+ "result": {
+  "decisions": [],
+  "domain": "software-development",
+  "findings": {
+   "complete": false,
+   "counts": null,
+   "items": []
+  },
+  "gaps": [
+   {
+    "what": "global_capacity",
+    "why": "not_consulted"
+   },
+   {
+    "needs": "the id of the execution",
+    "what": "unregistered_operations",
+    "why": "not_searched"
+   },
+   {
+    "needs": "human",
+    "what": "decisions_outside_the_sources",
+    "why": "not_readable"
+   }
+  ],
+  "goal": "change_delivered",
+  "now": {
+   "next": null,
+   "next_kind": "unknown",
+   "why": "no PR is known to deliver this"
+  },
+  "operations": {
+   "items": [],
+   "status": "none_recorded"
+  },
+  "profile": "p",
+  "records": [],
+  "references": [],
+  "resources": [
+   {
+    "answer": "found",
+    "basis": "linked_by_orca",
+    "branch": "me/topic",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "id": "repo::/w/pr-1",
+    "kind": "worktree",
+    "linked": {
+     "issue": 643,
+     "pr": 999999
+    }
+   }
+  ],
+  "snapshot": {
+   "base": null,
+   "head": null,
+   "known": false
+  },
+  "sources": {
+   "acp_validator": {
+    "status": "not_consulted",
+    "why": "no PR was read"
+   },
+   "github": {
+    "at": "2026-01-01T00:00:00Z",
+    "scope": "the issue",
+    "status": "read"
+   },
+   "journal": {
+    "at": "2026-01-01T00:00:00Z",
+    "scope": "all of it, at one moment",
+    "status": "read",
+    "why": "there is no journal yet"
+   },
+   "orca": {
+    "at": "2026-01-01T00:00:00Z",
+    "scope": "known identities only",
+    "status": "read"
+   }
+  },
+  "work": {
+   "issue": {
+    "milestone": "0.3.0",
+    "number": 643,
+    "quote": {
+     "text": "An issue"
+    },
+    "state": "OPEN"
+   },
+   "pr": null
+  },
+  "work_unit": "A11yDevs/acessilia#643"
+ },
+ "resultType": "workflow.context.output@1",
+ "status": "ok"
+}

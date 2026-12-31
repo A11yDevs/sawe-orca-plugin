@@ -1,45 +1,211 @@
-// What to say of each answer, in Portuguese. Presentation only: no rule of the process is here, and a code without a phrase is shown as it came.
-const SAID = {
-  NO_PROFILE: 'nenhum perfil foi informado',
-  PROFILE_UNREADABLE: 'o perfil, ou o domínio dele, não pôde ser lido; confira o nome',
-  UNKNOWN_CONSUMER: 'o perfil não declara o consumidor panel; acrescente-o em operations.consumers',
-  CONSUMERS_INVALID: 'a lista de consumidores do perfil está errada; veja sawe doctor',
-  ROLE_ACTIONS: 'o perfil é de antes da 1.4.0; actions passou para operations.consumers',
-  UNKNOWN_CAPABILITY: 'o perfil não lista esta consulta para o consumidor panel, ou não foi reconhecido',
-  POLICY_UNAVAILABLE: 'a política não pôde ser consultada; confira se o opa está nas pastas das ferramentas',
-  REQUEST_FAILED: 'a consulta falhou; o trabalho pode não ser deste perfil',
-  CHECK_FAILED: 'uma verificação falhou',
-}
-const KIND = {
-  absent: 'A sawe não foi encontrada. Informe o caminho dela em Settings, no plugin SAWE.',
-  foreign: 'A sawe respondeu algo que não é do contrato. Confira se a versão é a 1.4.0 ou mais nova.',
-  timeout: 'A sawe não respondeu a tempo, e a consulta foi encerrada.',
-  cancelled: 'A consulta foi cancelada.',
-}
-const code = (one) => (SAID[one] ? `${one}: ${SAID[one]}` : one)
-const codes = (answer) => [...(answer.reasons ?? []), ...(answer.error ? [answer.error] : [])].map((one) => code(String(one.code)))
+// What to say of each situation, in Portuguese, as blocks of text. Presentation only: no rule of the process is here, a code without a
+// phrase is shown as it came, and what the answer does not say is said to be unknown.
+import { codes, KEEPS, unread } from './flow.js'
 
-/** The lines of a reading. The first one says what happened. */
-export function lines(read, found) {
-  if (found.kind !== 'answer') return [KIND[found.kind] ?? `Resposta desconhecida: ${found.kind}`]
-  const { answer } = found
-  if (read === 'doctor' && (answer.result ?? answer.details)?.checks) {
-    const { checks } = answer.result ?? answer.details
-    return checks.map((one) => `${one.check}: ${one.ok === true ? 'funciona' : one.ok === false ? 'falhou' : 'desconhecido'}`)
+const SAID = {
+  // codes of SAWE
+  NO_PROFILE: 'nenhum perfil foi informado',
+  PROFILE_UNREADABLE: 'o perfil, ou o domínio dele, não pôde ser lido; confira o nome e a pasta de configuração',
+  UNKNOWN_CONSUMER: 'o perfil não declara o consumidor panel; acrescente-o em operations.consumers',
+  CONSUMERS_INVALID: 'a lista de consumidores do perfil está errada; host.diagnose@1 diz por quê',
+  ROLE_ACTIONS: 'o perfil é de antes da 1.4.0; actions passou para operations.consumers',
+  UNKNOWN_CAPABILITY: 'o perfil não lista esta consulta para o consumidor panel',
+  POLICY_UNAVAILABLE: 'a política não pôde ser consultada',
+  REQUEST_FAILED: 'a consulta falhou',
+  CHECK_FAILED: 'uma verificação falhou',
+  // next steps
+  await_operation: 'aguardar a operação em andamento',
+  technical_review: 'revisão técnica',
+  architectural_review: 'revisão arquitetural',
+  reassessment: 'reavaliação',
+  corrections: 'correções',
+  validation: 'validação',
+  maintainer_review: 'revisão do mantenedor',
+  implementation: 'implementação',
+  correction: 'correção',
+  gates_pending: 'verificações pendentes',
+  merged: 'mesclado',
+  closed_unmerged: 'fechado sem merge',
+  // what holds it
+  findings_unresolved: 'achados sem solução',
+  findings_unknown: 'não se sabe se há achados sem solução',
+  merge_not_recommended: 'nenhum parecer vigente recomenda o merge',
+  pending_operations: 'operações em andamento',
+  reassessment_required: 'falta reavaliar uma correção',
+  revalidation_required: 'falta revalidar na revisão atual',
+  reviews_not_current: 'as revisões não são da revisão atual',
+  stages_missing: 'faltam etapas',
+  required_checks_unknown: 'não se sabe o resultado das checagens obrigatórias',
+  checks_failed: 'checagens falharam',
+  checks_pending: 'checagens em andamento',
+  merge_conflict: 'conflito de merge',
+  draft: 'a PR é um rascunho',
+  operation_outcome_unproven: 'uma operação terminou sem prova do efeito',
+  // findings
+  open: 'aberto',
+  awaiting_reassessment: 'corrigido, falta reavaliar',
+  unknown: 'desconhecido',
+  // operations
+  intended: 'intenção registrada',
+  submitted: 'despachada',
+  worker_completed: 'terminou, sem prova do efeito',
+  uncertain: 'incerta',
+  committed: 'concluída, com prova',
+  failed: 'falhou',
+  not_committed: 'não teve efeito',
+  abandoned: 'abandonada',
+  live: 'em execução',
+  exited: 'encerrado',
+  unverifiable: 'não dá para verificar',
+  // gaps and sources
+  merge: 'merge',
+  follow_up: 'o que fazer com um achado que não bloqueia',
+  delivery_attribution: 'quem fez a entrega',
+  global_capacity: 'a ocupação de todos os workers',
+  unregistered_operations: 'operações que ninguém registrou',
+  decisions_outside_the_sources: 'decisões tomadas fora do GitHub e do journal',
+  delivering_pr: 'qual PR entrega esta issue',
+  not_consulted: 'não consultado',
+  not_searched: 'não procurado',
+  not_readable: 'não dá para ler daqui',
+  partial: 'lida em parte',
+  unavailable: 'não lida',
+}
+const NEEDS = { wait: 'esperar', human: 'uma pessoa', correction: 'uma correção', report: 'um parecer', evidence: 'uma evidência' }
+const SETTLED = ['resolved', 'not_blocking']
+const NO_JOURNAL = 'there is no journal yet'
+
+export const code = (one) => (Object.hasOwn(SAID, one) ? `${SAID[one]} (${one})` : String(one))
+export const time = (at) => new Date(at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+const block = (title, items, more = {}) => ({ title, items: items.map((one) => (typeof one === 'string' ? { text: one } : one)), ...more })
+const from = (one) => (one?.quote?.text ? { quote: String(one.quote.text) } : {})
+
+const ERRORS = {
+  'no-workspace': () => ['Nenhum workspace em foco', ['Abra um workspace no Orca. O painel mostra o trabalho dele.']],
+  'E-01': ({ unknown }) => ['Workspace não suportado', [unknown
+    ? 'O Orca não disse em que máquina este workspace está, e por isso nada foi consultado.'
+    : 'Este workspace está em outra máquina. A sawe deste computador responderia sobre outra instalação, e por isso nada foi consultado.']],
+  'E-02': ({ folders }) => (folders === false
+    ? ['As pastas-base precisam ser caminhos completos', ['Corrija a pasta de configuração ou a de estado em Settings > Plugins > SAWE.']]
+    : ['A sawe não foi encontrada', ['Informe o caminho dela em Settings > Plugins > SAWE. No terminal, command -v sawe mostra o caminho.']]),
+  'E-03': () => ['A sawe não respondeu a tempo', ['O processo foi encerrado. Tente de novo.']],
+  'E-04': () => ['A sawe respondeu algo que não é do contrato', ['Confira se a versão instalada é a 1.4.0 ou mais nova.']],
+  'E-06': ({ codes: told }, view) => ['O perfil não reconhece o painel', [
+    ...told.map(code), `Configuração lida em ${view.folders.config}`, 'Corrija o perfil, ou troque de perfil abaixo.']],
+  'E-08': ({ codes: told }) => ['A consulta ao trabalho foi negada', [
+    ...told.map(code), 'Falta o opa nas pastas informadas em Settings > Plugins > SAWE, ou falta a política no domínio.']],
+  'E-09': ({ codes: told }) => ['A consulta falhou', [...told.map(code), 'O trabalho pode não ser deste perfil. Troque o trabalho ou o perfil, e veja o diagnóstico.']],
+  'E-10': ({ codes: told }) => ['A sawe não respondeu à consulta', told.map(code)],
+}
+
+const KIND = {
+  action: (step) => `Recomendação: ${step}`,
+  waiting: (step) => `Espera: ${step}`,
+  reconciliation: (step) => `Alguém precisa resolver uma contradição ou uma dúvida: ${step}`,
+  pending_stage: (step) => `Etapa que falta: ${step}`,
+  terminal: (step) => `Acabou: ${step}`,
+  unknown: () => 'Não se sabe qual é o próximo passo',
+  unavailable: () => 'Não há próximo passo: uma fonte necessária não foi lida',
+}
+
+/** Which tool is missing. The diagnosis is about the installation, and changes nothing of the work. */
+export function diagnosis(doctor) {
+  if (!doctor) return []
+  if (doctor.kind !== 'answer') return ['O diagnóstico não respondeu']
+  const { checks } = doctor.answer.result ?? doctor.answer.details ?? {}
+  if (Array.isArray(checks)) {
+    const failed = checks.filter((one) => one.ok !== true)
+    return failed.length ? failed.map((one) => `Verificação que ${one.ok === false ? 'falhou' : 'não se sabe'}: ${one.check}`) : ['Todas as verificações do diagnóstico funcionam']
   }
-  if (answer.status !== 'ok') return [`Sem resposta (${answer.status})`, ...codes(answer)]
-  const { result } = answer
-  if (read === 'whoami') {
-    return result.recognized ? [`Reconhecido como ${result.consumer}, no perfil ${result.profile}`] : ['Consumidor não reconhecido', code(String(result.why))]
-  }
-  const unread = Object.entries(result.sources ?? {}).filter(([, one]) => one.status === 'unavailable' || one.status === 'partial')
-  // No journal is not an empty one: the folder may be the wrong one.
-  const none = result.sources?.journal?.why === 'there is no journal yet'
-  return [
-    ...(none ? [`Não há journal nesta pasta de estado: ${found.folders?.state ?? 'desconhecida'}. Confira se é a de quem coordena.`] : []),
-    `Próximo: ${result.now?.next ?? 'desconhecido'} (${result.now?.next_kind ?? 'desconhecido'})`,
-    `Operações: ${!none && result.operations?.items ? result.operations.items.length : 'desconhecido'}`,
-    `Lacunas: ${result.gaps ? result.gaps.length : 'desconhecido'}`,
-    ...unread.map(([name, one]) => `Fonte ${name}: ${one.status === 'partial' ? 'lida em parte' : 'não lida'}`),
+  const told = codes(doctor.answer)
+  if (told.includes('UNKNOWN_CAPABILITY')) return ['Para o painel dizer que ferramenta falta, acrescente "host.doctor@1" à lista do consumidor panel, no perfil']
+  return [`O diagnóstico não respondeu: ${told.map(code).join(', ')}`]
+}
+
+function work(result, view, doctor) {
+  const now = result.now ?? {}, { journal } = result.sources ?? {}
+  const none = journal?.why === NO_JOURNAL
+  const step = now.next == null ? 'desconhecido' : code(now.next)
+  const phrase = Object.hasOwn(KIND, now.next_kind) ? KIND[now.next_kind](step) : `${step}, do tipo ${now.next_kind ?? 'desconhecido'}`
+  const next = block('Próximo passo', [
+    { text: phrase, strong: true },
+    ...(now.next == null && now.why ? [`Por quê: ${code(now.why)}`] : []),
+    ...(none ? [{ text: `Não há journal nesta pasta de estado: ${view.folders.state}. Confira se é a de quem coordena.`, warning: true }] : []),
+    ...unread(result).map(([name, one]) => ({ text: `Fonte ${name}: ${code(one.status)}`, warning: true })),
+    ...diagnosis(doctor),
+    ...(result.decisions ?? []).map((one) => `Decisão de uma pessoa: ${code(one.decision)}${one.finding ? `, ${name(one.finding)}` : ''}${
+      'ready' in one ? `. ${one.ready === true ? 'Pode ser tomada' : one.ready === false ? 'Ainda não pode ser tomada' : 'Não se sabe se já pode ser tomada'}` : ''}`),
+  ])
+  const holds = now.impediments ? Object.entries(now.impediments) : null
+  const impediments = holds
+    ? block(`Impedimentos (${holds.length})`, holds.length ? holds.map(([one, needs]) => `${code(one)}. Precisa de: ${NEEDS[needs] ?? needs}`) : ['Nenhum'])
+    : block('Impedimentos', ['A resposta não diz se há impedimentos'])
+  return [next, impediments, findings(result.findings), operations(result.operations, none, view), unknown(result)]
+}
+
+const name = (key) => String(key).split(':').at(-1)
+
+function findings(given) {
+  if (!Array.isArray(given?.items)) return block('Achados em aberto', ['A resposta não diz se há achados'])
+  const open = given.items.filter((one) => !SETTLED.includes(one.state)), whole = given.complete === true
+  return block(`Achados em aberto (${whole ? open.length : open.length ? `pelo menos ${open.length}` : 'não se sabe'})`, [
+    ...open.map((one) => ({ text: [name(one.key ?? one.id ?? 'sem nome'), one.severity, code(one.state ?? 'unknown')].filter(Boolean).join(', '), ...from(one) })),
+    ...(whole ? (open.length ? [] : ['Nenhum']) : [open.length ? 'Pode haver outros: a leitura não foi completa' : 'Não se sabe se há achados: a leitura não foi completa']),
+  ])
+}
+
+function operations(given, none, view) {
+  if (none) return block('Operações', [`Não se sabe: não há journal em ${view.folders.state}`])
+  if (!Array.isArray(given?.items) || given.status === 'unknown') return block('Operações', ['Não foi possível ler as operações'])
+  return block(`Operações (${given.items.length})`, given.items.length ? given.items.map((one) => ({
+    text: [
+      one.purpose ? code(one.purpose) : one.capability ?? 'finalidade desconhecida',
+      code(one.recorded_state ?? 'unknown'),
+      ...(one.observed_now ? [`agora: ${one.observed_now.liveness ? code(one.observed_now.liveness) : code(one.observed_now.answer)}`] : []),
+      ...(one.superseded_by ? [`superada por ${one.superseded_by}`] : []),
+    ].join('; '),
+    operation: one.id,
+  })) : ['Nenhuma operação registrada para este trabalho'])
+}
+
+function unknown(result) {
+  const apart = Object.entries(result.sources ?? {}).filter(([, one]) => !['read', 'partial', 'unavailable'].includes(one.status))
+  const hidden = [...Object.values(result.sources ?? {}), result.now ?? {}].some((one) => one.why_withheld)
+  const items = [
+    ...unread(result).map(([one, told]) => `Fonte ${one}: ${code(told.status)}${told.why ? `, ${told.why}` : ''}`),
+    ...apart.map(([one, told]) => `Fonte ${one}: ${code(told.status)}${told.why ? `, ${told.why}` : ''}`),
+    ...(result.gaps ?? []).map((one) => `${code(one.what)}: ${code(one.why)}`),
+    ...(hidden ? ['Há uma razão que a resposta não traz'] : []),
+    ...(result.reduced ? [`A resposta foi encurtada: ${Object.entries(result.reduced).map(([one, count]) => `${one} ${count}`).join(', ')}`] : []),
+    ...(result.gaps ? [] : ['A resposta não diz que lacunas há']),
   ]
+  return block('O que não se sabe', items.length ? items : ['Nenhuma lacuna foi dita'])
+}
+
+/** `{ title, items }` for each part, the first one saying what happened. `old` is the reading of before, if it is what is shown. */
+export function blocks(found, view) {
+  if (found.id === 'E-05') return []
+  if (found.id === 'E-07') {
+    return [block('Trabalhos pendentes deste perfil', found.failed ? ['Não foi possível ler as sugestões', ...found.codes.map(code)]
+      : found.targets.length ? found.targets.map((one) => ({ text: one, target: one }))
+        : [`Nenhuma operação pendente registrada nesta pasta de estado: ${view.folders.state}`])]
+  }
+  if (found.result) return work(found.result, view, found.doctor)
+  const [title, items] = ERRORS[found.id](found, view)
+  const wrong = block(title, items, { warning: true })
+  if (!KEEPS.has(found.id) || !view.last) return [wrong]
+  return [wrong, ...old(view)]
+}
+
+export const old = (view) => [
+  block(`Leitura velha, das ${time(view.last.at)}`, ['O que segue é da última leitura que deu certo, e pode ter mudado.'], { warning: true }),
+  ...work(view.last.answer.result, view)]
+
+/** The events of one operation. */
+export function events(found) {
+  if (found.kind !== 'answer') return ['A consulta à operação não terminou']
+  if (found.answer.status !== 'ok') return codes(found.answer).map(code)
+  const { result } = found.answer
+  return [`Estado: ${code(result.state)}`, ...(result.events ?? []).map((one) => `${new Date(one.at * 1000).toLocaleString('pt-BR')}: ${one.kind}${
+    one.by?.consumer ? `, por ${one.by.consumer}` : ''}`)]
 }
