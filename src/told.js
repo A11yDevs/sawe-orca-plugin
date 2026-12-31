@@ -155,11 +155,12 @@ export function diagnosis(doctor) {
   if (!doctor) return []
   if (doctor.kind !== 'answer') return ['O diagnóstico não respondeu']
   const { checks } = doctor.answer.result ?? doctor.answer.details ?? {}
-  if (Array.isArray(checks)) {
+  if (Array.isArray(checks) && checks.length) {
     const failed = checks.filter((one) => one.ok !== true)
     return failed.length ? failed.map((one) => `Verificação que ${one.ok === false ? 'falhou' : 'não se sabe'}: ${one.check}${Object.hasOwn(FIX, one.check) ? `, ${FIX[one.check]}` : ''}`) : ['Todas as verificações do diagnóstico funcionam']
   }
   const told = codes(doctor.answer)
+  if (!told.length) return ['O diagnóstico não trouxe nenhuma verificação']
   if (told.includes('UNKNOWN_CAPABILITY')) return ['Para o painel dizer que ferramenta falta, acrescente "host.doctor@1" à lista do consumidor panel, no perfil']
   return [`O diagnóstico não respondeu: ${told.map(code).join(', ')}`]
 }
@@ -202,7 +203,7 @@ function findings(given, unjudged) {
 
 function operations(given, none, view) {
   if (none) return block('Operações', [`Não se sabe: não há journal em ${view.folders.state}`])
-  if (!Array.isArray(given?.items) || given.status === 'unknown') return block('Operações', ['Não foi possível ler as operações'])
+  if (!Array.isArray(given?.items) || !['recorded', 'none_recorded'].includes(given.status)) return block('Operações', ['Não foi possível ler as operações'])
   return block(`Operações (${given.items.length})`, given.items.length ? given.items.map((one) => ({
     text: [
       one.purpose ? code(one.purpose) : one.capability ?? 'finalidade desconhecida',
@@ -252,6 +253,6 @@ export function events(found) {
   if (found.kind !== 'answer') return ['A consulta à operação não terminou']
   if (found.answer.status !== 'ok') return codes(found.answer).map(code)
   const { result } = found.answer
-  return [`Estado: ${code(result.state)}`, ...(result.events ?? []).map((one) => `${new Date(one.at * 1000).toLocaleString('pt-BR')}: ${one.kind}${
-    one.by?.consumer ? `, por ${one.by.consumer}` : ''}`)]
+  return [`Estado: ${code(result.state)}`, ...(Array.isArray(result.events) ? result.events : []).map((one) => `${new Date(one.at * 1000).toLocaleString('pt-BR')}: ${one.kind}${
+    one.by?.consumer ? `, por ${one.by.consumer}` : ''}`), ...(Array.isArray(result.events) ? [] : ['A resposta não traz os eventos'])]
 }

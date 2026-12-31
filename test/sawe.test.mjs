@@ -15,7 +15,7 @@ const script = (name, body) => {
   return path
 }
 const base = { path: '/usr/bin:/bin', folders: { config: '/c', state: '/s' }, profile: 'demo', name: 'host.whoami@1' }
-const envelope = (more) => JSON.stringify({ protocol: 1, capability: 'host.whoami@1', status: 'ok', ...more })
+const envelope = (more) => JSON.stringify({ protocol: 1, capability: 'host.whoami@1', status: 'ok', result: {}, ...more })
 
 test('the arguments go as a list, with a fixed consumer and no mode', async () => {
   const program = script('args', `printf '%s\\n' "$@" > '${folder}/args.txt'; printf '%s' '${envelope()}'`)
@@ -35,7 +35,7 @@ test('a refusal with a non-zero exit code is an answer', async () => {
 })
 
 test('what is not of the contract is told as such', async () => {
-  for (const [n, out] of ['', 'texto', 'null', '{"status":"error","type":"UsageError"}', envelope({ protocol: 2 })].entries()) {
+  for (const [n, out] of ['', 'texto', 'null', '{"status":"error","type":"UsageError"}', envelope({ protocol: 2 }), envelope({ result: undefined }), envelope({ result: null })].entries()) {
     assert.equal((await ask({ ...base, program: script(`foreign${n}`, `printf '%s' '${out}'; exit 1`) })).kind, 'foreign', out)
   }
   const large = script('large', `printf '%s' '${envelope()}'; head -c 5000 /dev/zero | tr '\\0' ' '; sleep 20`)
@@ -47,6 +47,10 @@ test('what is not of the contract is told as such', async () => {
 test('no program', async () => {
   assert.equal((await ask({ ...base, program: null })).kind, 'absent')
   assert.equal((await ask({ ...base, program: join(folder, 'nothing') })).kind, 'absent')
+  assert.equal((await ask({ ...base, program: null, folders: null })).kind, 'misconfigured')
+  // Cancelled comes before anything else, and a defect of the caller is not a program that is missing.
+  assert.equal((await ask({ ...base, program: null, folders: null, signal: AbortSignal.abort() })).kind, 'cancelled')
+  await assert.rejects(ask({ ...base, program: script('any', ''), folders: {} }))
 })
 
 test('a timeout and a cancellation end its children too', async () => {
@@ -92,7 +96,7 @@ test('the PATH has the folder of sawe, the given ones, those of the worker and t
 test('the base folders are the given ones or the usual ones of sawe, and never relative', () => {
   assert.deepEqual(bases({ config: ' /c ', state: '~/s' }), { config: '/c', state: join(homedir(), 's') })
   assert.deepEqual(bases(), { config: join(homedir(), '.config'), state: join(homedir(), '.local/state') })
-  for (const given of [{ config: 'c' }, { state: './s' }]) assert.throws(() => bases(given), { code: 'invalid_params' })
+  for (const given of [{ config: 'c' }, { state: './s' }]) assert.equal(bases(given), null)
 })
 
 test('gh finds the usual login if the folder of configuration has none, and the one of that folder if it has', async () => {

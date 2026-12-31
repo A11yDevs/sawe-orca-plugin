@@ -2,13 +2,13 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { ask, bases, checkProfile, checkTarget, Invalid, locate, tools } from './sawe.mjs'
 
-// What the panel may ask for, and with which value. It never says a command, a profile or the name of a capability.
+// What the panel may ask for, with which field of its own and which value. It never says a command, a profile or the name of a capability.
 const READS = {
   whoami: { name: 'host.whoami@1', value: () => ({}) },
   doctor: { name: 'host.doctor@1', value: () => ({}) },
   status: { name: 'workflow.status@1', value: () => ({}) },
-  context: { name: 'workflow.context@1', value: ({ target }) => ({ target: checkTarget(target), compact: true }) },
-  operation: { name: 'workflow.operation@1', value: ({ operation }) => ({ operation: checkTarget(operation) }) },
+  context: { name: 'workflow.context@1', field: 'target', value: ({ target }) => ({ target: checkTarget(target), compact: true }) },
+  operation: { name: 'workflow.operation@1', field: 'operation', value: ({ operation }) => ({ operation: checkTarget(operation) }) },
 }
 const text = (value) => (typeof value === 'string' ? value : '')
 
@@ -43,10 +43,7 @@ export default function activate(orca) {
 
   const look = async () => {
     const { told, program, path } = await located()
-    let folders = null
-    try {
-      folders = bases(told)
-    } catch { /* a relative one: the panel says so */ }
+    const folders = bases(told) // null, if one is relative: the panel says so
     const id = (await orca.host.call('workspace.readContext', {}))?.workspaceId ?? null
     let remote = null, association = null, slot = null
     if (id !== null) {
@@ -95,7 +92,8 @@ export default function activate(orca) {
   })
 
   orca.panels.handle('ask', async (input, { signal } = {}) => {
-    const given = only(input, ['epoch', 'generation', 'read', 'operation'])
+    // The work is the one of the association: the panel tells only which operation of it.
+    const given = only(input, ['epoch', 'generation', 'read', ...(input?.read === 'operation' ? ['operation'] : [])])
     if (!Object.hasOwn(READS, given.read)) throw new Invalid('invalid request')
     const now = await here()
     if (!current(given)) return { kind: 'stale' }
@@ -127,15 +125,15 @@ export default function activate(orca) {
     return {
       api: orca.api, runtime: { node: process.versions.node ?? null, bun: process.versions.bun ?? null }, platform: process.platform,
       variables: Object.keys(process.env).sort(), settings: Object.fromEntries(Object.entries(told).map(([key, value]) => [key, value !== ''])),
-      sawe: program !== null, tools: tools(path), workspace: { focused: focused !== null, matched: mine !== undefined, remote: Boolean(mine?.hostId && mine.hostId !== 'local') },
+      sawe: program !== null, folders: bases(told) !== null, tools: tools(path), workspace: { focused: focused !== null, matched: mine !== undefined, remote: Boolean(mine?.hostId && mine.hostId !== 'local') },
     }
   })
   orca.panels.handle('measure', async (input, { signal } = {}) => {
-    const given = only(input, ['read', 'profile', 'target'])
-    if (!['whoami', 'doctor', 'context'].includes(given.read)) throw new Invalid('invalid request')
-    const { name, value } = READS[given.read]
-    const asked = value(given)
+    if (!['whoami', 'doctor', 'context'].includes(input?.read)) throw new Invalid('invalid request')
+    const { name, field, value } = READS[input.read]
+    const given = only(input, ['read', 'profile', ...(field ? [field] : [])])
+    const profile = checkProfile(given.profile), asked = value(given)
     const { told, program, path } = await located()
-    return ask({ program, path, folders: bases(told), profile: given.profile, name, value: asked, signal })
+    return ask({ program, path, folders: bases(told), profile, name, value: asked, signal })
   })
 }

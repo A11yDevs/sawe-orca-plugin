@@ -52,8 +52,9 @@ export async function situation(view, ask) {
   if (!view.association.target) {
     const status = await query('status')
     if (stale) return null
-    const wrong = failure(status)
-    const targets = wrong ? [] : [...new Set((status.answer.result.pending ?? []).map((one) => one.target).filter((one) => typeof one === 'string'))]
+    // Without the list, nobody can tell that nothing is pending.
+    const wrong = failure(status) ?? (Array.isArray(status.answer.result?.pending) ? null : { id: 'E-04', codes: [] })
+    const targets = wrong ? [] : [...new Set(status.answer.result.pending.map((one) => one.target).filter((one) => typeof one === 'string'))]
     return { id: 'E-07', codes: wrong ? [...wrong.codes, ...(wrong.codes.length ? [] : [wrong.id])] : [], failed: wrong !== null, targets }
   }
   const context = await query('context')
