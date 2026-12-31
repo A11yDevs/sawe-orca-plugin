@@ -8,7 +8,7 @@ Roteiro do mantenedor (especificação do painel, §7). Só lê. O que você nã
 python3 tools/accept.py
 ```
 
-Ele lê este documento, troca o que está entre chaves pelos seus valores, mostra o que a CLI responde para comparar com o painel, guarda cada resposta e monta o relato no fim. Rode-o no terminal do coordenador, e faça os passos fora dele: no Orca, ou em outra janela do terminal.
+Ele confere sozinho os passos de instalar, quando o Orca deixa ler o que precisa. Lê este documento, troca o que está entre chaves pelos seus valores, mostra o que a CLI responde para comparar com o painel, guarda cada resposta e monta o relato no fim. Rode-o no terminal do coordenador, e faça os passos fora dele: no Orca, ou em outra janela do terminal.
 
 O repositório é público: no relato não entram caminhos, contas, tokens, títulos nem conteúdo do journal.
 
@@ -69,6 +69,9 @@ orca plugin install A11yDevs/sawe-orca-plugin@{commit}
 1. Caminho da sawe: `{sawe}`
 2. Pasta-base de configuração: `{config}`
 3. Pasta-base de estado: `{estado}`
+
+Estas preferências são do plugin instalado. As que você preencheu para a versão de teste são de outro, e não valem aqui.
+
 4. Pastas das ferramentas: deixe vazio. Só preencha se o Diagnóstico disser que falta o opa, o gh ou o orca.
 
 **Pergunta:** Os três campos estão preenchidos com esses valores?

@@ -182,10 +182,71 @@ def again() -> str:
     return " ".join(["export", *given, f'PATH={shlex.quote(str(Path(program()).parent))}:"$PATH"'])
 
 
+def plugins() -> list[dict[str, Any]] | None:
+    """Os plugins que o Orca tem. None, se a CLI não disser."""
+    try:
+        found = json.loads(measure.orca("plugin", "list", "--json")[1])["result"]["plugins"]
+    except (ValueError, KeyError, TypeError):
+        return None
+    return [one for one in found if isinstance(one, dict)] if isinstance(found, list) else None
+
+
+def copies() -> tuple[dict[str, Any] | None, bool]:
+    """O SAWE instalado, e se a versão de teste está carregada: cada um tem as suas preferências."""
+    ours = [one for one in plugins() or () if str(one.get("pluginKey", "")).endswith(".sawe")]
+    return next((one for one in ours if not one.get("isDev")), None), any(one.get("isDev") for one in ours)
+
+
+def preferences(key: str) -> dict[str, Any] | None:
+    """As preferências que o Orca guardou para este plugin, só lidas. None, se a pasta do Orca não for a esperada."""
+    given = os.environ.get("ORCA_USER_DATA_PATH")
+    mac, linux = Path.home() / "Library/Application Support/orca", Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "orca"
+    data = (Path(given) if given else mac if sys.platform == "darwin" else linux) / "plugins-data"
+    if not data.is_dir():
+        return None
+    try:
+        found = json.loads((data / key / "settings.json").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError):
+        return None
+    return found if isinstance(found, dict) else None
+
+
+def checked(name: str, values: dict[str, str], profile: str) -> tuple[bool | None, list[str]]:
+    """O que o script confere sozinho: se está certo, e o que falta. None: só a pessoa sabe."""
+    if name == "I4":
+        said = ability(profile)
+        return said.startswith("Conferi"), [said]
+    if name not in ("I1", "I2", "I3") or plugins() is None:
+        return None, []
+    installed_one, testing = copies()
+    if installed_one is None:
+        return False, ["O SAWE ainda não está instalado no Orca." + (" Só a versão de teste está carregada." if testing else "")]
+    if name == "I1":
+        wrong = ["A versão de teste ainda está carregada: retire-a com o primeiro comando."] if testing else []
+        found = (installed_one.get("source") or {}).get("resolvedCommit")
+        if found and code(found) != code(values["commit"]) and found != values["commit"]:
+            wrong.append(f"O commit instalado é outro: {found}.")
+        if installed_one.get("status") not in ("running", "idle"):
+            wrong.append(f"O Orca ainda não o ativou ({installed_one.get('status')}). Aprove-o, ou ligue-o em Settings > Plugins.")
+        return (False, wrong) if wrong else (True if found else None, [])
+    kept = preferences(str(installed_one["pluginKey"]))
+    if kept is None:
+        return None, []
+    wrong = []
+    for key, title, wanted in (("sawe", "Caminho da sawe", values["sawe"]), ("config", "Pasta-base de configuração", values["config"]),
+                               ("state", "Pasta-base de estado", values["estado"])):
+        has = kept.get(key)
+        if not isinstance(has, str) or not has.strip():
+            wrong.append(f"{title} está vazio. O valor é {wanted}")
+        elif Path(has.strip()).resolve() != Path(wanted).resolve():
+            wrong.append(f"{title} é outro: {has.strip()}. O valor é {wanted}")
+    return not wrong, wrong
+
+
 def helped(number: str, profile: str, target: str) -> list[str]:
     """O que o script pode adiantar em um passo."""
-    if number == "I4":
-        return [ability(profile)]
     if number in ("2", "3"):
         print("Consultando a sawe deste terminal…")
         return seen(profile, target)
@@ -264,6 +325,19 @@ def report(state: dict[str, Any], script: list[dict[str, str]]) -> str:
         *(row(one["name"], one["action"]) for one in script)])
 
 
+def recheck(state: dict[str, Any]) -> None:
+    """Um sim de instalar vale enquanto for verdade: as preferências podem ser as de outra cópia, ou ter mudado depois. O perfil é conferido adiante."""
+    answers = state["answers"]
+    if "13" in answers:  # o plugin já foi desligado
+        return
+    config, folder = bases()
+    values = {"commit": state["combination"][PLUGIN].rpartition(", ")[2].split()[0], "sawe": program(), "config": config, "estado": folder}
+    for name in ("I1", "I2", "I3"):
+        if answers.get(name, {}).get("answer") == "sim" and checked(name, values, "")[0] is False:
+            del answers[name]
+            print(f"O passo {name[1:]} de instalar tinha sim, mas conferi e não está certo. Vou perguntar de novo.")
+
+
 def run(state: dict[str, Any], script: list[dict[str, str]]) -> None:
     pending = [one for one in script if one["name"] not in state["answers"]]
     if not pending:
@@ -282,6 +356,21 @@ def run(state: dict[str, Any], script: list[dict[str, str]]) -> None:
         name = one["name"]
         kind = f"Instalar, passo {name[1:]} de 4" if name.startswith("I") else f"Conferência {name} de {len([x for x in script if not x['name'].startswith('I')])}"
         print(f"\n=== {kind}: {one['action']} ===\n\n{shown(one['todo'], values)}\n")
+        right, lacks = checked(name, values, profile)
+        while right is False:
+            print("\n".join(["Conferi, e falta:", *(f"  {line}" for line in lacks)]))
+            answer = ANSWERS.get(measure.said("Tecle Enter para eu conferir de novo, ou responda não, não testei ou parar:").lower())
+            if answer == "parar":
+                raise Stopped
+            if answer in ("não", "não testei"):
+                break
+            right, lacks = checked(name, values, profile)
+        if right is not None:
+            state["answers"][name] = {"answer": "sim" if right else answer, "note": "conferido pelo script"}
+            save(state)
+            if right:
+                print("Conferi sozinho: está certo.")
+            continue
         for line in (told := helped(name, profile, target)):
             print(line)
         if told:
@@ -292,8 +381,14 @@ def run(state: dict[str, Any], script: list[dict[str, str]]) -> None:
         save(state)
         for line in (back := undo(name) if answer != "não testei" else []):
             print(line)
-        if back:
-            measure.said("Tecle Enter quando desfizer.")
+        while back:
+            stop = measure.said("Tecle Enter quando desfizer.").lower() in ("parar", "p")
+            right, lacks = checked("I2", values, profile)
+            if right is not False:
+                break
+            print("\n".join(["Conferi, e falta:", *(f"  {line}" for line in lacks)]))
+            if stop:
+                raise Stopped
 
 
 def main() -> int:
@@ -329,6 +424,7 @@ def main() -> int:
     for one in args.refazer or ():
         state["answers"].pop(one.upper(), None)
     try:
+        recheck(state)
         run(state, script)
     except (Stopped, KeyboardInterrupt):
         print("\nParado. As respostas dadas estão guardadas. Para continuar: python3 tools/accept.py")

@@ -181,6 +181,7 @@ class Accept(Case):
         self.asked = []
         self.change(accept, SAVED=self.folder / ".aceite.json", combination=lambda _: dict(self.COMBINATION), query=self.query, commit=lambda _: "abc com mudanças")
         self.enterContext(mock.patch("shutil.which", return_value="/x"))
+        self.change(accept, plugins=lambda: None)
 
     def query(self, profile, name, value):
         self.asked.append((profile, name))
@@ -203,7 +204,7 @@ class Accept(Case):
             self.assertTrue(one["todo"].startswith("**Onde:** ") and one["action"] and one["question"].endswith("?"), one)
 
     def test_each_step_is_told_with_the_values_ready_to_copy(self):
-        _, out = self.main(person=["demo", "A/B#1", *["sim"] * 15, "", "sim", "", "", "sim"])
+        _, out = self.main(person=["demo", "A/B#1", *["sim"] * 14, "", "sim", "", "", "sim"])
         self.assertIn(f"\n    orca plugin dev unload {accept.FOLDER}\n", out)
         self.assertIn("--perfil", out)
         self.assertIn("--operacao A/B#1\n", out)
@@ -239,7 +240,7 @@ class Accept(Case):
         self.assertIn("com mudanças", accept.accepted(f"0.0.1, {last}"))
 
     def test_it_stops_goes_on_and_ends(self):
-        code, out = self.main(person=["demo", "A/B#1", "sim", "sim", "talvez", "sim", "sim", "sim", "parar"])
+        code, out = self.main(person=["demo", "A/B#1", "sim", "sim", "talvez", "sim", "sim", "parar"])
         self.assertEqual(code, 0)
         self.assertIn("sawe-orca-plugin@abc\n", out)
         self.assertIn("Operação op_1: committed", out)
@@ -267,9 +268,46 @@ class Accept(Case):
         self.assertIn("0 de 17 passaram", out)
 
     def test_no_answer_is_no_yes(self):
-        code, out = self.main(person=["demo", "A/B#1", *["não testei"] * 16, "", "não testei"])
-        self.assertIn("**Incompleto:** 0 de 17 passaram, 17 não", out)
-        self.assertEqual(self.main("--relatorio")[1].count("| não testei |"), 17)
+        code, out = self.main(person=["demo", "A/B#1", *["não testei"] * 15, "", "não testei"])
+        self.assertIn("**Incompleto:** 1 de 17 passaram, 16 não", out)
+        self.assertEqual(self.main("--relatorio")[1].count("| não testei |"), 16)
+
+    def installed(self, commit="abc", status="running", testing=False, **settings):
+        """Um Orca com o SAWE instalado e estas preferências."""
+        data = self.folder / "orca/plugins-data/a11ydevs.sawe"
+        data.mkdir(parents=True, exist_ok=True)
+        (data / "settings.json").write_text(json.dumps(settings))
+        self.enterContext(mock.patch.dict("os.environ", {"ORCA_USER_DATA_PATH": str(self.folder / "orca")}))
+        found = [{"pluginKey": "a11ydevs.sawe", "isDev": False, "status": status, "source": {"resolvedCommit": commit}}]
+        self.change(accept, plugins=lambda: [*found, *([{"pluginKey": "local.sawe", "isDev": True}] if testing else [])], code=lambda one: one)
+
+    def test_a_yes_that_is_not_so_does_not_go_on(self):
+        config, state = accept.bases()
+        right = {"sawe": "/x", "config": config, "state": state}
+        self.main(person=["demo", "A/B#1", "sim", "sim", "sim", "parar"])
+        self.installed()  # as preferências foram para a versão de teste
+        code, out = self.main(person=["demo", "A/B#1", "sim", "não testei", "não", "parar"])
+        self.assertIn("O passo 2 de instalar tinha sim", out)
+        self.assertEqual(out.count("Caminho da sawe está vazio"), 3)  # no passo 2, depois do sim, e no 3
+        self.assertEqual([accept.load()["answers"][one]["answer"] for one in ("I1", "I2", "I3")], ["sim", "não testei", "não"])
+        self.installed(**{**right, "state": "/outra"})
+        self.assertIn("Pasta-base de estado é outro: /outra", accept.checked("I2", {**right, "estado": state}, "")[1][0])
+        self.installed(**right)
+        accept.SAVED.unlink()
+        code, out = self.main(person=["demo", "A/B#1", "parar"])
+        self.assertEqual(out.count("Conferi sozinho: está certo."), 4)
+        self.assertIn("4 de 17 passaram", out)
+
+    def test_which_copy_is_installed(self):
+        for given, told in (({"commit": "def"}, "outro: def"), ({"status": "pending"}, "não o ativou"), ({"testing": True}, "versão de teste")):
+            self.installed(**given)
+            right, lacks = accept.checked("I1", {"commit": "abc"}, "")
+            self.assertIs(right, False)
+            self.assertIn(told, " ".join(lacks))
+        self.change(accept, plugins=lambda: [])
+        self.assertIn("não está instalado", accept.checked("I1", {"commit": "abc"}, "")[1][0])
+        self.change(accept, plugins=lambda: None)
+        self.assertEqual(accept.checked("I1", {"commit": "abc"}, ""), (None, []))
 
     def test_what_the_profile_lacks_is_told(self):
         lacking = lambda profile, name, value: ({"status": "ok", "result": {"recognized": True}} if name == "host.whoami@1" else  # noqa: E731

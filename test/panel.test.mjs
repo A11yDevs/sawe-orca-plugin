@@ -93,6 +93,19 @@ test('E-12: a source is missing and there is a next step; both are told, side by
   assert.match(part.told[0].items[0].text, /^Recomendação: revisão arquitetural/)
 })
 
+test('two findings of the same name are told apart by the review that raised them', async () => {
+  const answer = recorded('findings')
+  const [first] = answer.result.findings.items
+  const other = { ...first, key: first.key.replace('000000000001', '000000000002'), origin: 'pullrequestreview-900' }
+  const gone = first.key.replace('000000000001', '000000000003') // told only by a decision
+  answer.result.findings.items.push(other)
+  answer.result.decisions = [first.key, other.key, gone].map((finding) => ({ decision: 'follow_up', finding }))
+  const { text } = await page({ context: good(answer) })
+  for (const one of ['pullrequestreview-102', 'pullrequestreview-900']) assert.equal(text.split(`RV-01 (do parecer ${one})`).length, 3)
+  assert.match(text, /RV-01 \(do parecer 00000000-0000-0000-0000-000000000003\)/)
+  assert.doesNotMatch((await context('findings')).text, /do parecer/)
+})
+
 test('E-13: the whole context', async () => {
   const { id, asked, told, text } = await context('findings')
   assert.equal(id, 'E-13')
