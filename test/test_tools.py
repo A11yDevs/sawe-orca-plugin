@@ -371,6 +371,8 @@ class Accept(Case):
     def test_where_sawe_came_from_without_its_folder(self):
         self.assertEqual(accept.origin({"url": {"vcs_info": {"commit_id": "c1"}}}), ("c1", None))
         self.assertEqual(accept.origin({"url": {"url": "file:///home/x/w.whl", "archive_info": {"hashes": {"sha256": "s1"}}}}), (None, "s1"))
+        self.assertEqual(accept.origin({"url": {"url": "file:///home/x/w.whl#sha256=" + "a" * 64, "archive_info": {}}}), (None, "a" * 64))
+        self.assertEqual(accept.origin({"url": {"url": "file:///home/x/w.whl", "archive_info": {}}}), (None, None))
         self.assertEqual(accept.origin({"url": {"url": "file:///home/x", "dir_info": {}}}), ("abc com mudanças", None))
         self.assertEqual(accept.origin({}), (None, None))
 

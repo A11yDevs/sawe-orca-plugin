@@ -104,6 +104,8 @@ def origin(one: dict[str, Any]) -> tuple[str | None, str | None]:
     url = one.get("url") or {}
     archive = url.get("archive_info") or {}
     sha = (archive.get("hashes") or {}).get("sha256") or str(archive.get("hash") or "").removeprefix("sha256=") or None
+    if "archive_info" in url and not sha:  # o uv, que o install.sh da sawe usa, deixa o SHA que conferiu só no endereço
+        sha = (re.search(r"#sha256=([0-9a-f]{64})$", str(url.get("url"))) or [None, None])[1]
     if "vcs_info" in url:
         return url["vcs_info"].get("commit_id"), sha
     return (commit(str(url.get("url")).removeprefix("file://")) if "dir_info" in url else None), sha
