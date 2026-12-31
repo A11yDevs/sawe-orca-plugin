@@ -27,6 +27,7 @@ import shutil
 import subprocess
 import sys
 import termios
+import time
 from pathlib import Path
 from typing import Any
 
@@ -75,6 +76,25 @@ def yes(question: str) -> bool:
             return answer in ("sim", "s")
         print("Responda sim ou não.")
     return False
+
+
+def associated(profile: str, target: str | None) -> bool:
+    """Associa o workspace em foco, como a pessoa faria no painel. Só há resposta para o que está associado."""
+    now = asked("view", {})
+    given = {"epoch": now.get("epoch"), "generation": now.get("generation"), "profile": profile, "target": target}
+    return (asked("associate", given) if now else {}).get("association") == {"profile": profile, "target": target}
+
+
+def reading(read: str) -> dict[str, Any]:
+    """Uma consulta, pelo mesmo pedido que o painel faz. Se ele também estiver consultando, espera a vez."""
+    found: dict[str, Any] = {}
+    for _ in range(20):
+        now = asked("view", {})
+        found = asked("ask", {"epoch": now.get("epoch"), "generation": now.get("generation"), "read": read})
+        if found.get("kind") not in ("stale", "busy", "cancelled"):
+            break
+        time.sleep(1)
+    return found
 
 
 def told(found: dict[str, Any]) -> str:
@@ -162,12 +182,14 @@ def measure(report: dict[str, Any]) -> None:
     report["XDG_CONFIG_HOME ou XDG_STATE_HOME no terminal"] = any(one in os.environ for one in ("XDG_CONFIG_HOME", "XDG_STATE_HOME"))
     report["GH_TOKEN ou GITHUB_TOKEN no terminal"] = any(one in os.environ for one in ("GH_TOKEN", "GITHUB_TOKEN"))
     profile, target = said("Perfil do SAWE para testar (não entra no relatório):"), said("Trabalho, como DONO/REPO#N (não entra no relatório):")
-    if profile and target:
+    if profile and target and not associated(profile, target):
+        report["interrompido"] = "o Orca não associou o trabalho: é preciso um workspace desta máquina em foco"
+    elif profile and target:
         for name, read in (("reconhecimento", "whoami"), ("diagnóstico", "doctor"), *((f"contexto {n}", "context") for n in (1, 2, 3))):
             print(f"Consultando: {name}…")
-            report[name] = told(asked("measure", {"read": read, "profile": profile, **({"target": target} if read == "context" else {})}))
+            report[name] = told(reading(read))
     report["painel aberto pela CLI"] = orca("plugin", "open", KEY, "--panel", "sawe")[0] == 0
-    print("\nNo painel SAWE do Orca, informe o perfil, associe o trabalho e espere a consulta.")
+    print("\nNo painel SAWE do Orca, o workspace já está associado ao perfil e ao trabalho. Espere a consulta.")
     for name, question in (
             ("painel mostra o contexto", "Apareceram o próximo passo, os impedimentos, os achados, as operações e o que não se sabe, legíveis?"),
             ("legível no outro tema", "Troque o tema do Orca. O texto e os botões continuam legíveis?"),

@@ -31,12 +31,15 @@ function orca({ answers, colors }) {
   const handlers = {
     view: () => view(),
     associate: ({ profile, target }) => { world.association = profile && { profile, target }; world.last = null; world.generation += 1; return view() },
-    ask: async ({ read }) => {
+    ask: async ({ read, generation }) => {
       world.asked.push(read)
+      world.last_asked = generation
+      if (generation !== world.generation) return { kind: 'stale' }
+      if (world.answer?.[read]) return { ...good({}), ...world.answer[read] }
       const found = good({ whoami: { status: 'ok', result: { recognized: true } }, status: answers.status, operation: answers.operation, context: answers[world.context] ?? { status: 'denied', reasons: [{ code: world.context }] },
         doctor: { status: 'blocked', details: { checks: [{ check: 'gh-auth', ok: false }] } } }[read])
       if (world.hold && read === 'context') await new Promise((resolve) => world.held.push(resolve))
-      if (read === 'context' && found.answer.status === 'ok' && found.generation === world.generation) world.last = { at: found.at, answer: found.answer }
+      if (read === 'context' && found.answer.status === 'ok' && found.generation === world.generation) world.last = { at: found.at, answer: found.answer, whole: true, fresh: true }
       return found
     },
   }
@@ -99,6 +102,102 @@ try {
     await page.evaluate(() => { world.hold = true; world.another({ context: 'pending' }) })
     await page.waitForFunction(() => world.held.length === 1)
     assert.equal(await text(page), '')
+    await page.close()
+  }
+
+  { // The recognition of A ends, and then the context is B: A asks nothing more in the name of B
+    const page = await opened()
+    await page.evaluate(() => {
+      const { request } = orca.plugin
+      window.asked = []
+      orca.plugin.request = async (name, input) => {
+        if (name !== 'ask') return request(name, input)
+        asked.push([input.read, input.generation])
+        const found = await request(name, input)
+        if (input.read === 'whoami' && input.generation === 1) {
+          world.another({ context: 'pending' })
+          await new Promise((resolve) => setTimeout(resolve, 100)) // the page is already in B when this one goes on
+        }
+        return found
+      }
+    })
+    await page.click('#refresh')
+    await page.waitForTimeout(250)
+    await page.waitForFunction(() => document.getElementById('told').innerText.includes('Espera:') && /terminada/.test(document.getElementById('status').textContent))
+    await page.waitForTimeout(100)
+    assert.deepEqual((await page.evaluate(() => asked.filter(([, one]) => one === 2))).map(([read]) => read), ['whoami', 'context'])
+    await page.close()
+  }
+
+  { // Two views out of order: the older one, that comes last, does not take the page back
+    const page = await opened()
+    await page.evaluate(() => {
+      const { request } = orca.plugin, late = []
+      orca.plugin.request = async (name, input) => {
+        const found = await request(name, input)
+        if (name === 'view' && found.generation === 2) await new Promise((resolve) => late.push(resolve))
+        return found
+      }
+      window.targets = []
+      new MutationObserver(() => targets.push(document.getElementById('target').textContent)).observe(document.getElementById('target'), { childList: true })
+      window.release = () => late.forEach((run) => run())
+      world.another({ association: { profile: 'p', target: 'OLD#2' } })
+      world.another({ association: { profile: 'p', target: 'NEW#3' } })
+    })
+    await page.waitForFunction(() => document.getElementById('target').textContent === 'NEW#3')
+    await page.evaluate(() => release())
+    await page.waitForTimeout(100)
+    assert.deepEqual([...new Set(await page.evaluate(() => targets))], ['NEW#3'])
+    await page.close()
+  }
+
+  { // The context changed with nobody to tell: the diagnosis and an operation take the page to it, and an error is not a success
+    const page = await opened()
+    for (const press of ['#diagnose', 'button[data-key^="operation"]']) {
+      await page.evaluate(() => { world.context = 'pending'; world.last = null; world.generation += 1 })
+      await page.evaluate(() => { document.getElementById('refresh').click() })
+      await page.waitForFunction(() => document.querySelector('button[data-key^="operation"]') && /terminada/.test(document.getElementById('status').textContent))
+      await page.evaluate(() => { world.association = { profile: 'p', target: `X/Y#${world.generation}` }; world.last = null; world.generation += 1 })
+      await page.click(press)
+      await page.waitForFunction(() => document.getElementById('target').textContent === `X/Y#${world.generation - 1}` && /terminada às/.test(document.getElementById('status').textContent))
+    }
+    await page.evaluate(() => { world.answer = { operation: { kind: 'timeout', answer: undefined } } })
+    await page.click('button[data-key^="operation"]')
+    await page.waitForFunction(() => /não pôde ser consultada/.test(document.getElementById('status').textContent))
+    await page.close()
+  }
+
+  { // Another place is asked for while the reading of before is under way
+    const page = await opened()
+    await page.click('#change')
+    await page.waitForFunction(() => document.activeElement.id === 'new-target')
+    await page.evaluate(() => { world.hold = true })
+    await page.keyboard.type('5')
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => world.held.length === 1)
+    assert.equal(await focused(page), 'refresh')
+    await page.click('#change')
+    await page.evaluate(() => { world.hold = false; world.held[0]() })
+    await page.waitForFunction(() => document.activeElement.id === 'new-target')
+    // and once there, another context does not pull the focus
+    await page.focus('#leave')
+    await page.evaluate(() => world.another({ association: { profile: 'p', target: null } }))
+    await page.waitForTimeout(100)
+    assert.equal(await focused(page), 'leave')
+    await page.close()
+  }
+
+  { // A reading of a minute ago is shown without asking, but not if a later one failed or was not whole
+    const page = await opened()
+    for (const fresh of [true, false]) {
+      const count = await page.evaluate((fresh) => {
+        const { asked, last } = world, before = asked.length
+        world.another({ last: { ...(window.kept ??= last), fresh } })
+        return before
+      }, fresh)
+      await page.waitForTimeout(150)
+      assert.equal(await page.evaluate(() => world.asked.length) > count, !fresh)
+    }
     await page.close()
   }
 
