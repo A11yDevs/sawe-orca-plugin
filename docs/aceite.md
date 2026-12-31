@@ -1,6 +1,6 @@
 # Aceite do painel no Orca
 
-Roteiro do mantenedor (especificação do painel, §7). Só lê. O que você não fizer é relatado como não testado. **Este roteiro ainda não foi executado.** Antes dele houve a medida abaixo.
+Roteiro do mantenedor (especificação do painel, §7). Só lê. O que você não fizer é relatado como não testado. **O aceite está incompleto:** faltam as conferências 7, 9 e 10, e parte da 8.
 
 **Com o script,** é uma pergunta por passo, com sim, não ou não testei:
 
@@ -27,6 +27,23 @@ Feita pelo mantenedor em 31/12/2026 com `tools/measure.py --testar`: plugin no c
 | Contexto na tela, outro tema, teclado com foco visível, e fechar no meio de uma consulta e voltar | Sim, pelo mantenedor |
 
 Não serve de aceite: a `sawe` não era a wheel candidata, não havia journal, e por isso nenhuma operação foi aberta. Os textos e a troca de trabalho mudaram depois dela.
+
+## O que o aceite já mostrou
+
+Feito em 31/12/2026 no Mac do mantenedor, por um agente, com cliques na tela e `orca plugin shot`: plugin no commit `41310fe`, instalado do repositório, Orca 1.4.326 e SAWE no commit `6808261`. A configuração e o journal eram cópias, em pastas próprias, com operações reais do coordenador.
+
+| # | Resultado |
+| --- | --- |
+| I1 a I4 | Sim |
+| 1 a 6 | Sim. As operações são as mesmas da CLI, o histórico tem datas, o diagnóstico é todo positivo e nada do primeiro workspace aparece depois da troca |
+| 7 | Não testado com o plugin instalado. Na medida, com a versão de teste, as preferências continuaram |
+| 8 | Em parte. Com 219 px, a menor largura que o Orca deu, tudo legível e sem corte lateral. Outro tema e zoom de 200% não testados |
+| 9 e 10 | Não testados: exigem o teclado e o leitor de tela na janela em foco |
+| 11 | Sim. Avisa que não há journal, e Operações diz que não se sabe |
+| 12 | Sim. Uma só operação, a de teste |
+| 13 | Sim. Perfis e journals iguais aos de antes. Para religar o plugin, o Orca pede a aprovação de novo |
+
+É refeito na E3, com a wheel candidata e o journal em uso.
 
 ## O que é aceito
 
