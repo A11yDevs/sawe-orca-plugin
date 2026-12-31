@@ -1,0 +1,252 @@
+{
+ "capability": "workflow.context@1",
+ "protocol": 1,
+ "result": {
+  "decisions": [],
+  "domain": "software-development",
+  "findings": {
+   "complete": true,
+   "counts": {
+    "awaiting_reassessment": 0,
+    "not_blocking": 0,
+    "open": 0,
+    "resolved": 0,
+    "revalidation_required": 0,
+    "unknown": 0
+   },
+   "items": []
+  },
+  "gaps": [
+   {
+    "needs": "workflow.track@1",
+    "operation": "op_00000000000000000000000000000001",
+    "what": "delivery_attribution",
+    "why": "not_proven"
+   },
+   {
+    "what": "global_capacity",
+    "why": "not_consulted"
+   },
+   {
+    "needs": "the id of the execution",
+    "what": "unregistered_operations",
+    "why": "not_searched"
+   },
+   {
+    "needs": "human",
+    "what": "decisions_outside_the_sources",
+    "why": "not_readable"
+   }
+  ],
+  "goal": "change_delivered",
+  "now": {
+   "checks": [],
+   "class": {
+    "status": "not_configured"
+   },
+   "impediments": {
+    "findings_unknown": "evidence",
+    "merge_not_recommended": "report",
+    "reviews_not_current": "report",
+    "stages_missing": "report"
+   },
+   "merge_ready": false,
+   "next": "technical_review",
+   "next_kind": "pending_stage",
+   "pending_stage": "technical_review",
+   "required_checks": "passed",
+   "transition": null
+  },
+  "operations": {
+   "items": [
+    {
+     "acts_as": {
+      "expected": [
+       "developer"
+      ],
+      "observed": [
+       "developer"
+      ],
+      "status": "compatible"
+     },
+     "authority": {},
+     "capability": "dispatch_developer",
+     "execution": "ctx_000000000001",
+     "expects": [
+      "implementation-report"
+     ],
+     "id": "op_00000000000000000000000000000001",
+     "model": {
+      "launched": "provider/model-a",
+      "observed": [
+       "provider/model-a"
+      ],
+      "observed_in": "session",
+      "requested": "provider/model-a"
+     },
+     "observed_now": {
+      "answer": "found",
+      "claimed": "succeeded",
+      "liveness": "exited"
+     },
+     "published_since": [
+      {
+       "ref": "issuecomment-101",
+       "type": "implementation-report"
+      }
+     ],
+     "purpose": "implementation",
+     "recorded": {
+      "claimed": "succeeded",
+      "compliance": "compliant",
+      "delivery": "none",
+      "objective": "unmet",
+      "worker": "ended"
+     },
+     "recorded_at": "2026-01-01T00:00:00Z",
+     "recorded_state": "worker_completed",
+     "releases": [
+      "operation_outcome_unproven",
+      "operation_pending"
+     ],
+     "role": "developer",
+     "runtime": {
+      "launched": "opencode",
+      "observed": null,
+      "requested": "opencode",
+      "session_read_as": "opencode"
+     },
+     "started_from": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "superseded_by": "op_00000000000000000000000000000002"
+    },
+    {
+     "acts_as": {
+      "expected": [
+       "developer"
+      ],
+      "observed": [
+       "developer"
+      ],
+      "status": "compatible"
+     },
+     "authority": {},
+     "capability": "dispatch_developer",
+     "execution": "ctx_000000000002",
+     "expects": [
+      "implementation-report"
+     ],
+     "id": "op_00000000000000000000000000000002",
+     "model": {
+      "launched": "provider/model-a",
+      "observed": [
+       "provider/model-a"
+      ],
+      "observed_in": "session",
+      "requested": "provider/model-a"
+     },
+     "published_since": [
+      {
+       "ref": "issuecomment-101",
+       "type": "implementation-report"
+      }
+     ],
+     "purpose": "implementation",
+     "recorded": {
+      "claimed": "succeeded",
+      "compliance": "compliant",
+      "delivery": "confirmed",
+      "objective": "proven",
+      "worker": "ended"
+     },
+     "recorded_at": "2026-01-01T00:00:00Z",
+     "recorded_state": "committed",
+     "role": "developer",
+     "runtime": {
+      "launched": "opencode",
+      "observed": null,
+      "requested": "opencode",
+      "session_read_as": "opencode"
+     },
+     "started_from": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+   ],
+   "status": "recorded"
+  },
+  "profile": "p",
+  "records": [
+   {
+    "about": "cccccccccccccccccccccccccccccccccccccccc",
+    "current": true,
+    "published_at": "2026-01-01T00:00:00Z",
+    "ref": "issuecomment-101",
+    "role": "developer",
+    "type": "implementation-report"
+   }
+  ],
+  "references": [],
+  "resources": [
+   {
+    "answer": "found",
+    "at_current_head": false,
+    "basis": "operation",
+    "branch": "me/topic",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "id": "repo::/w/pr-1",
+    "kind": "worktree",
+    "linked": {
+     "issue": 643,
+     "pr": 999999
+    }
+   }
+  ],
+  "snapshot": {
+   "base": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "base_ref": "develop",
+   "head": "cccccccccccccccccccccccccccccccccccccccc",
+   "known": true
+  },
+  "sources": {
+   "acp_validator": {
+    "at": "2026-01-01T00:00:00Z",
+    "scope": "1 published reports",
+    "status": "read"
+   },
+   "github": {
+    "at": "2026-01-01T00:00:00Z",
+    "scope": "the PR, its reports and checks",
+    "status": "read"
+   },
+   "journal": {
+    "at": "2026-01-01T00:00:00Z",
+    "scope": "all of it, at one moment",
+    "status": "read"
+   },
+   "orca": {
+    "at": "2026-01-01T00:00:00Z",
+    "scope": "known identities only",
+    "status": "read"
+   }
+  },
+  "unclassified": {
+   "count": 0,
+   "latest": null
+  },
+  "work": {
+   "issue": null,
+   "pr": {
+    "branch": "me/topic",
+    "draft": false,
+    "issue_association": "none",
+    "milestone": "0.3.0",
+    "number": 999999,
+    "quote": {
+     "text": "t"
+    },
+    "state": "OPEN"
+   }
+  },
+  "work_unit": "A11yDevs/acessilia#pr999999"
+ },
+ "resultType": "workflow.context.output@1",
+ "status": "ok"
+}

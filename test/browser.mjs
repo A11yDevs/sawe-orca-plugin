@@ -1,0 +1,294 @@
+// The page itself, in a browser, over a simulated Orca: node test/browser.mjs [FOLDER for the pictures]. It needs playwright, which nothing else does.
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { createRequire } from 'node:module'
+import { join } from 'node:path'
+
+const { chromium } = createRequire(import.meta.url)('playwright')
+const pictures = process.argv[2]
+const src = new URL('../src/', import.meta.url)
+const types = { html: 'text/html', js: 'text/javascript', css: 'text/css' }
+const server = createServer((request, response) => {
+  const name = request.url.slice(1)
+  if (!/^[a-z]+\.(html|js|css)$/.test(name)) return response.writeHead(404).end()
+  response.writeHead(200, { 'content-type': types[name.split('.')[1]] }).end(readFileSync(new URL(name, src)))
+}).listen(0, '127.0.0.1')
+await new Promise((resolve) => server.once('listening', resolve))
+const answers = Object.fromEntries(['pending', 'findings', 'status', 'operation', 'superseded', 'partly-read'].map((name) => [
+  name, JSON.parse(readFileSync(new URL(`./answers/${name}.json`, import.meta.url), 'utf8'))]))
+
+/** In the page: an Orca whose worker answers what the test says. `window.held` keeps the queries that were not let go. */
+function orca({ answers, colors }) {
+  for (const [name, value] of Object.entries(colors)) document.documentElement.style.setProperty(name, value)
+  const listeners = []
+  const world = window.world = {
+    generation: 1, association: { profile: 'p', target: 'A/B#1' }, last: null, context: 'findings', hold: false, held: [], asked: [], fire: () => listeners.forEach((run) => run({})),
+    another(more) { Object.assign(world, { last: null }, more); world.generation += 1; world.fire() },
+  }
+  const view = () => ({ epoch: 'e', generation: world.generation, workspace: true, remote: false, program: true, folders: { config: '/Users/voce/.config', state: '/Users/voce/.local/state' }, association: world.association, last: world.last })
+  const good = (answer) => ({ kind: 'answer', epoch: 'e', generation: world.generation, at: new Date().toISOString(), answer })
+  const handlers = {
+    view: () => view(),
+    associate: ({ profile, target }) => { world.association = profile && { profile, target }; world.last = null; world.generation += 1; return view() },
+    ask: async ({ read, generation }) => {
+      world.asked.push(read)
+      world.last_asked = generation
+      if (generation !== world.generation) return { kind: 'stale' }
+      if (world.answer?.[read]) return { ...good({}), ...world.answer[read] }
+      const found = good({ whoami: { status: 'ok', result: { recognized: true } }, status: answers.status, operation: answers.operation, context: answers[world.context] ?? { status: 'denied', reasons: [{ code: world.context }] },
+        doctor: { status: 'blocked', details: { checks: [{ check: 'gh-auth', ok: false }] } } }[read])
+      if (world.hold && read === 'context') await new Promise((resolve) => world.held.push(resolve))
+      if (read === 'context' && found.answer.status === 'ok' && found.generation === world.generation) world.last = { at: found.at, answer: found.answer, whole: true, fresh: true }
+      return found
+    },
+  }
+  window.orca = {
+    plugin: { request: async (name, input) => structuredClone(await handlers[name](input)) },
+    on: (event, run) => listeners.push(run), settings: { onDidChange: (run) => listeners.push(run) },
+  }
+}
+
+const THEMES = { dark: ['#e6e6e6', '#141414'], light: ['#1f1f1f', '#ffffff'] }
+const browser = await chromium.launch()
+const errors = []
+async function opened({ theme = 'dark', width = 260 } = {}) {
+  const page = await browser.newPage({ viewport: { width, height: 900 } })
+  page.on('pageerror', (error) => errors.push(String(error)))
+  page.on('console', (one) => one.type() === 'error' && errors.push(one.text()))
+  await page.route('**/favicon.ico', (route) => route.fulfill({ status: 204 }))
+  const [foreground, background] = THEMES[theme]
+  await page.addInitScript({ content: `document.addEventListener('readystatechange', () => { if (!window.orca) (${orca})(${JSON.stringify({ answers, colors: { '--orca-foreground': foreground, '--orca-background': background } })}) })` })
+  await page.goto(`http://127.0.0.1:${server.address().port}/panel.html`)
+  await page.waitForFunction(() => /terminada|Informe/.test(document.getElementById('status').textContent))
+  return page
+}
+const text = (page, id = 'told') => page.locator(`#${id}`).innerText()
+const focused = (page) => page.evaluate(() => document.activeElement.id || document.activeElement.dataset.key || document.activeElement.tagName)
+
+try {
+  for (const theme of Object.keys(THEMES)) {
+    const page = await opened({ theme })
+    assert.match(await text(page), /Recomendação: revisão arquitetural/)
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll at 260 px')
+    await page.setViewportSize({ width: 130, height: 900 }) // 200% of zoom
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'nor with a zoom of 200%')
+    await page.setViewportSize({ width: 260, height: 900 })
+    if (pictures) await page.screenshot({ path: join(pictures, `${theme}.png`), fullPage: true })
+    await page.close()
+  }
+
+  { // A, B, A: the answer of the first A comes last
+    const page = await opened()
+    await page.evaluate(() => { world.hold = true; world.context = 'superseded' })
+    await page.click('#refresh')
+    await page.waitForFunction(() => world.held.length === 1)
+    await page.evaluate(() => world.another({ hold: false, context: 'partly-read' }))
+    await page.waitForFunction(() => document.getElementById('told').innerText.includes('lida em parte'))
+    await page.evaluate(() => world.another({ context: 'pending' }))
+    await page.waitForFunction(() => document.getElementById('told').innerText.includes('Espera:'))
+    await page.evaluate(() => world.held[0]())
+    await page.waitForTimeout(100)
+    assert.doesNotMatch(await text(page), /superada|lida em parte/)
+    assert.equal(await page.getAttribute('#refresh', 'aria-disabled'), 'false')
+    await page.close()
+  }
+
+  { // What is news and changes nothing asks nothing; another context empties the page at once
+    const page = await opened()
+    const before = await page.evaluate(() => (world.fire(), world.asked.length))
+    await page.waitForTimeout(100)
+    assert.equal(await page.evaluate(() => world.asked.length), before)
+    await page.evaluate(() => { world.hold = true; world.another({ context: 'pending' }) })
+    await page.waitForFunction(() => world.held.length === 1)
+    assert.equal(await text(page), '')
+    await page.close()
+  }
+
+  { // The recognition of A ends, and then the context is B: A asks nothing more in the name of B
+    const page = await opened()
+    await page.evaluate(() => {
+      const { request } = orca.plugin
+      window.asked = []
+      orca.plugin.request = async (name, input) => {
+        if (name !== 'ask') return request(name, input)
+        asked.push([input.read, input.generation])
+        const found = await request(name, input)
+        if (input.read === 'whoami' && input.generation === 1) {
+          world.another({ context: 'pending' })
+          await new Promise((resolve) => setTimeout(resolve, 100)) // the page is already in B when this one goes on
+        }
+        return found
+      }
+    })
+    await page.click('#refresh')
+    await page.waitForTimeout(250)
+    await page.waitForFunction(() => document.getElementById('told').innerText.includes('Espera:') && /terminada/.test(document.getElementById('status').textContent))
+    await page.waitForTimeout(100)
+    assert.deepEqual((await page.evaluate(() => asked.filter(([, one]) => one === 2))).map(([read]) => read), ['whoami', 'context'])
+    await page.close()
+  }
+
+  { // Two views out of order: the older one, that comes last, does not take the page back
+    const page = await opened()
+    await page.evaluate(() => {
+      const { request } = orca.plugin, late = []
+      orca.plugin.request = async (name, input) => {
+        const found = await request(name, input)
+        if (name === 'view' && found.generation === 2) await new Promise((resolve) => late.push(resolve))
+        return found
+      }
+      window.targets = []
+      new MutationObserver(() => targets.push(document.getElementById('target').textContent)).observe(document.getElementById('target'), { childList: true })
+      window.release = () => late.forEach((run) => run())
+      world.another({ association: { profile: 'p', target: 'OLD#2' } })
+      world.another({ association: { profile: 'p', target: 'NEW#3' } })
+    })
+    await page.waitForFunction(() => document.getElementById('target').textContent === 'NEW#3')
+    await page.evaluate(() => release())
+    await page.waitForTimeout(100)
+    assert.deepEqual([...new Set(await page.evaluate(() => targets))], ['NEW#3'])
+    await page.close()
+  }
+
+  { // The context changed with nobody to tell: the diagnosis and an operation take the page to it, and an error is not a success
+    const page = await opened()
+    for (const press of ['#diagnose', 'button[data-key^="operation"]']) {
+      await page.evaluate(() => { world.context = 'pending'; world.last = null; world.generation += 1 })
+      await page.evaluate(() => { document.getElementById('refresh').click() })
+      await page.waitForFunction(() => document.querySelector('button[data-key^="operation"]') && /terminada/.test(document.getElementById('status').textContent))
+      await page.evaluate(() => { world.association = { profile: 'p', target: `X/Y#${world.generation}` }; world.last = null; world.generation += 1 })
+      await page.click(press)
+      await page.waitForFunction(() => document.getElementById('target').textContent === `X/Y#${world.generation - 1}` && /terminada às/.test(document.getElementById('status').textContent))
+    }
+    await page.evaluate(() => { world.answer = { operation: { kind: 'timeout', answer: undefined } } })
+    await page.click('button[data-key^="operation"]')
+    await page.waitForFunction(() => /não pôde ser consultada/.test(document.getElementById('status').textContent))
+    await page.close()
+  }
+
+  { // Another place is asked for while the reading of before is under way
+    const page = await opened()
+    await page.click('#change')
+    await page.waitForFunction(() => document.activeElement.id === 'new-target')
+    await page.evaluate(() => { world.hold = true })
+    await page.keyboard.type('5')
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => world.held.length === 1)
+    assert.equal(await focused(page), 'refresh')
+    await page.click('#change')
+    await page.evaluate(() => { world.hold = false; world.held[0]() })
+    await page.waitForFunction(() => document.activeElement.id === 'new-target')
+    // and once there, another context does not pull the focus
+    await page.focus('#leave')
+    await page.evaluate(() => world.another({ association: { profile: 'p', target: null } }))
+    await page.waitForTimeout(100)
+    assert.equal(await focused(page), 'leave')
+    await page.close()
+  }
+
+  { // A reading of a minute ago is shown without asking, but not if a later one failed or was not whole
+    const page = await opened()
+    for (const fresh of [true, false]) {
+      const count = await page.evaluate((fresh) => {
+        const { asked, last } = world, before = asked.length
+        world.another({ last: { ...(window.kept ??= last), fresh } })
+        return before
+      }, fresh)
+      await page.waitForTimeout(150)
+      assert.equal(await page.evaluate(() => world.asked.length) > count, !fresh)
+    }
+    await page.close()
+  }
+
+  { // Asked again while one is under way; refused, with the reading of before in sight
+    const page = await opened()
+    await page.evaluate(() => { world.hold = true })
+    await page.focus('#refresh')
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => world.held.length === 1)
+    const asked = await page.evaluate(() => world.asked.length)
+    await page.keyboard.press('Enter')
+    assert.match(await text(page, 'status'), /Já há uma consulta/)
+    assert.equal(await page.evaluate(() => world.asked.length), asked)
+    assert.equal(await focused(page), 'refresh')
+    await page.evaluate(() => { world.hold = false; world.context = 'POLICY_UNAVAILABLE'; world.held[0]() })
+    await page.waitForFunction(() => /terminada/.test(document.getElementById('status').textContent))
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => document.getElementById('told').innerText.includes('Leitura velha'))
+    assert.match(await text(page), /foi negada[^]*Leitura velha[^]*Recomendação/)
+    await page.close()
+  }
+
+  { // Everything by the keyboard: an operation, its events, and the focus where it was after another reading
+    const page = await opened()
+    await page.evaluate(() => { world.context = 'pending' })
+    await page.click('#refresh')
+    const button = page.locator('button[data-key^="operation"]')
+    await button.focus()
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => document.querySelector('button[data-key^="operation"]').getAttribute('aria-expanded') === 'true')
+    assert.match(await text(page), /adopted/)
+    assert.match(await focused(page), /^operation op_/)
+    await page.evaluate(() => { document.getElementById('refresh').click() })
+    await page.waitForFunction(() => /terminada/.test(document.getElementById('status').textContent) && document.querySelector('button[data-key^="operation"]').getAttribute('aria-expanded') === 'false')
+    assert.match(await focused(page), /^operation op_/)
+
+    // and another work, and another profile
+    await page.focus('#change')
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => document.activeElement.id === 'new-target')
+    await page.waitForFunction(() => document.querySelector('button[data-key^="target"]'))
+    await page.locator('button[data-key^="target"]').focus()
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => /Espera/.test(document.getElementById('told').innerText))
+    assert.equal(await text(page, 'target'), 'A11yDevs/acessilia#999999')
+    await page.focus('#leave')
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => document.activeElement.id === 'new-profile')
+    await page.keyboard.type('outro')
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => document.activeElement.id === 'new-target')
+    await page.keyboard.type('A/B#2')
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => document.activeElement.id === 'refresh')
+    assert.deepEqual(await page.evaluate(() => world.association), { profile: 'outro', target: 'A/B#2' })
+    // Only the number is typed, over the one of before or over all of it
+    for (const [keys, number] of [[[], '7'], [['ControlOrMeta+a'], '8']]) {
+      await page.focus('#change')
+      await page.keyboard.press('Enter')
+      await page.waitForFunction(() => document.activeElement.id === 'new-target')
+      for (const one of keys) await page.keyboard.press(one)
+      await page.keyboard.type(number)
+      await page.keyboard.press('Enter')
+      await page.waitForFunction(() => document.activeElement.id === 'refresh')
+      assert.equal(await text(page, 'target'), `A/B#${number}`)
+    }
+    // and nothing of it is left for another workspace
+    await page.evaluate(() => world.another({ association: { profile: 'p', target: null } }))
+    await page.waitForFunction(() => document.getElementById('new-target').checkVisibility())
+    assert.equal(await page.inputValue('#new-target'), '')
+    await page.close()
+  }
+
+  { // What somebody else wrote is text
+    const page = await opened()
+    await page.evaluate(() => {
+      const { request } = orca.plugin
+      orca.plugin.request = async (name, input) => {
+        const found = await request(name, input)
+        if (input.read === 'context') found.answer.result.findings.items[0].quote = { text: '<img src=x onerror="window.ran=1"><a href="x">y</a>' }
+        return found
+      }
+    })
+    await page.click('#refresh')
+    await page.waitForFunction(() => document.querySelector('blockquote')?.textContent.includes('<img'))
+    assert.deepEqual(await page.evaluate(() => [window.ran, document.querySelectorAll('#told img, #told a').length]), [undefined, 0])
+    await page.close()
+  }
+  assert.deepEqual(errors, [])
+  console.log('browser: ok')
+} finally {
+  await browser.close()
+  server.close()
+}

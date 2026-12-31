@@ -16,7 +16,9 @@ A side panel for [Orca](https://github.com/stablyai/orca) that shows what [SAWE]
 - SAWE 1.4.0, not yet released, with a profile that declares the `panel` consumer.
 - `opa`, `gh` and `orca` installed, with `gh` authenticated by `gh auth login`: Orca does not pass `GH_TOKEN` to plugins.
 
-In Orca, under Settings > Plugins > SAWE, give the path of `sawe` and, if needed, the folders of those tools. Orca does not pass `XDG_CONFIG_HOME` or `XDG_STATE_HOME` either: if whoever coordinates the work uses them, give both base folders there too. With another state folder, the panel would read another journal. `gh` uses its login in that configuration folder, if there is one, or the usual one in `~/.config/gh`.
+In Orca, under Settings > Plugins > SAWE, give the path of `sawe` and, if needed, the folders of those tools. Orca does not pass `XDG_CONFIG_HOME` or `XDG_STATE_HOME` either: if whoever coordinates the work uses them, give both base folders there too. With another state folder, the panel would read another journal, and it always shows which folders it uses. `gh` uses its login in that configuration folder, if there is one, or the usual one in `~/.config/gh`.
+
+Open the panel in a workspace, give the name of the SAWE profile and the work, as `OWNER/REPO#N`. The plugin remembers it for that workspace. It reads when the panel opens, if the last reading is more than 5 minutes old, and when you ask. The last reading stays in memory only; the settings and that association are what goes to disk. Workspaces on another machine are not supported.
 
 ## Security
 

@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { after, test } from 'node:test'
 import { ask, bases, locate, tools } from '../src/sawe.mjs'
-import { lines } from '../src/told.js'
+import { blocks } from '../src/told.js'
 
 const { SAWE_REPO: repo, SAWE_PYTHON: python } = process.env
 const skip = repo && python ? false : 'SAWE_REPO and SAWE_PYTHON were not given'
@@ -29,9 +29,9 @@ test('the consumer panel is recognized and reads a context, and nothing is creat
   assert.deepEqual([who.answer.result.recognized, who.answer.result.consumer, who.answer.result.assurance], [true, 'panel', 'declared'])
   const { answer } = await query('workflow.context@1', report)
   assert.deepEqual([answer.status, answer.result.now], ['ok', { next: 'extract', next_kind: 'action' }])
-  const said = lines('context', { kind: 'answer', answer, folders: { state } })
-  assert.match(said[0], /Não há journal/)
-  assert.equal(said[1], 'Próximo: extract (action)')
+  const [next] = blocks({ id: 'E-13', result: answer.result }, { folders: { state } })
+  assert.equal(next.items[0].text, 'Recomendação: extract')
+  assert.match(next.items[1].text, /Não há journal/)
   assert.equal((await query('workflow.status@1')).answer.result.pending.length, 0)
   assert.equal(existsSync(state), false)
 })

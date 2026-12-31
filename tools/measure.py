@@ -5,7 +5,7 @@
     python3 tools/measure.py --preparar PASTA    instala em PASTA, que não pode existir, uma sawe de teste
     python3 tools/measure.py --testar            pergunta antes, carrega esta pasta como plugin de desenvolvimento, mede e a descarrega
 
-Com --preparar, baixa a main do SAWE em um commit fixo, instala-a em um ambiente próprio e copia os perfis de exemplo do Core e da Toolbox.
+Com --preparar, baixa o SAWE em um commit fixo, instala-a em um ambiente próprio e copia os perfis de exemplo do Core e da Toolbox.
 A sua sawe, os seus perfis e o seu journal não são lidos nem mudados: a de teste usa só PASTA. Para desfazer, apague PASTA.
 
 Com --testar, chama só a CLI do Orca: version, plugin validate, plugin dev load, plugin dev request, plugin open e plugin dev unload.
@@ -27,11 +27,12 @@ import shutil
 import subprocess
 import sys
 import termios
+import time
 from pathlib import Path
 from typing import Any
 
 FOLDER, KEY = Path(__file__).resolve().parent.parent, "local.sawe"
-SAWE = "db1383d3ca0e2e706605f834cab1933bc656c7d8"  # main after E1-c; the CI has the same
+SAWE = "68082610d55ff639a01c2dc261ba6b219172235a"  # main after E2-b; the CI has the same
 SAID = {True: "sim", False: "não", None: "não lido"}
 
 
@@ -77,6 +78,25 @@ def yes(question: str) -> bool:
     return False
 
 
+def associated(profile: str, target: str | None) -> bool:
+    """Associa o workspace em foco, como a pessoa faria no painel. Só há resposta para o que está associado."""
+    now = asked("view", {})
+    given = {"epoch": now.get("epoch"), "generation": now.get("generation"), "profile": profile, "target": target}
+    return (asked("associate", given) if now else {}).get("association") == {"profile": profile, "target": target}
+
+
+def reading(read: str) -> dict[str, Any]:
+    """Uma consulta, pelo mesmo pedido que o painel faz. Se ele também estiver consultando, espera a vez."""
+    found: dict[str, Any] = {}
+    for _ in range(20):
+        now = asked("view", {})
+        found = asked("ask", {"epoch": now.get("epoch"), "generation": now.get("generation"), "read": read})
+        if found.get("kind") not in ("stale", "busy", "cancelled"):
+            break
+        time.sleep(1)
+    return found
+
+
 def told(found: dict[str, Any]) -> str:
     """Uma leitura, sem nada do trabalho."""
     if not found:
@@ -119,9 +139,7 @@ def prepare(folder: Path) -> int:
     (config / "profiles").mkdir(parents=True)
     shutil.copytree(source / "tests/fixtures/domains/software-development", config / "domains/software-development")
     for name in ("acessilia-observe", "acessilia-toolbox-observe"):
-        profile = json.loads((source / f"integration/profiles/{name}.json").read_text(encoding="utf-8"))
-        profile["config"]["operations"]["consumers"]["panel"]["capabilities"].append("host.doctor@1")  # D-PN-5
-        (config / f"profiles/{name}.json").write_text(json.dumps(profile, indent=2), encoding="utf-8")
+        shutil.copy(source / f"integration/profiles/{name}.json", config / "profiles")
     program = folder / "sawe"
     program.write_text(f"#!/bin/sh\n[ \"$XDG_CONFIG_HOME\" = {shlex.quote(str(folder / 'config'))} ] &&"
                        f" [ \"$XDG_STATE_HOME\" = {shlex.quote(str(folder / 'estado'))} ] || exit 64\n"
@@ -164,17 +182,19 @@ def measure(report: dict[str, Any]) -> None:
     report["XDG_CONFIG_HOME ou XDG_STATE_HOME no terminal"] = any(one in os.environ for one in ("XDG_CONFIG_HOME", "XDG_STATE_HOME"))
     report["GH_TOKEN ou GITHUB_TOKEN no terminal"] = any(one in os.environ for one in ("GH_TOKEN", "GITHUB_TOKEN"))
     profile, target = said("Perfil do SAWE para testar (não entra no relatório):"), said("Trabalho, como DONO/REPO#N (não entra no relatório):")
-    if profile and target:
+    if profile and target and not associated(profile, target):
+        report["interrompido"] = "o Orca não associou o trabalho: é preciso um workspace desta máquina em foco"
+    elif profile and target:
         for name, read in (("reconhecimento", "whoami"), ("diagnóstico", "doctor"), *((f"contexto {n}", "context") for n in (1, 2, 3))):
             print(f"Consultando: {name}…")
-            report[name] = told(asked("read", {"read": read, "profile": profile, **({"target": target} if read == "context" else {})}))
+            report[name] = told(reading(read))
     report["painel aberto pela CLI"] = orca("plugin", "open", KEY, "--panel", "sawe")[0] == 0
-    print("\nNo painel SAWE do Orca, preencha perfil e trabalho e escolha Consultar.")
+    print("\nNo painel SAWE do Orca, o workspace já está associado ao perfil e ao trabalho. Espere a consulta.")
     for name, question in (
-            ("painel mostra as três leituras", "Apareceram Reconhecimento, Diagnóstico e Contexto, legíveis?"),
+            ("painel mostra o contexto", "Apareceram o próximo passo, os impedimentos, os achados, as operações e o que não se sabe, legíveis?"),
             ("legível no outro tema", "Troque o tema do Orca. O texto e os botões continuam legíveis?"),
-            ("tudo pelo teclado, com foco visível", "Só com o teclado, dá para preencher e consultar, vendo onde está o foco?"),
-            ("fechar no meio e voltar funciona", "Consulte de novo, troque de aba do painel antes do fim e volte. O painel abre e consulta de novo?")):
+            ("tudo pelo teclado, com foco visível", "Só com o teclado, dá para atualizar, abrir uma operação e trocar o trabalho, vendo onde está o foco?"),
+            ("fechar no meio e voltar funciona", "Escolha Atualizar, troque de aba do painel antes do fim e volte. O painel abre e consulta de novo?")):
         report[name] = yes(question)
 
 

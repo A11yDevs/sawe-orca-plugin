@@ -1,0 +1,39 @@
+{
+ "capability": "workflow.status@1",
+ "protocol": 1,
+ "result": {
+  "journal": {
+   "submitted": 1
+  },
+  "pending": [
+   {
+    "attempt": 0,
+    "authority_id": null,
+    "capability": "dispatch_developer",
+    "created_at": 1767225600,
+    "dispatch_id": "ctx_000000000001",
+    "domain": "software-development",
+    "executor": "orca",
+    "expectation": "{\"purpose\": \"implementation\", \"role\": \"developer\", \"capability\": \"dispatch_developer\", \"profiles\": [\"developer\"], \"writes\": true, \"reports\": [\"implementation-report\"], \"effects\": [\"head_advanced\", \"report_published\"], \"work_unit\": \"A11yDevs/acessilia#pr999999\", \"issue\": null, \"pr\": 999999, \"snapshot\": {\"head\": \"cccccccccccccccccccccccccccccccccccccccc\", \"base\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"source\": \"observed\"}, \"findings\": [], \"started_at\": 1767225600, \"execution\": {\"run\": \"run_1\", \"task\": \"task_000000000001\", \"dispatch\": \"ctx_000000000001\", \"host\": \"local\", \"worktree\": \"repo::/w/pr-1\", \"runtime\": {\"requested\": \"opencode\", \"launched\": \"opencode\"}, \"model\": {\"requested\": \"provider/model-a\", \"launched\": \"provider/model-a\"}}, \"configuration\": {\"at\": 1767225600, \"running\": true}}",
+    "observation": null,
+    "operation_id": "op_00000000000000000000000000000001",
+    "operation_key": "external:ctx_000000000001",
+    "origin": "external",
+    "parameters": "{}",
+    "profile": "p",
+    "receipt": null,
+    "resource": "orca/worktree/local:/w/pr-1",
+    "run_id": "run_1",
+    "state": "submitted",
+    "target": "A11yDevs/acessilia#999999",
+    "task": "task_000000000001",
+    "unit_id": "A11yDevs/acessilia#pr999999",
+    "updated_at": 1767225600,
+    "worktree": "id:repo::/w/pr-1"
+   }
+  ],
+  "pending_elsewhere": 0
+ },
+ "resultType": "workflow.status.output@1",
+ "status": "ok"
+}

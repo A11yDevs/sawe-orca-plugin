@@ -48,5 +48,5 @@
       }
     ]
   },
-  "capabilities": [{ "kind": "workspace:read" }, { "kind": "settings:own" }]
+  "capabilities": [{ "kind": "workspace:read" }, { "kind": "settings:own" }, { "kind": "storage:own" }]
 }

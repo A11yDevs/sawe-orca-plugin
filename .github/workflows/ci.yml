@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: A11yDevs/sawe
-          ref: db1383d3ca0e2e706605f834cab1933bc656c7d8
+          ref: 68082610d55ff639a01c2dc261ba6b219172235a
           path: sawe
       - uses: actions/setup-node@v4
         with:
@@ -34,3 +34,14 @@ jobs:
       - run: python -m venv venv && venv/bin/pip install ./sawe
       - run: npm test
       - run: python tools/measure.py
+      - name: The recorded answers are still those of SAWE
+        run: |
+          venv/bin/pip install pytest jsonschema clipspy==1.0.6
+          mkdir "$RUNNER_TEMP/answers"
+          PYTHONPATH=sawe/tests RECORD_TO="$RUNNER_TEMP/answers" venv/bin/python -m pytest -q -p no:cacheprovider --rootdir=sawe/tests -c /dev/null tools/record_answers.py
+          diff -r test/answers "$RUNNER_TEMP/answers"
+      - name: The page, in a browser
+        run: |
+          npm install --no-save --no-package-lock playwright@1
+          npx playwright install --with-deps chromium
+          node test/browser.mjs

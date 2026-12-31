@@ -2,11 +2,16 @@
 body { margin: 0; padding: 12px; color: var(--orca-foreground); background: var(--orca-background); font: 0.8125rem/1.5 var(--orca-font-sans, system-ui); overflow-wrap: anywhere }
 h1 { font-size: 1rem; margin: 0 0 8px }
 h2 { font-size: 0.875rem; margin: 16px 0 4px }
-form { display: grid; gap: 4px }
-input, button { font: inherit; color: inherit; background: var(--orca-background); border: 1px solid var(--orca-foreground); border-radius: 4px; padding: 6px 8px; min-width: 0 }
-button { margin-top: 8px; color: var(--orca-background); background: var(--orca-foreground) }
-button[aria-disabled="true"] { color: var(--orca-foreground); background: var(--orca-background); border-style: dashed }
+form { display: grid; gap: 4px; margin: 12px 0 }
+[hidden] { display: none }
+input, button { font: inherit; color: inherit; background: var(--orca-background); border: 1px solid var(--orca-foreground); border-radius: 4px; padding: 4px 8px; min-width: 0; max-width: 100%; overflow-wrap: anywhere }
+button { margin: 2px 0 }
+button[aria-disabled="true"] { border-style: dashed }
 :focus-visible { outline: 2px solid var(--orca-foreground); outline-offset: 2px }
 p { margin: 8px 0 }
+footer { margin-top: 16px }
 ul { margin: 0; padding-left: 18px }
-code { font-family: var(--orca-font-mono, monospace) }
+li { margin: 2px 0 }
+section.warning { border: 2px solid var(--orca-foreground); border-radius: 4px; padding: 8px }
+section.warning h2 { margin-top: 0 }
+blockquote { margin: 2px 0; padding-left: 8px; border-left: 2px solid var(--orca-foreground) }
