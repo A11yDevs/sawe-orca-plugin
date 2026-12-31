@@ -304,6 +304,11 @@ class Accept(Case):
             right, lacks = accept.checked("I1", {"commit": "abc"}, "")
             self.assertIs(right, False)
             self.assertIn(told, " ".join(lacks))
+        self.installed(commit="def")
+        self.change(accept, code=lambda _: "")  # uma cópia sem o git
+        self.assertIs(accept.checked("I1", {"commit": "abc"}, "")[0], False)
+        self.change(accept, code=lambda _: "o mesmo src")
+        self.assertIs(accept.checked("I1", {"commit": "abc"}, "")[0], True)
         self.change(accept, plugins=lambda: [])
         self.assertIn("não está instalado", accept.checked("I1", {"commit": "abc"}, "")[1][0])
         self.change(accept, plugins=lambda: None)

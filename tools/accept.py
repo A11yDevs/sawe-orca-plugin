@@ -226,7 +226,8 @@ def checked(name: str, values: dict[str, str], profile: str) -> tuple[bool | Non
     if name == "I1":
         wrong = ["A versão de teste ainda está carregada: retire-a com o primeiro comando."] if testing else []
         found = (installed_one.get("source") or {}).get("resolvedCommit")
-        if found and code(found) != code(values["commit"]) and found != values["commit"]:
+        # Sem os objetos do git não se sabe o que cada commit executa: aí só vale o mesmo commit.
+        if found and found != values["commit"] and not (code(found) and code(found) == code(values["commit"])):
             wrong.append(f"O commit instalado é outro: {found}.")
         if installed_one.get("status") not in ("running", "idle"):
             wrong.append(f"O Orca ainda não o ativou ({installed_one.get('status')}). Aprove-o, ou ligue-o em Settings > Plugins.")
