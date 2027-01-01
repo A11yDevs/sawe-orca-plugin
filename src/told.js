@@ -1,6 +1,6 @@
 // What to say of each situation, in Portuguese, as blocks of text. Presentation only: no rule of the process is here, a code without a
 // phrase is shown as it came, and what the answer does not say is said to be unknown.
-import { checksOf, codes, failure, KEEPS, NO_JOURNAL, noJournalIn, OLD_MS, planFor, planOf, unread } from './flow.js'
+import { checksOf, codes, failure, KEEPS, NO_JOURNAL, noJournalIn, OLD_MS, planOf, unread } from './flow.js'
 import { coverage, groupOf, isNothing, stateOf } from './list.js'
 import { address, command, copied, named as reference, publication, site } from './out.js'
 
@@ -595,9 +595,9 @@ function summary(result) {
 
 const ONLY_READS = 'O comando só consulta. O painel não o executa nem o envia a ninguém. Ele usa o consumidor coordinator: se quem vai usar for outro, troque-o'
 const offered = (label, text) => (text ? { copy: { label, text } } : `${label}: não é oferecido, porque um dos valores não pode ser escrito com segurança em um terminal`)
-/** Only the names that this panel was given, and the number of the PR, never what somebody wrote about the work. The plan is of the work that the worker asks about, by the reading that it keeps. */
+/** Only the names that this panel was given, and the number of the PR, never what somebody wrote about the work. The plan is of the work that the worker asks about. */
 function share(view) {
-  const { target, profile } = view.association ?? {}, given = { profile, folders: view.folders }, plan = planFor(target, view.last?.answer.result)
+  const { target, profile } = view.association ?? {}, given = { profile, folders: view.folders }, plan = view.plan ?? { why: 'unread' }
   return block('Para copiar', [
     reference(target) ? { copy: { label: 'Referência do trabalho', text: target } } : 'Referência do trabalho: não pode ser copiada',
     { detail: detail('commands', 'Comandos de consulta', [ONLY_READS,
@@ -679,13 +679,12 @@ function flow(result, support, at) {
 const same = (a, b) => a === b || (a !== null && b !== null && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a) && !Array.isArray(b)
   ? Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((one) => Object.hasOwn(b, one) && same(a[one], b[one])) : JSON.stringify(a) === JSON.stringify(b))
 /** Why a plan and the context in sight are not of one moment. They are two readings, and nothing of one is told of the other. */
-function apartFrom({ at, plan, pr }, last) {
+function apartFrom({ at, plan, pr }, last, about) {
   const now = last?.answer.result.snapshot ?? {}, then = plan.snapshot ?? {}
   // Of a revision that the reading does not know, nobody can say that it is another one.
   const lost = now.known === false && then.known !== false
   const other = lost ? [] : Object.keys(then).filter((one) => Object.hasOwn(now, one) && !same(then[one], now[one]))
-  const is = pr && last && !lost ? planFor('#0', last.answer.result) : {}
-  const moved = is.pr && is.pr !== pr ? [`a PR do trabalho agora é a #${is.pr}`] : ['none', 'candidates'].includes(is.why) ? ['o trabalho não tem mais uma PR conhecida nesta leitura'] : []
+  const moved = pr && about?.pr && about.pr !== pr ? [`a PR do trabalho agora é a #${about.pr}`] : pr && ['none', 'candidates'].includes(about?.why) ? ['o trabalho não tem mais uma PR conhecida'] : []
   return [...moved, ...(lost ? ['a leitura que está à vista não sabe a revisão'] : []), ...other.map((one) => `a revisão é outra (${one})`), ...(last && Date.parse(last.at) > Date.parse(at) ? ['o trabalho foi lido de novo depois dele'] : [])]
 }
 
@@ -725,12 +724,12 @@ function because(one) {
   return `${word('plan', one.code)}${about.length ? `: ${about.join(', ')}` : ''}`
 }
 
-/** What a person asked to foresee, apart from what there is: `plan`, the last one that came, and what was `wrong` if a later one did not. `last`: the context in sight. */
-export const foreseen = (given, last, now = Date.now()) => block('', predicted(given ?? {}, last, now)).items
-function predicted({ plan: kept = null, wrong = null }, last, now) {
+/** What a person asked to foresee, apart from what there is: `plan`, the last one that came, and what was `wrong` if a later one did not. `last`: the context in sight. `about`: of which work it would be asked now. */
+export const foreseen = (given, last, now = Date.now(), about = null) => block('', predicted(given ?? {}, last, now, about)).items
+function predicted({ plan: kept = null, wrong = null }, last, now, about) {
   const failed = wrong?.kind === 'unasked' ? [{ text: `${UNASKED[wrong.why] ?? 'O plano não pôde ser pedido'}. Nada foi consultado`, warning: true }] : wrong ? [{ text: `O último pedido de plano, das ${time(wrong.at)}, não deu certo. Isso não é um erro do trabalho`, warning: true }, ...unplanned(wrong)] : []
   if (!kept) return [...failed, 'O plano só é lido quando você pede, e é uma consulta nova, separada do que está acima']
-  const { plan, at } = kept, other = apartFrom(kept, last), { status } = plan, told = age(at, now), goal = plan.goal?.name
+  const { plan, at } = kept, other = apartFrom(kept, last, about), { status } = plan, told = age(at, now), goal = plan.goal?.name
   const steps = Array.isArray(plan.steps) ? plan.steps : []
   return [
     ...failed,

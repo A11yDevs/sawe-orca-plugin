@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { planFor, planOf, refusesStages, situation, supportOf } from '../src/flow.js'
+import { planAfter, planFor, planOf, refusesStages, situation, supportOf } from '../src/flow.js'
 import { blocks, foreseen, planned, saved } from '../src/told.js'
 
 const recorded = (name) => JSON.parse(readFileSync(new URL(`./answers/${name}.json`, import.meta.url), 'utf8'))
@@ -209,9 +209,19 @@ test('P4-17: of which work a plan is asked, from the last reading', () => {
   assert.deepEqual(planFor(issue, none), { why: 'none' })
   // SAWE knows PRs that may be the one, and does not say which is.
   assert.deepEqual(planFor(issue, { ...none, work: { ...none.work, candidates: [{ pr: 7, basis: 'mentions' }] } }), { why: 'candidates' })
-  for (const status of ['partial', 'unavailable', 'not_consulted']) assert.deepEqual(planFor(issue, { ...none, sources: { ...none.sources, github: { status } } }), { why: 'unknown' }, status)
+  for (const status of ['partial', 'unavailable']) assert.deepEqual(planFor(issue, { ...none, sources: { ...none.sources, github: { status } } }), { why: 'unknown' }, status)
   for (const number of [0, -1, 1.5, '7', '7; x', null, undefined, NaN, 2 ** 60, {}]) assert.deepEqual(planFor(issue, withPr({ number })), { why: 'unknown' }, String(number))
   assert.deepEqual(planFor(issue, withPr('7')), { why: 'unknown' })
+  // Without GitHub, the number is the one that was asked, which may be of the issue.
+  assert.deepEqual(planFor(issue, recorded('github-unread').result), { why: 'unknown' })
+  // The newest that read GitHub is the one that counts, also if it is partial, and one that did not takes nothing away.
+  const is = planFor(issue, result), partial = recorded('orca-unread').result
+  partial.work.pr.number = 7
+  assert.deepEqual(planAfter(is, issue, partial), { target: 'A11yDevs/acessilia#7', pr: 7 })
+  assert.deepEqual(planAfter(is, issue, none), { why: 'none' })
+  assert.deepEqual(planAfter(is, issue, recorded('github-unread').result), is)
+  assert.deepEqual(planAfter(is, issue, { ...none, sources: { ...none.sources, github: { status: 'partial' } } }), is)
+  assert.deepEqual(planAfter({ why: 'unread' }, issue, recorded('github-unread').result), { why: 'unknown' })
   // Another domain, and a work that is no number of a repository: as it was associated.
   const { result: documents } = recorded('documents')
   assert.deepEqual(planFor('pasta/relatorio.pdf', documents), { target: 'pasta/relatorio.pdf' })
@@ -221,13 +231,18 @@ test('P4-17: of which work a plan is asked, from the last reading', () => {
 
 test('P4-17: the plan says of which PR it is, and one of another PR is of another reading', () => {
   const answer = recorded('findings'), kept = planned(undefined, { ...good(recorded('plan')), pr: 999999 })
-  const told = (pr, more = {}) => lines(foreseen(kept, { at, answer: { ...answer, result: { ...answer.result, ...more, work: { ...answer.result.work, pr } } } }, now))
-  assert.match(told({ number: 999999 }), /^Plano da PR #999999: lido há menos de 1 min/m)
-  assert.doesNotMatch(told({ number: 999999 }), /outra leitura/)
-  assert.match(told({ number: 7 }), /outra leitura: a PR do trabalho agora é a #7\. /)
-  assert.match(told(null), /outra leitura: o trabalho não tem mais uma PR conhecida nesta leitura\. /)
-  // Who did not read GitHub knows nothing of the PR.
-  assert.doesNotMatch(told(null, { sources: { ...answer.result.sources, github: { status: 'unavailable' } } }), /não tem mais uma PR/)
+  // Of the answers as SAWE gave them: `about` is what the worker makes of each, after the one of the plan.
+  const before = planFor('A/B#643', answer.result)
+  const told = (one) => lines(foreseen(kept, { at, answer: one }, now, planAfter(before, 'A/B#643', one.result)))
+  assert.match(told(answer), /^Plano da PR #999999: lido há menos de 1 min/m)
+  assert.doesNotMatch(told(answer), /outra leitura/)
+  const none = recorded('issue-without-pr') // it knows no revision either, and both are said
+  assert.equal(none.result.snapshot.known, false)
+  assert.match(told(none), /outra leitura: o trabalho não tem mais uma PR conhecida; a leitura que está à vista não sabe a revisão\. /)
+  assert.match(told(recorded('github-unread')), /outra leitura: a leitura que está à vista não sabe a revisão\. /) // who did not read GitHub says nothing of the PR
+  const another = recorded('orca-unread') // the recorded one, in part, with another number
+  another.result.work.pr.number = 7
+  assert.match(told(another), /outra leitura: a PR do trabalho agora é a #7\. /)
   const words = Object.entries({ unread: /ainda não foi lido\. Escolha Atualizar antes/, none: /Ainda não há uma PR conhecida/, candidates: /só conhece candidatas/, unknown: /não diz qual é a PR/ })
   for (const [why, phrase] of words) {
     const found = lines(foreseen(planned(undefined, { kind: 'unasked', why, at }), null, now))

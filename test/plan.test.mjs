@@ -147,12 +147,33 @@ test('P4-17: SAWE gets the number of the PR of the last reading, and is asked no
   another.work.pr.number = 7
   await reads(ok(another))
   assert.deepEqual(await plan(), ['answer', 7, query(7)])
-  another.work.pr.number = '7","x":"'
+  // In part, without Orca, and with one more PR: the whole one of before is kept, and the plan is of the PR that is known now
+  const part = recorded('orca-unread')
+  part.work.pr.number = 8
+  await reads(ok(part))
+  const now = await orca.view({})
+  assert.deepEqual([now.last.answer.result.work.pr.number, now.plan], [7, { target: 'A/B#8', pr: 8 }])
+  assert.deepEqual(await plan(), ['answer', 8, query(8)])
+  await reads(ok(recorded('github-unread')))
+  assert.deepEqual(await plan(), ['answer', 8, query(8)])
+  await reads(error('REQUEST_FAILED'))
+  assert.deepEqual(await plan(), ['answer', 8, query(8)])
+  another.work.pr.number = '9","x":"' // it is no number, and answers nothing about the PR
   await reads(ok(another))
-  assert.deepEqual(await plan(), ['unasked', 'unknown', []])
+  assert.deepEqual(await plan(), ['answer', 8, query(8)])
+  await reads(ok(recorded('issue-without-pr')))
+  assert.deepEqual(await plan(), ['unasked', 'none', []])
   await reads(ok(recorded('documents')))
   assert.deepEqual(await plan(), ['answer', null, query(1)])
   assert.equal((await orca.view({})).association.target, 'A/B#1')
+  orca.changed() // what was known of the PR goes away with the rest
+  orca.settings = { ...orca.settings, news: false }
+  assert.deepEqual((await orca.view({})).plan, { why: 'unread' })
+  // Without GitHub from the start, nobody knows, and the number that was asked is not taken for a PR.
+  const blind = await desk()
+  blind.says('workflow.context@1', ok(recorded('github-unread')))
+  await blind.read()
+  assert.deepEqual((await blind.orca.view({})).plan, { why: 'unknown' })
 })
 
 test('P4-04: opening, another workspace, an agent that stops and the list ask for no plan; a click asks for one', async () => {

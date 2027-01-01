@@ -66,7 +66,7 @@ export function planOf(found) {
 }
 
 /**
- * Of which work a plan is asked, from the last reading that is kept of it: SAWE plans only a PR (D-P4-20), and only the number is another.
+ * Of which work a plan is asked, by one reading of it, or null: SAWE plans only a PR (D-P4-20), and only the number is another.
  * `{ target, pr }`; without `pr` if the domain has none, and then the work goes as it is. `{ why }` if nothing can be asked, and nothing is guessed.
  */
 export function planFor(target, result) {
@@ -74,10 +74,18 @@ export function planFor(target, result) {
   if (repository === undefined) return { target }
   if (!result) return { why: 'unread' }
   if (!work || typeof work !== 'object' || !Object.hasOwn(work, 'pr')) return { target }
-  // Who did not read all of GitHub does not know that there is no PR.
-  if (work.pr === null) return { why: result.sources?.github?.status !== 'read' ? 'unknown' : work.candidates?.length ? 'candidates' : 'none' }
+  // Who did not read all of GitHub does not know that there is no PR, and who read nothing of it takes the number of an issue for one.
+  const github = result.sources?.github?.status
+  if (github === 'unavailable' || (work.pr === null && github !== 'read')) return { why: 'unknown' }
+  if (work.pr === null) return { why: work.candidates?.length ? 'candidates' : 'none' }
   const number = work.pr?.number
   return Number.isSafeInteger(number) && number > 0 ? { target: `${repository}${number}`, pr: number } : { why: 'unknown' }
+}
+
+/** The same after one more reading, also one that is not kept for being partial: the newest that answers about the PR counts, and one that does not takes nothing away. */
+export function planAfter(before, target, result) {
+  const next = planFor(target, result)
+  return next.why === 'unknown' && before.why !== 'unread' ? before : next
 }
 
 export const NO_JOURNAL = 'there is no journal yet'

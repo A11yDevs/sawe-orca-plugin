@@ -5,6 +5,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
+import { planFor } from '../src/flow.js'
 import { address, checked, command, copied, publication, site } from '../src/out.js'
 import { usual } from '../src/sawe.mjs'
 import { about as header, blocks, leftOut } from '../src/told.js'
@@ -14,7 +15,7 @@ const folder = mkdtempSync(join(tmpdir(), 'sawe-panel-'))
 after(() => rmSync(folder, { recursive: true, force: true }))
 const recorded = (name) => JSON.parse(readFileSync(new URL(`./answers/${name}.json`, import.meta.url), 'utf8'))
 const at = '2026-01-01T12:00:00.000Z', folders = { config: '/c', state: '/s', usual: { config: true, state: true } }
-const view = (result, more = {}) => ({ workspace: true, remote: false, program: true, folders, association: { profile: 'p', target: 'A11yDevs/acessilia#999999' }, last: result ? { at, answer: { result } } : null, ...more })
+const view = (result, more = {}) => ({ workspace: true, remote: false, program: true, folders, association: { profile: 'p', target: 'A11yDevs/acessilia#999999' }, last: result ? { at, answer: { result } } : null, plan: planFor(more.association?.target ?? 'A11yDevs/acessilia#999999', result), ...more })
 const parts = (result, more) => blocks({ id: 'E-13', at, result, stages: 'yes' }, view(result, more))
 const part = (result, title, more) => parts(result, more).find((one) => one.title.startsWith(title))
 /** Every item under these, whatever is open. */
@@ -156,7 +157,7 @@ test('P4-10: the worker gives the page no address that the panel does not open, 
   for (const one of [undefined, { status: 'denied' }, { result: null }, { result: { work: null } }, { result: { work: { pr: null }, now: {} } }]) assert.deepEqual(checked(one), one)
 })
 
-test('P4-17: the command of the plan names the PR, by the reading that the worker keeps, or says why there is none', () => {
+test('P4-17: the command of the plan names the PR that the worker asks about, or says why there is none', () => {
   const { result } = recorded('findings'), association = { profile: 'p', target: 'A11yDevs/acessilia#643' }
   const command = (shown, more = {}) => {
     const all = under(part(shown, 'Para copiar', { association, ...more }).items)
@@ -165,11 +166,11 @@ test('P4-17: the command of the plan names the PR, by the reading that the worke
   const { copy } = command(result)
   assert.equal(copy.label, 'Comando do plano da PR #999999')
   assert.ok(copy.text.includes('"A11yDevs/acessilia#999999"') && !copy.text.includes('#643'))
-  // The one in sight has no PR, and the worker keeps one that has: the button and the command are of the same.
+  // The one in sight has no PR, and the worker knows of one: the button and the command are of the same.
   const none = recorded('issue-without-pr').result
-  assert.deepEqual(command(none, { last: { at, answer: { result } } }), command(result))
+  assert.deepEqual(command(none, { plan: planFor(association.target, result) }), command(result))
   assert.match(command(none).text, /^Comando do plano: não é oferecido\. Ainda não há uma PR conhecida/)
-  assert.match(command(result, { last: null }).text, /não é oferecido\. .*ainda não foi lido/)
+  assert.match(command(result, { plan: planFor(association.target, null) }).text, /não é oferecido\. .*ainda não foi lido/)
   const documents = command(recorded('documents').result, { association: { profile: 'p', target: 'lote#12' } })
   assert.equal(documents.copy.label, 'Comando do plano')
   assert.ok(documents.copy.text.includes('"lote#12"'))
