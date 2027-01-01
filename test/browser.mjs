@@ -75,7 +75,7 @@ function orca({ answers, colors }) {
       if (world.holdSeen) await new Promise((resolve) => world.held.push(resolve))
       const one = [world, ...(world.works ?? [])].find(({ news }) => news?.id === id)
       if (!one) return { kind: 'stale' }
-      one.news = { ...one.news, items: [], apart: [], since: one.news.at, from: id, marked: true }
+      one.news = { ...one.news, items: [], apart: [], since: one.news.at, from: id, toMark: false, marked: true }
       setTimeout(() => heard.seen?.(null))
       return { kind: 'seen' }
     },
@@ -420,7 +420,7 @@ try {
   now.snapshot.head = 'd'.repeat(40)
   const other = structuredClone(old)
   other.snapshot.head = 'e'.repeat(40)
-  const newsOf = (result, id, more) => ({ since: '2026-01-01T12:00:00.000Z', marked: true, from: 'zero', id, at: '2026-01-01T12:05:00.000Z', unfit: null, ...compare(old, result), ...more })
+  const newsOf = (result, id, more) => ({ since: '2026-01-01T12:00:00.000Z', marked: true, from: 'zero', id, at: '2026-01-01T12:05:00.000Z', unfit: null, toMark: true, ...compare(old, result), ...more })
   const aloud = (page) => page.evaluate(() => {
     window.said = []
     new MutationObserver(() => { const { textContent: one } = document.getElementById('news-said'); if (one) said.push(one) }).observe(document.getElementById('news-said'), { childList: true })
@@ -477,6 +477,9 @@ try {
     await page.keyboard.press('Enter')
     await ready(page, /Marcado como visto/)
     assert.deepEqual([await page.evaluate(() => world.marked), await page.isVisible('#mark-seen'), await focused(page)], [['whole'], false, 'news-title'])
+    await page.evaluate((news) => { world.news = news; world.tell('seen', null) }, newsOf(old, 'part', { toMark: false, apart: [{ kind: 'findings' }] }))
+    await page.waitForFunction(() => /Não deu para comparar os achados/.test(document.getElementById('news').innerText))
+    assert.equal(await page.isVisible('#mark-seen'), false) // the worker says that it would put nothing right
     // All of it goes away, as when the preference is turned off, with the focus in any part of it.
     for (const id of ['mark-seen', 'news-title']) {
       await page.evaluate((news) => { world.news = news; world.tell('seen', null) }, newsOf(now, id))

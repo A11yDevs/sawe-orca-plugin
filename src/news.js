@@ -91,8 +91,14 @@ export function compare(before, after, isOfPerson = () => false) {
   return { items, apart }
 }
 
-/** Whether there is something to mark: what changed, or what the reading of before does not let be compared, which only another reference puts right. */
-export const isToMark = ({ items, apart, from, id }) => items.length > 0 || (apart.length > 0 && from !== id)
+/**
+ * Whether there is something to mark: what changed, or a gap that the newest reading puts right as the reference. One that it has too, as
+ * its comparison with itself shows, would stay, and what the reference of before knew would be lost.
+ */
+export function isToMark({ items, apart }, after) {
+  const still = new Set(compare(after, after).apart.map((one) => JSON.stringify(one)))
+  return items.length > 0 || apart.some((one) => !still.has(JSON.stringify(one)))
+}
 
 /** Which set of changes it is: the same one is told only once. What is only quoted does not make it another. */
 export const setOf = (items) => (items?.length ? JSON.stringify(items.map(({ quote: _, ...one }) => one)) : '')

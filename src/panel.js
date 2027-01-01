@@ -1,7 +1,7 @@
 // The page. What comes from an answer goes in as text, never as HTML or as a link: somebody else may have written it.
 import { adds, before as beforehand, isOf, keyOf, situation, whole } from './flow.js'
 import { all, FOLLOWED, groupOf, GROUPS, nameOf, ordered, toRead } from './list.js'
-import { isToMark, setOf } from './news.js'
+import { setOf } from './news.js'
 import { address } from './out.js'
 import { inTurns, watch } from './signals.js'
 import { about, age, blocks, called, changed, changedIn, changes, covered, events, foreseen, GROUP, inShort, leftOut, planned, report, saved, signals, time, waiting } from './told.js'
@@ -91,7 +91,7 @@ let drawnNews = ''
 function drawNews() {
   const told = view?.context ? changes(view.news) : null, now = JSON.stringify(told?.items ?? null)
   marking = told ? view.news.id : null
-  const is = Boolean(told && isToMark(view.news)), { activeElement: here } = document
+  const is = Boolean(told && view.news.toMark), { activeElement: here } = document
   if (!told && at('news').contains(here)) at('refresh').focus() // all of it goes away
   else if (!is && here === at('mark-seen')) at('news-title').focus()
   at('news').hidden = !told

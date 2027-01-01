@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, afterEach, beforeEach, mock, test } from 'node:test'
 import { brief, groupOf } from '../src/list.js'
-import { compare, isFit, isToMark, setOf } from '../src/news.js'
+import { compare, isFit, setOf } from '../src/news.js'
 import { changed, changes } from '../src/told.js'
 import { about, of, orcaOf } from './orca.mjs'
 import { clock, machine, panel } from './session.mjs'
@@ -270,15 +270,39 @@ test('P6-06: a profile that does not know the panel, and a reading in part that 
 test('P6-06: a first reading that is not whole may be left behind, by marking the next one, also if nothing is seen to change', async () => {
   const one = await desk(), part = but(whole, (other) => { other.now.partly_read = ['github']; other.snapshot.known = false; other.sources.github = { ...other.sources.github, status: 'partial' } })
   const first = await one.read(part), said = changes(first)
-  assert.deepEqual([first.items, isToMark(first), said.summary], [[], false, 'Ainda não há outra leitura para comparar']) // it is not compared with itself
+  assert.deepEqual([first.items, first.toMark, said.summary], [[], false, 'Ainda não há outra leitura para comparar']) // it is not compared with itself
   assert.ok(!said.items.some((line) => /Não deu/.test(line.text ?? line)))
   const next = await one.read(whole)
-  assert.deepEqual([next.items, next.apart.map(({ kind }) => kind), isToMark(next)], [[], ['findings', 'snapshot'], true])
+  assert.deepEqual([next.items, next.apart.map(({ kind }) => kind), next.toMark], [[], ['findings', 'snapshot'], true])
   assert.equal(await one.seen(next.id), 'seen')
   const now = (await one.view()).news
-  assert.deepEqual([now.items, now.apart, isToMark(now)], [[], [], false])
+  assert.deepEqual([now.items, now.apart, now.toMark], [[], [], false])
   assert.deepEqual((await one.read(but(whole, (other) => { ROWS.finding(other); ROWS.snapshot(other) }))).items.map(({ kind }) => kind), ['finding', 'snapshot'])
-  assert.equal(isToMark(await one.read(whole)), false) // nothing changed, and nothing is missing
+  assert.equal((await one.read(whole)).toMark, false) // nothing changed, and nothing is missing
+})
+
+test('P6-06: a gap is marked only if the newest reading puts it right, and a whole reference is not left for one in part', async () => {
+  const part = but(whole, (other) => { other.now.partly_read = ['github']; other.snapshot.known = false; other.sources.github = { ...other.sources.github, status: 'partial' } })
+  const double = but(whole, (other) => other.findings.items.push({ ...other.findings.items[0] })), short = but(whole, (other) => { other.findings.complete = false })
+  const more = but(whole, (other) => { ROWS.listed(other); ROWS.snapshot(other) }), listed = but(whole, ROWS.listed)
+  const journal = but(part, (other) => { other.sources.journal.status = 'unavailable' }), second = but(whole, (other) => other.findings.items.push({ ...other.findings.items[1] }))
+  const cases = [['one of two gaps', journal, part, true, true], ['twice, and another twice', double, second, true, true],
+    ['whole, part', whole, part, false, true], ['part, whole', part, whole, true, true], ['part, part', part, part, false, true], ['whole, whole', whole, whole, false, false],
+    ['twice, twice', double, double, false, true], ['whole, twice', whole, double, false, true], ['twice, whole', double, whole, true, true], ['not complete, one more', short, listed, true, true]]
+  for (const [name, a, b, toMark, gaps] of cases) {
+    const one = await desk()
+    await one.read(a)
+    const now = await one.read(b)
+    assert.deepEqual([now.items, now.toMark, now.apart.length > 0], [[], toMark, gaps], name)
+  }
+  const one = await desk()
+  await one.read(whole)
+  await one.read(part)
+  const now = await one.read(more)
+  assert.deepEqual([now.items.map(({ kind }) => kind), now.apart, now.toMark], [['listed', 'snapshot'], [], true])
+  const other = await desk() // what changed can be marked, also beside a gap that stays
+  await other.read(whole)
+  assert.equal((await other.read(but(part, ROWS.next))).toMark, true)
 })
 
 test('P6-05 and P6-07: a click marks the reading that was in sight, or nothing', async () => {

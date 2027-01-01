@@ -2,7 +2,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { failure, kept, reading, RECENT_MS, refusesStages, supportOf, waits } from './flow.js'
 import { brief, FOLLOWED, groupOf } from './list.js'
-import { compare, isFit } from './news.js'
+import { compare, isFit, isToMark } from './news.js'
 import { MOST, offers, pending } from './offers.js'
 import { checked } from './out.js'
 import { ask, bases, checkProfile, checkTarget, CONTEXT, DESCRIBE, DIAGNOSE, Invalid, locate, tools, usual } from './sawe.mjs'
@@ -130,8 +130,11 @@ export default function activate(orca) {
     ...common(now), workspace: now.id !== null, name: now.name, remote: now.remote, association: now.association, context: now.context?.id ?? null,
     last: now.context?.last ?? null, retry: now.context?.retry ?? null, news: newsOf(now.context), followed: now.context ? isFollowed(now.context) : false })
   /** What changed in a work since the reading that the person has seen, and until which one. Null if nothing is compared. */
-  const newsOf = (one) => (!one?.seen ? null : {
-    since: one.seen.at, marked: one.seen.marked === true, from: one.seen.id, id: one.fit.id, at: one.fit.at, unfit: one.unfit, ...compare(one.seen.result, one.fit.result, (result) => groupOf({ brief: brief(result) }) === 'person') })
+  const newsOf = (one) => {
+    if (!one?.seen) return null
+    const found = compare(one.seen.result, one.fit.result, (result) => groupOf({ brief: brief(result) }) === 'person')
+    return { since: one.seen.at, marked: one.seen.marked === true, from: one.seen.id, id: one.fit.id, at: one.fit.at, unfit: one.unfit, toMark: isToMark(found, one.fit.result), ...found }
+  }
   const current = (given) => given.epoch === epoch && given.generation === generation
   const post = (event, value = null) => orca.panels.post?.(event, value)
 
