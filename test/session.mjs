@@ -115,6 +115,7 @@ export function panel(orca, { lasts = 0, changed = () => {} } = {}) {
   const heard = async (name, value) => {
     if (closed) return
     if (name === 'free') return turns.free()
+    if (name === 'seen') return look()
     if (value.epoch !== (list ?? view)?.epoch) await look()
     watching.signal(true, keyOf(value))
   }

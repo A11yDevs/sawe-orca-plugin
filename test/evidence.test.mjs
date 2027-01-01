@@ -1,6 +1,6 @@
 // The evidence and the ways out of the panel (P4-c), over the answers of SAWE itself: test/answers was written by tools/record_answers.py.
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -162,7 +162,9 @@ test('P4-11: what a shell reads of the command is what was given, or there is no
     for (const [name, field] of [['workflow.context@1', 'target'], ['workflow.plan@1', 'target'], ['workflow.operation@1', 'operation']]) {
       const text = command(name, one, { profile: one, folders: { config: `/c/${one}`, state: `/s/${one}`, usual: { config: false, state: false } } })
       for (const shell of name === 'workflow.context@1' ? shells : shells.slice(0, 1)) {
-        execFileSync(shell, ['-c', text], { cwd: folder, input: 'not for it', env: { PATH: `${program}:/usr/bin:/bin`, HOME: '/h' } })
+        // The command may end before what is given to it is written, which is no failure of it: only how it ended counts.
+        const { status } = spawnSync(shell, ['-c', text], { cwd: folder, input: 'not for it', env: { PATH: `${program}:/usr/bin:/bin`, HOME: '/h' } })
+        assert.equal(status, 0)
         const [flag, profile, consumer, who, asked, value, config, state, input] = readFileSync(log, 'utf8').split('\0')
         assert.deepEqual([flag, profile, consumer, who, asked, JSON.parse(value), config, state, input], ['--profile', one, '--consumer', 'coordinator', name, { [field]: one }, `/c/${one}`, `/s/${one}`, ''], `${shell} ${one}`)
       }

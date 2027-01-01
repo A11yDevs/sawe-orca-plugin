@@ -22,6 +22,9 @@ ul { margin: 0; padding-left: 18px }
 li { margin: 2px 0 }
 section.warning { border: 2px solid var(--orca-foreground); border-radius: 4px; padding: 8px }
 section.warning h2 { margin-top: 0 }
+#news { border: 1px solid var(--orca-foreground); border-radius: 4px; padding: 8px; margin: 16px 0 }
+#news h2 { margin-top: 0 }
+.aloud { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%) }
 #foreseen { border: 2px dashed var(--orca-foreground); border-radius: 4px; padding: 8px; margin: 16px 0 }
 #foreseen h2 { margin-top: 0 }
 .detail > ul { padding-left: 12px }

@@ -1,9 +1,10 @@
 // The page. What comes from an answer goes in as text, never as HTML or as a link: somebody else may have written it.
 import { adds, before as beforehand, isOf, keyOf, situation, whole } from './flow.js'
 import { all, FOLLOWED, groupOf, GROUPS, nameOf, ordered, toRead } from './list.js'
+import { setOf } from './news.js'
 import { address } from './out.js'
 import { inTurns, watch } from './signals.js'
-import { about, age, blocks, called, covered, events, foreseen, GROUP, inShort, leftOut, planned, report, saved, signals, time, waiting } from './told.js'
+import { about, age, blocks, called, changed, changedIn, changes, covered, events, foreseen, GROUP, inShort, leftOut, planned, report, saved, signals, time, waiting } from './told.js'
 
 const { orca } = window
 const at = (id) => document.getElementById(id)
@@ -58,12 +59,55 @@ function busy() {
 /** The age goes on by itself, and asks nothing. */
 function ages() {
   if (isList()) return drawWorks()
+  drawNews()
   drawPlan()
   const told = shown && age(shown), retry = view?.retry && Date.parse(view.retry) > Date.now() ? view.retry : null
   at('when').textContent = told ? told.text : 'Ainda não lido'
   at('when').className = told?.old ? 'old' : ''
   at('retry').hidden = !retry
   at('retry').textContent = retry ? waiting(retry, watching.later() !== null) : ''
+}
+
+const heard = new Map() // in each place, which set of changes was said aloud last
+let saying = null, marking = null // `marking`: until which reading the changes in sight go
+/** Said aloud only if the set is another one, and not each time that it is drawn. */
+function announce(where, set, text) {
+  if ((heard.get(where) ?? '') === set) return
+  heard.set(where, set)
+  clearTimeout(saying)
+  at('news-said').textContent = '' // the same words of another set are said again
+  if (set) saying = setTimeout(() => { at('news-said').textContent = text }, 100)
+}
+function hush() {
+  clearTimeout(saying)
+  at('news-said').textContent = ''
+}
+
+/** What changed since the reading that the person has seen. It asks nothing, and never takes the focus. */
+let drawnNews = ''
+function drawNews() {
+  const told = view?.context ? changes(view.news) : null, now = JSON.stringify(told?.items ?? null)
+  marking = told ? view.news.id : null
+  const is = Boolean(told && view.news.items.length)
+  if (!is && document.activeElement === at('mark-seen')) at('news-title').focus()
+  at('news').hidden = !told
+  at('mark-seen').hidden = !is
+  at('news-short').textContent = told?.summary ?? ''
+  if (now !== drawnNews) at('news-items').replaceChildren(...(told?.items ?? []).map((one) => item(one)))
+  drawnNews = now
+  if (told) announce(keyOf(view), setOf(view.news.items), told.summary)
+}
+/** `id`: of the reading that is in sight, and not of the newest one. */
+async function mark(id, text) {
+  const here = place
+  try {
+    const found = await request('seen', { id })
+    if (place !== here) return
+    await look()
+    if (place === here) say(found.kind === 'seen' ? text : 'Nada foi marcado: há uma leitura mais nova. Veja o que mudou.')
+  } catch (error) {
+    if (place === here) say(failed(error))
+  }
 }
 
 /** Apart from what there is: its own section, which another reading does not draw again. Only the words change, and the focus stays. */
@@ -431,7 +475,8 @@ function go(next) {
   left.clear()
   for (const one of ['diagnosis', 'told', 'about', 'works', 'list-wrong']) at(one).replaceChildren()
   for (const one of ['where', 'folders', 'coverage', 'filtered']) at(one).textContent = ''
-  for (const one of ['work', 'follow', 'change', 'leave', 'choose-profile', 'choose-target', 'foreseen']) at(one).hidden = true
+  for (const one of ['work', 'follow', 'change', 'leave', 'choose-profile', 'choose-target', 'foreseen', 'news']) at(one).hidden = true
+  hush()
   drawn.clear()
   list = null
   chosen = next.chosen ?? null
@@ -522,7 +567,7 @@ function sort() {
 }
 function filter() {
   const { value } = at('filter')
-  chosen = place.chosen = value === 'all' ? null : new Set(list.works.filter((one) => groupOf(one) === value).map(nameOf))
+  chosen = place.chosen = value === 'all' ? null : new Set(list.works.filter((one) => (value === 'changed' ? one.news?.items.length : groupOf(one) === value)).map(nameOf))
   drawWorks()
 }
 
@@ -543,8 +588,13 @@ function drawList() {
     open.dataset.key = `work ${name}`
     off.dataset.key = `off ${name}`
     off.setAttribute('aria-label', `Deixar de acompanhar ${one.target}, perfil ${one.profile}`)
-    const made = el('li', {}, el('h2', {}, open), el('p', { textContent: `Perfil ${one.profile}` }), body, off)
-    drawn.set(name, { item: made, open, body, off, told: '' })
+    const count = el('strong'), see = keyed(`see ${name}`, el('button', { type: 'button', textContent: 'Ver', onclick: () => toWork(name, true) }))
+    const seen = keyed(`seen ${name}`, el('button', { type: 'button', textContent: 'Marcar como visto', onclick: () => mark(drawn.get(name).until, `${one.target} marcado como visto.`) }))
+    see.setAttribute('aria-label', `Ver o que mudou em ${one.target}, perfil ${one.profile}`)
+    seen.setAttribute('aria-label', `Marcar como visto ${one.target}, perfil ${one.profile}`)
+    const news = el('p', { hidden: true }, count, el('br'), see, ' ', seen)
+    const made = el('li', {}, el('h2', {}, open), news, el('p', { textContent: `Perfil ${one.profile}` }), body, off)
+    drawn.set(name, { item: made, open, body, off, news, count, until: null, told: '' })
     at('works').append(made)
   }
   const wrong = beforehand({ ...list, workspace: true, remote: false, association: {} })
@@ -564,15 +614,22 @@ function drawWorks() {
     const words = inShort(one, { reading: watching.reading(key), later: watching.later(key), cut: watching.cut(key) }), told = JSON.stringify(words)
     if (told !== mine.told) mine.body.replaceChildren(...words.map((word) => item(word)))
     mine.told = told
+    const text = changed(one.news)
+    if (!text && mine.news.contains(document.activeElement)) mine.open.focus()
+    mine.news.hidden = !text
+    mine.count.textContent = text
+    mine.until = one.news?.id ?? null
     mine.item.hidden = chosen !== null && !chosen.has(nameOf(one))
     hidden += mine.item.hidden
   }
+  const others = list.works.filter((one) => one.news?.items.length)
+  announce('list', others.map((one) => `${nameOf(one)} ${setOf(one.news.items)}`).sort().join('\n'), changedIn(others.length))
   at('filtered').textContent = chosen ? `${list.works.length - hidden} de ${list.works.length} trabalhos` : ''
 }
 const named = (name) => list?.works.find((one) => nameOf(one) === name)
 
 /** One work of the list, whole. */
-async function toWork(name) {
+async function toWork(name, news = false) {
   const one = named(name)
   if (!one) return
   const { order, chosen } = place
@@ -583,7 +640,9 @@ async function toWork(name) {
   try {
     const next = await current()
     if (place !== here) return
-    await (next.kind === 'stale' ? gone() : enter(next, { chosen: true }))
+    const entering = next.kind === 'stale' ? gone() : enter(next, { chosen: true })
+    if (news && place === here && !at('news').hidden) at('news-title').focus() // before the reading, which takes its time
+    await entering
   } catch (error) {
     if (place === here) say(failed(error))
   }
@@ -658,18 +717,19 @@ at('plan').addEventListener('click', async () => {
     say(wrong ? 'O plano não pôde ser lido.' : 'Plano lido.')
   })
 })
+at('mark-seen').addEventListener('click', () => mark(marking, 'Marcado como visto.'))
 at('close-plan').addEventListener('click', () => {
   plans.delete(keyOf(view))
   at('plan').focus() // before the button goes away
   drawPlan()
   say('Plano fechado.')
 })
-const changes = (profile, field, changing) => {
+const leaves = (profile, field, changing) => {
   wanted = field
   return associate(profile, null, changing)
 }
-at('change').addEventListener('click', () => changes(view.association.profile, 'new-target', view.association.target))
-at('leave').addEventListener('click', () => changes(null, 'new-profile'))
+at('change').addEventListener('click', () => leaves(view.association.profile, 'new-target', view.association.target))
+at('leave').addEventListener('click', () => leaves(null, 'new-profile'))
 for (const [form, field, to] of [['choose-profile', 'new-profile', (value) => [value, null]], ['choose-target', 'new-target', (value) => [view.association.profile, whole(value, before)]]]) {
   at(form).addEventListener('submit', async (event) => {
     event.preventDefault()
@@ -712,11 +772,12 @@ at('order').addEventListener('click', () => {
   sort()
   say('Lista ordenada.')
 })
-at('filter').append(el('option', { value: 'all', textContent: 'Todos' }), ...GROUPS.map((one) => el('option', { value: one, textContent: GROUP[one] })))
+at('filter').append(el('option', { value: 'all', textContent: 'Todos' }), el('option', { value: 'changed', textContent: 'O que mudou' }), ...GROUPS.map((one) => el('option', { value: one, textContent: GROUP[one] })))
 at('filter').addEventListener('change', () => list && filter())
 
 orca.on('workspace.changed', look)
 orca.settings.onDidChange(look)
+orca.plugin.on?.('seen', look) // the person marked it, here or in another panel
 // An agent of this work stopped. From another worker, nobody can tell yet of which work: looking tells.
 orca.plugin.on?.('signal', async ({ epoch, context }) => {
   const known = isList() ? list : view

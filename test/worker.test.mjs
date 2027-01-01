@@ -200,7 +200,7 @@ test('the measure has no value, path or branch', async () => {
   assert.ok(found.variables.includes('SAWE_TEST_VALUE'))
   assert.deepEqual([found.sawe, found.settings, found.workspace], [true, { sawe: true, folders: true, config: false, state: false }, { focused: true, matched: true, remote: false }])
   assert.doesNotMatch(JSON.stringify(found), /segredo|\//)
-  assert.deepEqual(Object.keys(orca).filter((one) => typeof orca[one] === 'function').sort(), ['agent', 'ask', 'associate', 'changed', 'environment', 'follow', 'followed', 'options', 'view', 'work']) // nothing goes round `ask`
+  assert.deepEqual(Object.keys(orca).filter((one) => typeof orca[one] === 'function').sort(), ['agent', 'ask', 'associate', 'changed', 'environment', 'follow', 'followed', 'options', 'seen', 'view', 'work']) // nothing goes round `ask`
   const wrong = plugin({ sawe: program, config: 'relativa' })
   assert.deepEqual([(await wrong.environment()).folders, (await wrong.view({})).folders], [false, null])
 })
