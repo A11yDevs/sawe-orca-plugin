@@ -23,6 +23,12 @@ answers['orca-unread-later'] = structuredClone(answers['orca-unread'])
 answers['orca-unread-later'].result.snapshot.head = 'd'.repeat(40)
 answers['github-unread'] = JSON.parse(readFileSync(new URL('./answers/github-unread.json', import.meta.url), 'utf8'))
 
+// The same work, by its issue: read whole when it had no PR, and then in part, with one.
+answers['reduced-issue'] = structuredClone(answers.reduced)
+Object.assign(answers['reduced-issue'].result, { work_unit: 'A11yDevs/acessilia#643', work: { ...answers.reduced.result.work, pr: null } })
+answers['reduced-in-part'] = structuredClone(answers.reduced)
+Object.assign(answers['reduced-in-part'].result.sources.orca, { status: 'unavailable' })
+
 for (const one of answers.diagnose.result.checks) delete one.present // as SAWE 1.4.0 answers, with a journal of which nothing is said
 
 /** In the page: an Orca whose worker answers what the test says. `window.held` keeps the queries that were not let go. */
@@ -282,6 +288,21 @@ try {
     await page.click(button)
     await page.click(button)
     assert.equal(await times(), 2)
+    await page.close()
+  }
+
+  { // P4-09: whether it is of this work is told by the reading in sight, and not by the whole one that the worker keeps
+    const page = await opened(), button = '#told button[data-key="left op_00000000000000000000000000000001"]'
+    await page.evaluate(() => world.another({ context: 'reduced-issue', operation: 'operation-left-out', association: { profile: 'p', target: 'A11yDevs/acessilia#643' } }))
+    await ready(page, /terminada às/)
+    await page.click(button)
+    await ready(page, /não foi aberta: ela é de outro trabalho/)
+    await page.evaluate(() => { world.context = 'reduced-in-part' })
+    await page.click('#refresh')
+    await ready(page, /Consulta terminada às/)
+    assert.equal(await page.evaluate(() => world.last.answer.result.work.pr), null)
+    await page.click(button)
+    await ready(page, /Operação consultada/)
     await page.close()
   }
 

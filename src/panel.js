@@ -173,7 +173,7 @@ function copy({ label, text }, shown) {
 async function bring(id) {
   const key = `left ${id}`
   const went = await apart('Consultando a operação…', (query) => query('operation', { operation: id }), (found) => {
-    const told = leftOut(found, id, view), here = document.activeElement?.dataset?.key === key
+    const told = leftOut(found, id, { ...view, last: shown }), here = document.activeElement?.dataset?.key === key
     if (told.wrong) return say(told.wrong)
     left.set(id, told.items)
     opened.add(key)
