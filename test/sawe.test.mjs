@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { after, test } from 'node:test'
-import { ask, bases, locate, login, QUERIES, tools } from '../src/sawe.mjs'
+import { ask, bases, DIAGNOSE, locate, login, QUERIES, tools } from '../src/sawe.mjs'
 
 const folder = mkdtempSync(join(tmpdir(), 'sawe-panel-'))
 after(() => rmSync(folder, { recursive: true, force: true }))
@@ -72,7 +72,7 @@ test('only the listed queries, and valid names, reach a process', () => {
     assert.throws(() => ask({ ...base, program, ...more }), { code: 'invalid_params' })
   }
   assert.equal(existsSync(`${folder}/started`), false)
-  assert.equal(QUERIES.length, 5)
+  assert.equal(QUERIES.length, 6)
 })
 
 test('the PATH has the folder of sawe, the given ones, those of the worker and the usual ones, absolute only', async () => {
@@ -80,7 +80,8 @@ test('the PATH has the folder of sawe, the given ones, those of the worker and t
   script('opa', '')
   const env = { PATH: '/usr/bin:/bin:relative:', ELECTRON_RUN_AS_NODE: '1', HOME: '/h' }
   const found = locate({ sawe: program, folders: ' /extra : outra' }, env)
-  assert.deepEqual(found, { program, path: `${folder}:/extra:/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin` })
+  assert.equal(found.program, program)
+  assert.equal(found.path, `${folder}:/extra:/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin:${homedir()}/.local/bin`)
   assert.equal(locate({ folders: folder }, env).program, program)
   for (const sawe of ['sawe', './sawe', folder, `${folder}/nothing`]) assert.equal(locate({ sawe, folders: folder }, env).program, null, sawe)
   assert.equal(tools(found.path).opa, true)
@@ -120,4 +121,40 @@ test('gh finds the usual login if the folder of configuration has none, and the 
 test('a timeout with partial output is a timeout, and not an answer out of the contract', async () => {
   const program = script('partial', `printf '{"protocol":1,"capa'; sleep 20`)
   assert.equal((await ask({ ...base, program, timeoutMs: 400 })).kind, 'timeout')
+})
+
+test('D-P1-1: the diagnosis is the only query without a profile, and never has one', async () => {
+  const program = script('alone', `printf '%s\\n' "$@" > '${folder}/alone.txt'; printf '%s' '${envelope({ capability: DIAGNOSE })}'`)
+  const { profile, ...rest } = base
+  assert.equal((await ask({ ...rest, program, name: DIAGNOSE })).kind, 'answer')
+  const { readFileSync } = await import('node:fs')
+  assert.deepEqual(readFileSync(`${folder}/alone.txt`, 'utf8').trimEnd().split('\n'), ['--consumer', 'panel', DIAGNOSE, '{}'])
+  assert.throws(() => ask({ ...rest, program, profile, name: DIAGNOSE }), { code: 'invalid_params' })
+  for (const name of QUERIES.filter((one) => one !== DIAGNOSE)) assert.throws(() => ask({ ...rest, program, name }), { code: 'invalid_params' }, name)
+})
+
+test('D-P1-3: ~/.local/bin is looked at last, another installation is told by its real path, and a wrong path takes no other', () => {
+  const at = (name) => {
+    mkdirSync(join(folder, name, '.local/bin'), { recursive: true })
+    return join(folder, name)
+  }
+  const home = at('home'), one = join(at('one'), 'sawe'), link = join(at('link'), 'sawe'), own = join(home, '.local/bin/sawe')
+  for (const path of [one, own]) {
+    writeFileSync(path, '#!/bin/sh\n')
+    chmodSync(path, 0o755)
+  }
+  symlinkSync(one, link)
+  const before = process.env.HOME
+  process.env.HOME = home
+  try {
+    const env = { PATH: '/nothing' }
+    assert.equal(locate({}, env).program, own)
+    const found = locate({ folders: `${join(folder, 'link')}:${join(folder, 'one')}` }, env)
+    assert.deepEqual([found.program, found.place.others], [link, [own]]) // the link and what it points to are the same one
+    assert.equal(found.place.searched.at(-1), join(home, '.local/bin'))
+    const wrong = locate({ sawe: '/nothing/sawe' }, env)
+    assert.deepEqual([wrong.program, wrong.place.given, wrong.place.others], [null, '/nothing/sawe', [own]])
+  } finally {
+    process.env.HOME = before
+  }
 })

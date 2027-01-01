@@ -52,7 +52,7 @@ class Stopped(Exception):
 
 
 def steps() -> list[dict[str, str]]:
-    """Os passos, do próprio documento: o script não tem outro roteiro. I1 a I4 são os de instalar; 1 a 13, as conferências."""
+    """Os passos, do próprio documento: o script não tem outro roteiro. I1 a I4 são os de instalar; N1 a N5, o que a 0.2.0 traz; 1 a 13, as outras conferências."""
     found = []
     for part in re.split(r"^### ", SCRIPT.read_text(encoding="utf-8"), flags=re.M)[1:]:
         title, body = part.split("\n## ")[0].split("\n", 1)
@@ -309,7 +309,7 @@ def expected(state: dict[str, Any]) -> dict[str, str]:
 def undo(number: str) -> list[str]:
     config, state = bases()
     return ["", "Agora desfaça, em Settings > Plugins > SAWE:", f"  Caminho da sawe: {program()}", f"  Pasta-base de configuração: {config}",
-            f"  Pasta-base de estado: {state}"] if number in ("11", "12") else []
+            f"  Pasta-base de estado: {state}"] if number in ("N5", "11", "12") else []
 
 
 def ask(question: str) -> str:
@@ -358,7 +358,8 @@ def report(state: dict[str, Any], script: list[dict[str, str]]) -> str:
 def recheck(state: dict[str, Any]) -> None:
     """Um sim de instalar vale enquanto for verdade: as preferências podem ser as de outra cópia, ou ter mudado depois. O perfil é conferido adiante."""
     answers = state["answers"]
-    if "13" in answers:  # o plugin já foi desligado
+    # Depois do 13 o plugin já foi desligado; de N1 a N5, as preferências são as de teste.
+    if "13" in answers or (state.get("testing") and "N5" not in answers):
         return
     values = expected(state)
     for name in ("I1", "I2", "I3"):
@@ -381,7 +382,11 @@ def run(state: dict[str, Any], script: list[dict[str, str]]) -> None:
     print("\nDeixe esta janela aberta e faça cada passo fora dela, onde ele disser. Depois volte e responda. Com parar, dá para continuar outra hora.")
     for one in pending:
         name = one["name"]
-        kind = f"Instalar, passo {name[1:]} de 4" if name.startswith("I") else f"Conferência {name} de {len([x for x in script if not x['name'].startswith('I')])}"
+        of = len([x for x in script if x["name"][0] == name[0] or (name + x["name"]).isdigit()])
+        kind = f"{'Instalar, passo' if name.startswith('I') else 'O que a 0.2.0 traz, passo'} {name[1:]} de {of}" if not name.isdigit() else f"Conferência {name} de {of}"
+        if name == "N1":  # quem parar aqui já pode ter trocado as preferências
+            state["testing"] = True
+            save(state)
         print(f"\n=== {kind}: {one['action']} ===\n\n{shown(one['todo'], values)}\n")
         right, lacks = checked(name, values, profile)
         while right is False:
@@ -406,7 +411,7 @@ def run(state: dict[str, Any], script: list[dict[str, str]]) -> None:
         note = measure.said("O que aconteceu? Uma linha, sem caminhos, contas nem títulos. Enter deixa em branco:") if answer == "não" else ""
         state["answers"][name] = {"answer": answer, **({"note": note} if note else {})}
         save(state)
-        for line in (back := undo(name) if answer != "não testei" else []):
+        for line in (back := undo(name) if answer != "não testei" or name == "N5" else []):
             print(line)
         while back:
             stop = measure.said("Tecle Enter quando desfizer.").lower() in ("parar", "p")
@@ -421,7 +426,7 @@ def run(state: dict[str, Any], script: list[dict[str, str]]) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--refazer", metavar="N", nargs="+", help="perguntar de novo: 1 a 13, ou I1 a I4 para os passos de instalar")
+    parser.add_argument("--refazer", metavar="N", nargs="+", help="perguntar de novo: 1 a 13, N1 a N5 para o que a 0.2.0 traz, ou I1 a I4 para os passos de instalar")
     parser.add_argument("--relatorio", action="store_true", help="só mostrar o relatório")
     parser.add_argument("--recomecar", action="store_true", help="apagar as respostas e começar")
     args = parser.parse_args()

@@ -15,7 +15,7 @@ const server = createServer((request, response) => {
   response.writeHead(200, { 'content-type': types[name.split('.')[1]] }).end(readFileSync(new URL(name, src)))
 }).listen(0, '127.0.0.1')
 await new Promise((resolve) => server.once('listening', resolve))
-const answers = Object.fromEntries(['pending', 'findings', 'status', 'operation', 'superseded', 'partly-read'].map((name) => [
+const answers = Object.fromEntries(['pending', 'findings', 'status', 'operation', 'superseded', 'partly-read', 'diagnose'].map((name) => [
   name, JSON.parse(readFileSync(new URL(`./answers/${name}.json`, import.meta.url), 'utf8'))]))
 
 /** In the page: an Orca whose worker answers what the test says. `window.held` keeps the queries that were not let go. */
@@ -26,18 +26,26 @@ function orca({ answers, colors }) {
     generation: 1, association: { profile: 'p', target: 'A/B#1' }, last: null, context: 'findings', hold: false, held: [], asked: [], fire: () => listeners.forEach((run) => run({})),
     another(more) { Object.assign(world, { last: null }, more); world.generation += 1; world.fire() },
   }
-  const view = () => ({ epoch: 'e', generation: world.generation, workspace: true, remote: false, program: true, folders: { config: '/Users/voce/.config', state: '/Users/voce/.local/state' }, association: world.association, last: world.last })
+  const place = () => ({ program: world.program === undefined ? '/Users/voce/.local/bin/sawe' : world.program, given: '', searched: ['/opt/homebrew/bin', '/usr/local/bin', '/Users/voce/.local/bin'], others: [] })
+  const view = () => ({ epoch: 'e', generation: world.generation, workspace: true, name: world.name ?? 'painel-de-teste', remote: false, program: world.program !== null, place: place(), folders: { config: '/Users/voce/.config', state: '/Users/voce/.local/state' }, association: world.association, last: world.last })
   const good = (answer) => ({ kind: 'answer', epoch: 'e', generation: world.generation, at: new Date().toISOString(), answer })
   const handlers = {
     view: () => view(),
-    associate: ({ profile, target }) => { world.association = profile && { profile, target }; world.last = null; world.generation += 1; return view() },
+    options: async ({ generation }) => {
+      world.asked.push('options')
+      if (generation !== world.generation) return { kind: 'stale' }
+      if (world.hold) await new Promise((resolve) => world.held.push(resolve))
+      return { ...good(), generation, kind: 'options', place: place(), more: false, diagnosis: good(answers.diagnose), profiles: [], options: [], ...world.options }
+    },
+    associate: ({ profile, target, generation }) => { if (generation !== world.generation) return { kind: 'stale' }; world.association = profile && { profile, target }; world.last = null; world.generation += 1; return view() },
     ask: async ({ read, generation }) => {
       world.asked.push(read)
       world.last_asked = generation
       if (generation !== world.generation) return { kind: 'stale' }
       if (world.answer?.[read]) return { ...good({}), ...world.answer[read] }
-      const found = good({ whoami: { status: 'ok', result: { recognized: true } }, status: answers.status, operation: answers.operation, context: answers[world.context] ?? { status: 'denied', reasons: [{ code: world.context }] },
+      const found = good({ whoami: { status: 'ok', result: { recognized: true } }, diagnose: world.options?.diagnosis.answer ?? answers.diagnose, status: answers.status, operation: answers.operation, context: answers[world.context] ?? { status: 'denied', reasons: [{ code: world.context }] },
         doctor: { status: 'blocked', details: { checks: [{ check: 'gh-auth', ok: false }] } } }[read])
+      if (read === 'diagnose') found.place = place()
       if (world.hold && read === 'context') await new Promise((resolve) => world.held.push(resolve))
       if (read === 'context' && found.answer.status === 'ok' && found.generation === world.generation) world.last = { at: found.at, answer: found.answer, whole: true, fresh: true }
       return found
@@ -53,7 +61,7 @@ const THEMES = { dark: ['#e6e6e6', '#141414'], light: ['#1f1f1f', '#ffffff'] }
 const browser = await chromium.launch()
 const errors = []
 async function opened({ theme = 'dark', width = 260 } = {}) {
-  const page = await browser.newPage({ viewport: { width, height: 900 } })
+  const page = await browser.newPage({ viewport: { width, height: 900 }, deviceScaleFactor: pictures ? 2 : 1 })
   page.on('pageerror', (error) => errors.push(String(error)))
   page.on('console', (one) => one.type() === 'error' && errors.push(one.text()))
   await page.route('**/favicon.ico', (route) => route.fulfill({ status: 204 }))
@@ -282,8 +290,189 @@ try {
       }
     })
     await page.click('#refresh')
-    await page.waitForFunction(() => document.querySelector('blockquote')?.textContent.includes('<img'))
+    await page.waitForFunction(() => document.querySelector('#told blockquote')?.textContent.includes('<img'))
     assert.deepEqual(await page.evaluate(() => [window.ran, document.querySelectorAll('#told img, #told a').length]), [undefined, 0])
+    await page.close()
+  }
+
+  // A new installation, with something wrong in it: fictitious names, and a path as long as they get.
+  const rows = (profile, more = {}) => ({ profile, asked: true, codes: [], targets: [], ...more })
+  const wrong = structuredClone(answers.diagnose)
+  Object.assign(wrong, { status: 'blocked', details: { checks: wrong.result.checks.map((one) => (one.check === 'journal' ? { ...one, path: '/Users/voce/.local/state/sawe/journal.db', present: true } : one))
+    .concat({ check: 'profile:quebrado', ok: false, detail: '<img src=x onerror="window.ran=1"> invalid JSON in /Users/voce/.config/sawe/profiles/quebrado.json: line 1 column 2' }) } })
+  delete wrong.result
+  const given = { diagnosis: { kind: 'answer', answer: wrong }, profiles: [rows('biblioteca', { targets: ['ACME/biblioteca#31'] }), rows('site', { codes: ['UNKNOWN_CAPABILITY'] })], options: [
+    { kind: 'associated', profile: 'biblioteca', target: 'ACME/biblioteca#12', workspaces: ['coordenador'] }, { kind: 'pending', profile: 'biblioteca', target: 'ACME/biblioteca#31', workspaces: [] },
+    { kind: 'profile', profile: 'biblioteca', target: null, workspaces: [] }, { kind: 'profile', profile: 'site', target: null, workspaces: [] }] }
+  const choosing = async (page, more = {}) => {
+    await page.evaluate((more) => world.another({ association: null, ...more }), { options: given, ...more })
+    await page.waitForFunction(() => /Escolha um trabalho/.test(document.getElementById('status').textContent))
+  }
+  for (const theme of Object.keys(THEMES)) {
+    const page = await opened({ theme })
+    const picture = async (name) => {
+      for (const width of [130, 219]) { // 200% of zoom, and the narrowest that Orca gave
+        await page.setViewportSize({ width, height: 900 })
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name}: no sideways scroll at ${width} px`)
+      }
+      if (pictures) await page.screenshot({ path: join(pictures, `${name}-${theme}.png`), fullPage: true })
+    }
+    await choosing(page)
+    assert.equal(await text(page, 'where'), 'Workspace: painel-de-teste')
+    assert.match(await text(page), /O que está errado na instalação[^]*quebrado[^]*ainda não tem um trabalho[^]*Trabalhos de outros workspaces[^]*Em: coordenador[^]*Outros trabalhos pendentes[^]*Escolher só o perfil/)
+    assert.deepEqual(await page.evaluate(() => [window.ran, document.querySelectorAll('#told img').length]), [undefined, 0])
+    await picture('opcoes')
+    await page.click('#diagnose')
+    await page.waitForFunction(() => /Diagnóstico terminado/.test(document.getElementById('status').textContent))
+    assert.match(await text(page, 'diagnosis'), /Diagnóstico deste computador[^]*Perfil com erro: quebrado[^]*A sawe em uso é[^]*anterior à 1\.5\.0/)
+    assert.ok(!(await page.evaluate(() => world.asked)).includes('doctor')) // that one needs a profile
+    await picture('diagnostico')
+    await page.evaluate(() => world.another({ program: null }))
+    await page.waitForFunction(() => /não foi encontrada/.test(document.getElementById('told').innerText))
+    await picture('sem-sawe')
+    await page.evaluate(() => world.another({ program: undefined, association: { profile: 'biblioteca', target: 'ACME/biblioteca#12' } }))
+    await page.waitForFunction(() => /terminada às/.test(document.getElementById('status').textContent))
+    assert.match(await text(page, 'about'), /PR #999999, branch me\/topic[^]*Citação: “t”[^]*Worktree/)
+    assert.equal(await text(page, 'diagnosis'), '') // of another context
+    await picture('trabalho')
+    await page.close()
+  }
+
+  { // Only a click associates, by the keyboard too, and it carries the generation in which the option was shown
+    const page = await opened()
+    await choosing(page, { options: { ...given, options: given.options.slice(0, 1) } })
+    await page.waitForTimeout(100)
+    assert.equal(await page.evaluate(() => world.association), null)
+    await page.focus('#diagnose')
+    await page.keyboard.press('Tab')
+    assert.equal(await focused(page), 'target biblioteca ACME/biblioteca#12')
+    assert.notEqual(await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle), 'none')
+    await page.evaluate(() => { world.generation += 1 }) // the context changed with nobody to tell
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => world.asked.filter((one) => one === 'options').length === 2 && /Escolha um trabalho/.test(document.getElementById('status').textContent))
+    assert.equal(await page.evaluate(() => world.association), null)
+    await page.locator('button[data-key^="target"]').focus()
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => /terminada às/.test(document.getElementById('status').textContent))
+    assert.deepEqual(await page.evaluate(() => world.association), { profile: 'biblioteca', target: 'ACME/biblioteca#12' })
+    assert.equal(await focused(page), 'refresh')
+    await choosing(page)
+    await page.click('button[data-key="profile site"]')
+    await page.waitForFunction(() => document.activeElement.id === 'new-target')
+    assert.deepEqual(await page.evaluate(() => world.association), { profile: 'site', target: null })
+    await page.close()
+  }
+
+  { // What a diagnosis said goes away when something is asked again, also if that fails
+    const page = await opened()
+    const diagnosed = async () => {
+      await page.click('#diagnose')
+      await page.waitForFunction(() => /quebrado/.test(document.getElementById('diagnosis').innerText))
+    }
+    await choosing(page)
+    await diagnosed()
+    await page.evaluate((diagnosis) => { world.options = { ...world.options, diagnosis: { kind: 'answer', answer: diagnosis } } }, answers.diagnose)
+    await page.click('#refresh')
+    await page.waitForFunction(() => /Escolha um trabalho/.test(document.getElementById('status').textContent) && !/quebrado/.test(document.getElementById('told').innerText))
+    assert.equal(await text(page, 'diagnosis'), '')
+    await choosing(page)
+    await diagnosed()
+    await page.evaluate(() => { orca.plugin.request = async () => { throw Object.assign(new Error('x'), { code: 'unavailable' }) } })
+    await page.click('#diagnose')
+    await page.waitForFunction(() => /não terminou/.test(document.getElementById('status').textContent))
+    assert.equal(await text(page, 'diagnosis'), '')
+    await page.close()
+  }
+
+  { // With a profile, doctor is asked only if the diagnosis left it something to say
+    const page = await opened()
+    const without = structuredClone(wrong)
+    without.details.checks.find((one) => one.check === 'opa').ok = false
+    for (const [diagnose, asked, says] of [[{ kind: 'timeout' }, 0, '1 a resolver'], [{ kind: 'foreign' }, 0, '1 a resolver'], [{ answer: without }, 0, '2 a resolver'],
+      [{ answer: answers.diagnose }, 1, '1 a resolver'], [{ answer: answers.diagnose }, 1, 'Já há uma consulta']]) {
+      await page.evaluate(([diagnose, busy]) => {
+        world.asked.length = 0
+        world.answer = { diagnose: { answer: undefined, place: { program: '/x/sawe', given: '', searched: [], others: [] }, ...diagnose }, ...(busy ? { doctor: { kind: 'busy' } } : {}) }
+      }, [diagnose, says.startsWith('Já')])
+      await page.click('#diagnose')
+      await page.waitForFunction((says) => document.getElementById('status').textContent.includes(says), says, { timeout: 5000 })
+      assert.equal(await page.evaluate(() => world.asked.filter((one) => one === 'doctor').length), asked, JSON.stringify(diagnose.kind))
+    }
+    await page.close()
+  }
+
+  { // Pressed twice, it looks once; and a view that comes late does not take the focus that is about to be given
+    const page = await opened()
+    await choosing(page)
+    await page.evaluate(() => {
+      const { request } = orca.plugin
+      window.views = 0
+      orca.plugin.request = async (name, input) => {
+        if (name === 'view') { views += 1; await new Promise((resolve) => setTimeout(resolve, 50)) }
+        return request(name, input)
+      }
+      document.getElementById('refresh').click()
+      document.getElementById('refresh').click()
+    })
+    await page.waitForTimeout(200)
+    assert.equal(await page.evaluate(() => views), 1)
+    await page.evaluate(() => {
+      const { request } = orca.plugin
+      orca.plugin.request = async (name, input) => {
+        const found = await request(name, input)
+        if (name === 'associate') {
+          const { generation } = world
+          orca.plugin.request = async (name, input) => (name === 'view' ? { ...found, generation: generation - 2 } : request(name, input))
+          world.fire()
+          await new Promise((resolve) => setTimeout(resolve, 100))
+        }
+        return found
+      }
+    })
+    await page.click('button[data-key="profile site"]')
+    await page.waitForFunction(() => document.activeElement.id === 'new-target', null, { timeout: 5000 })
+    await page.close()
+  }
+
+  { // P1-17: the name of the workspace, in the three places, with another context and when only the name is another
+    const page = await opened()
+    const named = async (name, field) => {
+      await page.waitForFunction((name) => document.getElementById('where').textContent === `Workspace: ${name}`, name)
+      assert.match(await page.locator(`label[for="${field}"]`).innerText(), new RegExp(`workspace ${name}(,|$)`))
+      if (field === 'new-profile') assert.match(await text(page), new RegExp(`Trabalho do workspace ${name}\n`))
+    }
+    await choosing(page)
+    await named('painel-de-teste', 'new-profile')
+    await choosing(page, { name: 'outro' })
+    await named('outro', 'new-profile')
+    await page.focus('button[data-key="profile site"]')
+    const count = await page.evaluate(() => { world.name = 'renomeado'; world.fire(); return world.asked.length })
+    await named('renomeado', 'new-profile')
+    assert.deepEqual([await focused(page), await page.evaluate(() => world.asked.length)], ['profile site', count]) // and nothing is asked for it
+    await page.evaluate(() => world.another({ name: 'terceiro', association: { profile: 'p', target: null } }))
+    await named('terceiro', 'new-target')
+    await page.close()
+  }
+
+  { // The options of one context never appear in another
+    const page = await opened()
+    await page.evaluate((options) => world.another({ association: null, hold: true, options }), given)
+    await page.waitForFunction(() => world.held.length === 1)
+    await page.evaluate(() => world.another({ hold: false, association: { profile: 'p', target: 'A/B#1' } }))
+    await page.waitForFunction(() => /terminada às/.test(document.getElementById('status').textContent))
+    await page.evaluate(() => world.held[0]())
+    await page.waitForTimeout(100)
+    assert.doesNotMatch(await text(page), /ACME/)
+    await page.close()
+  }
+
+  { // A sawe that was installed meanwhile is found by asking again
+    const page = await opened()
+    await page.evaluate(() => world.another({ program: null }))
+    await page.waitForFunction(() => /não foi encontrada/.test(document.getElementById('told').innerText))
+    await page.evaluate(() => { world.program = undefined; world.generation += 1 })
+    await page.click('#refresh')
+    await page.waitForFunction(() => /Recomendação/.test(document.getElementById('told').innerText))
     await page.close()
   }
   assert.deepEqual(errors, [])

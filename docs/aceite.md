@@ -12,6 +12,8 @@ Ele confere sozinho os passos 1, 2 e 4 de instalar, quando o Orca deixa ler o qu
 
 O repositório é público: no relato não entram caminhos, contas, tokens, títulos nem conteúdo do journal.
 
+**A 0.2.0 ainda não passou por este aceite.** As conferências N1 a N5 são dela, e rodam antes das outras, em pastas de teste. O que está relatado abaixo é da 0.1.0.
+
 ## O que a medida já mostrou
 
 Feita pelo mantenedor em 31/12/2026 com `tools/measure.py --testar`: plugin no commit `45380da`, carregado como pasta de desenvolvimento, Orca 1.4.326 no macOS, e uma `sawe` de teste, com pastas próprias e sem journal.
@@ -128,13 +130,76 @@ Estas preferências são do plugin instalado. As que você preencheu para a vers
 
 **Pergunta:** O perfil tem as quatro consultas?
 
+## Conferir o que a 0.2.0 traz
+
+Nenhuma destas usa a configuração, o journal ou os workspaces do trabalho real. Use workspaces de teste.
+
+### N1. Associar sem digitar o perfil
+
+**Onde:** em outra janela do terminal, e depois no painel, em um workspace de teste que nunca foi associado.
+
+1. Prepare um ambiente de teste, com uma cópia do perfil e um journal com uma operação de mentira. Demora cerca de um minuto:
+
+```sh
+cd {plugin}
+python3 tools/measure.py --preparar ~/sawe-aceite --perfil {config}/sawe/profiles/{perfil}.json --operacao {trabalho}
+```
+
+2. Ponha nas preferências os três valores que ele mostrar, e anote os de antes: você volta a eles no N5.
+3. Abra o painel. Ele diz de que workspace fala, e que ele ainda não tem um trabalho.
+4. Escolha Diagnóstico, e depois Associar, em Outros trabalhos pendentes.
+
+**Pergunta:** O diagnóstico apareceu antes de haver um perfil, e um clique associou o trabalho, sem digitar nada?
+
+### N2. Conferir as associações da 0.1.0
+
+**Onde:** no painel, em um workspace de teste que já estava associado quando o plugin era a 0.1.0.
+
+1. Abra o workspace. Não associe de novo.
+
+**Pergunta:** O perfil e o trabalho de antes continuam lá?
+
+### N3. Ir do coordenador ao worker, e voltar
+
+**Onde:** no Orca, com o workspace do N1 e outro de teste, sem associação.
+
+1. Passe do primeiro para o segundo. Ele diz que não tem um trabalho, e que os outros continuam guardados.
+2. Escolha o trabalho do primeiro, em Trabalhos de outros workspaces.
+3. Volte ao primeiro.
+
+**Pergunta:** O segundo ofereceu o trabalho com o nome do primeiro, um clique associou, e o primeiro está como antes?
+
+### N4. Quebrar um perfil de teste
+
+**Onde:** em outra janela do terminal, e depois no painel, em um workspace de teste sem associação.
+
+1. Crie um perfil que não se lê, só na pasta de teste:
+
+```sh
+echo '{' > ~/sawe-aceite/config/sawe/profiles/quebrado.json
+```
+
+2. Escolha Atualizar no painel.
+
+**Pergunta:** O painel diz que o perfil quebrado tem erro, e continua a oferecer o outro?
+
+### N5. Percorrer as opções
+
+**Onde:** no painel, no mesmo workspace sem associação.
+
+1. Percorra as opções só com o teclado, e depois com o VoiceOver.
+2. Repita com o zoom em 200% e no outro tema.
+3. No fim, volte às preferências de antes do N1.
+
+**Pergunta:** Você sempre viu o foco, cada botão disse o trabalho e o perfil, e deu para ler tudo sem rolar para os lados?
+
 ## Conferir
 
 ### 1. Ver o trabalho no painel
 
 **Onde:** no Orca, no painel SAWE.
 
-1. Informe o perfil `{perfil}` e escolha Usar este perfil.
+1. Se o workspace já tem um trabalho, escolha Trocar perfil. Informe o perfil `{perfil}` e escolha Usar este perfil.
 2. Informe o trabalho `{trabalho}` e escolha Associar.
 3. Espere aparecer "Consulta terminada".
 
@@ -168,7 +233,7 @@ sawe --profile {perfil} --consumer panel workflow.context@1 '{"target":"{trabalh
 
 1. Escolha Diagnóstico.
 
-**Pergunta:** Ele diz que todas as verificações funcionam, ou o nome da que falhou?
+**Pergunta:** Ele mostra o caminho da sawe, e diz que todas as verificações funcionam, ou o nome da que falhou?
 
 ### 5. Trocar de workspace no meio
 
@@ -264,4 +329,4 @@ sawe --profile {perfil} --consumer panel workflow.status@1 '{}'
 
 **Pergunta:** O journal e o perfil continuam como antes?
 
-Depois disso, sai a versão 0.1.0.
+Depois disso, sai a versão 0.2.0.

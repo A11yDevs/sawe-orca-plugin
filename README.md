@@ -2,7 +2,7 @@
 
 A side panel for [Orca](https://github.com/stablyai/orca) that shows what [SAWE](https://github.com/A11yDevs/sawe) knows about the work open in your workspace: next step, blockers, findings, operations and what is still unknown.
 
-**Status:** 0.1.0, for [SAWE 1.4.0](https://github.com/A11yDevs/sawe/releases/tag/v1.4.0). Its acceptance passed in Orca 1.4.326 on macOS, with a candidate package of SAWE 1.4.0, before the released one ([docs/aceite.md](docs/aceite.md)). Part of the [SAWE 1.4.0](https://github.com/A11yDevs/sawe/issues/170) plan.
+**Status:** 0.2.0 is in development: what is below is of it. The released one is 0.1.0, for [SAWE 1.4.0](https://github.com/A11yDevs/sawe/releases/tag/v1.4.0). Its acceptance passed in Orca 1.4.326 on macOS, with a candidate package of SAWE 1.4.0, before the released one ([docs/aceite.md](docs/aceite.md)). Part of the [SAWE 1.4.0](https://github.com/A11yDevs/sawe/issues/170) plan.
 
 ## What it does
 
@@ -18,7 +18,13 @@ A side panel for [Orca](https://github.com/stablyai/orca) that shows what [SAWE]
 
 In Orca, under Settings > Plugins > SAWE, give the path of `sawe` and, if needed, the folders of those tools. Orca does not pass `XDG_CONFIG_HOME` or `XDG_STATE_HOME` either: if whoever coordinates the work uses them, give both base folders there too. With another state folder, the panel would read another journal, and it always shows which folders it uses. `gh` uses its login in that configuration folder, if there is one, or the usual one in `~/.config/gh`.
 
-Open the panel in a workspace, give the name of the SAWE profile and the work, as `OWNER/REPO#N`. The plugin remembers it for that workspace. It reads when the panel opens, if the last reading is more than 5 minutes old, and when you ask. The last reading stays in memory only; the settings and that association are what goes to disk. Workspaces on another machine are not supported.
+With no path, the panel looks for `sawe` in those folders, in `/opt/homebrew/bin`, in `/usr/local/bin` and in `~/.local/bin`, where the installer of SAWE puts it.
+
+Open the panel in a workspace. If something is wrong in the installation, it says what, before there is a profile; **Diagnóstico** says it at any time. Then it offers the works of your other workspaces, the pending ones of each profile, and the profiles. One click associates, and nothing is associated without one. You can also type the profile and the work, as `OWNER/REPO#N`. The plugin remembers it for that workspace, and the other workspaces keep theirs. It reads when the panel opens, if the last reading is more than 5 minutes old, and when you ask. The last reading stays in memory only; the settings and that association are what goes to disk. Workspaces on another machine are not supported.
+
+With more than one Orca window, the panel may show the workspace of another window, because Orca tells the same one to all of them. The name that is shown is the one that counts: check it before you associate a work.
+
+The agent that coordinates should call `host.whoami@1` when it starts, to know whether SAWE recognizes it. The panel cannot see the permissions that the platform gives to that agent: if the platform refuses a command, the panel does not show it.
 
 ## Security
 

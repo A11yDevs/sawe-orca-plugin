@@ -1,6 +1,6 @@
 // The page. What comes from an answer goes in as text, never as HTML or as a link: somebody else may have written it.
-import { kept, OLD_MS, situation, whole } from './flow.js'
-import { blocks, diagnosis, events, old, time } from './told.js'
+import { adds, before as beforehand, kept, OLD_MS, situation, whole } from './flow.js'
+import { about, blocks, called, events, old, report, time } from './told.js'
 
 const { orca } = window
 const at = (id) => document.getElementById(id)
@@ -10,11 +10,13 @@ const el = (tag, props = {}, ...children) => {
   return made
 }
 let view = null, asking = false, wanted = null // `wanted`: what takes the focus once it is in sight
+let offered = null // the options in sight, which have the name of the workspace too
 let before = '' // the work that is being changed for another: its repository serves the next one
 
 const request = (name, input) => orca.plugin.request(name, input, { timeoutMs: 120_000 })
 // Always of the view that began it: a situation that goes on after the context changed must not ask in the name of the new one.
-const asker = ({ epoch, generation }) => (read, more = {}) => request('ask', { epoch, generation, read, ...more })
+const asker = ({ epoch, generation }) => (read, more = {}) => (
+  read === 'options' ? request('options', { epoch, generation }) : request('ask', { epoch, generation, read, ...more }))
 const say = (text) => { at('status').textContent = text }
 
 function busy(is) {
@@ -23,15 +25,20 @@ function busy(is) {
   for (const one of ['refresh', 'diagnose']) at(one).setAttribute('aria-disabled', String(is))
 }
 
-function item(one) {
+/** `of`: the view in which it is shown. What is chosen in it is not for another one. */
+function item(one, of) {
   const made = el('li')
   if (one.warning) made.append(el('strong', { textContent: 'Atenção: ' }))
-  if (one.target) {
-    made.append(el('button', { type: 'button', textContent: `Associar ${one.text}`, onclick: () => associate(view.association.profile, one.target) }))
-    made.firstChild.dataset.key = `target ${one.target}`
-    return made
+  if (one.choose) {
+    const { profile, target } = one.choose
+    const button = el('button', { type: 'button', textContent: one.button, onclick: () => {
+      wanted = target === null ? 'new-target' : 'refresh'
+      return associate(profile, target, undefined, of)
+    } })
+    button.dataset.key = target === null ? `profile ${profile}` : `target ${profile} ${target}`
+    made.append(button, ...(one.text ? [el('br')] : []))
   }
-  made.append(el(one.strong ? 'strong' : 'span', { textContent: one.text }))
+  if (one.text) made.append(el(one.strong ? 'strong' : 'span', { textContent: one.text }))
   if (one.quote) made.append(el('blockquote', { textContent: `Citação: “${one.quote}”` }))
   if (one.operation) {
     const list = el('ul', { hidden: true })
@@ -70,24 +77,35 @@ async function open(button, list, operation) {
   }
 }
 
+const sections = (given, of = view) => given.map(({ title, items, warning }) => el('section', { className: warning ? 'warning' : '' },
+  el('h2', { textContent: title }), el('ul', {}, ...items.map((one) => item(one, of)))))
+
 function show(given) {
   const focused = document.activeElement?.dataset?.key, inside = at('told').contains(document.activeElement)
-  at('told').replaceChildren(...given.map(({ title, items, warning }) => el('section', { className: warning ? 'warning' : '' },
-    el('h2', { textContent: title }), el('ul', {}, ...items.map(item)))))
+  at('told').replaceChildren(...sections(given))
   if (!inside) return
   // The focus stays where it was, or goes to a button that is always there.
   const same = [...at('told').querySelectorAll('[data-key]')].find((one) => one.dataset.key === focused)
   ;(same ?? at('refresh')).focus()
 }
 
+const recognize = (result) => at('about').replaceChildren(...about(result).map((one) => item(one)))
 const failed = (error) => `A consulta não terminou (${error?.code ?? 'desconhecido'}).`
+
+function where() {
+  at('where').textContent = view.workspace ? `Workspace: ${called(view)}` : ''
+  for (const one of document.querySelectorAll('.name')) one.textContent = called(view)
+}
 
 function frame() {
   const { association, folders } = view
+  where()
+  recognize(view.last?.answer.result)
   at('work').hidden = !association
   at('profile').textContent = association?.profile ?? ''
   at('target').textContent = association?.target ?? 'Nenhum trabalho associado'
   at('change').hidden = !association?.target
+  at('leave').hidden = !association
   at('when').textContent = view.last ? `Lido às ${time(view.last.at)}` : 'Ainda não lido'
   at('folders').textContent = folders ? `Configuração em ${folders.config}. Estado em ${folders.state}.` : ''
   const can = view.workspace && view.remote === false && view.program && folders
@@ -107,8 +125,19 @@ function focus() {
 /** Takes a view, and asks again if there is none of this context or if it is old. What was shown of another context goes away at once. */
 async function enter(next, { changing = '' } = {}) {
   // Views may come out of order: one of before never takes the place of a newer one.
-  if (view && next.epoch === view.epoch && next.generation <= view.generation) return focus()
+  if (view && next.epoch === view.epoch && next.generation <= view.generation) {
+    if (next.generation === view.generation) {
+      const renamed = next.name !== view.name
+      Object.assign(view, { name: next.name, place: next.place }) // of the same context, and only to be read
+      where()
+      if (renamed && offered) show(blocks(offered, view))
+    }
+    // An older one says nothing, and does not take the focus that a newer one is about to give.
+    return next.generation === view.generation ? focus() : undefined
+  }
   view = next
+  offered = null
+  at('diagnosis').replaceChildren()
   before = at('new-target').value = changing
   busy(false)
   frame()
@@ -134,6 +163,7 @@ async function refresh() {
   if (asking) return say('Já há uma consulta em andamento.')
   const mine = view
   busy(true)
+  at('diagnosis').replaceChildren() // it was of before, and what is wrong may have been put right
   say('Consultando…')
   try {
     const found = await situation(mine, asker(mine))
@@ -144,11 +174,16 @@ async function refresh() {
     }
     view.last = kept(view.last, found.at, found.result ?? null)
     frame()
-    if (found.result) at('when').textContent = `Lido às ${time(found.at)}`
+    if (found.result) {
+      at('when').textContent = `Lido às ${time(found.at)}`
+      recognize(found.result)
+    }
+    offered = found.id === 'E-05' ? found : null
     show(blocks(found, view))
-    say(found.result ? `Consulta terminada às ${time(found.at)}.` : found.id === 'E-05' ? 'Informe o perfil deste workspace.' : 'Consulta terminada, sem o contexto do trabalho.')
+    say(found.result ? `Consulta terminada às ${time(found.at)}.` : found.id === 'E-05' ? 'Consulta terminada. Escolha um trabalho ou um perfil, ou digite.' : 'Consulta terminada, sem o contexto do trabalho.')
   } catch (error) {
     if (mine !== view) return
+    offered = null
     show(view.last ? old(view) : [])
     say(failed(error))
   } finally {
@@ -156,10 +191,10 @@ async function refresh() {
   }
 }
 
-async function associate(profile, target, changing) {
+async function associate(profile, target, changing, of = view) {
   const mine = view
   try {
-    const next = await request('associate', { epoch: view.epoch, generation: view.generation, profile, target })
+    const next = await request('associate', { epoch: of.epoch, generation: of.generation, profile, target })
     if (mine !== view) return
     await (next.kind === 'stale' ? enter(await request('view', {})) : enter(next, { changing }))
   } catch (error) {
@@ -178,18 +213,37 @@ async function look() {
   }
 }
 
-at('refresh').addEventListener('click', refresh)
+at('refresh').addEventListener('click', async () => {
+  // What is known without asking sawe may have changed with nobody to tell: a sawe that was installed meanwhile, for one.
+  if (asking) return say('Já há uma consulta em andamento.')
+  const mine = view
+  if (!mine || beforehand(mine)) {
+    busy(true)
+    await look()
+    if (mine === view) busy(false)
+  }
+  if (mine && mine === view) await refresh()
+})
 at('diagnose').addEventListener('click', async () => {
+  if (!view) return look()
   if (asking) return say('Já há uma consulta em andamento.')
   const mine = view
   busy(true)
+  at('diagnosis').replaceChildren()
   say('Consultando o diagnóstico…')
   try {
-    const found = await asker(mine)('doctor')
+    const found = await asker(mine)('diagnose')
     if (mine !== view) return
     if (found.kind === 'stale') return await renew(mine)
     if (found.kind === 'busy') return say('Já há uma consulta em andamento.')
-    say(`${diagnosis(found).join('. ')}.`)
+    // gh and Orca are asked about only with a profile.
+    const doctor = beforehand(mine) || !adds(found) ? null : await asker(mine)('doctor')
+    if (mine !== view) return
+    if (doctor?.kind === 'stale') return await renew(mine)
+    if (doctor?.kind === 'busy') return say('Já há uma consulta em andamento.')
+    const told = report(found, doctor, mine)
+    at('diagnosis').replaceChildren(...sections(told.blocks))
+    say(`Diagnóstico terminado: ${told.wrong ? `${told.wrong} a resolver` : 'nada a resolver'}.`)
   } catch (error) {
     if (mine === view) say(failed(error))
   } finally {

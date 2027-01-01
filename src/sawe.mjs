@@ -1,15 +1,17 @@
 // The client of `sawe`: one query per process, with a list of arguments and no shell. Nothing here knows Orca.
 import { spawn } from 'node:child_process'
-import { accessSync, constants, existsSync, statSync } from 'node:fs'
+import { accessSync, constants, existsSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { delimiter, dirname, isAbsolute, join } from 'node:path'
 
 export const CONSUMER = 'panel'
+export const DIAGNOSE = 'host.diagnose@1' // the only one that needs no profile, and it is never given one
 // Queries only. What records is not here, and the option that lets something be recorded is never passed.
 export const QUERIES = Object.freeze([
+  DIAGNOSE,
   'host.whoami@1', 'host.doctor@1', 'workflow.context@1', 'workflow.status@1', 'workflow.operation@1'])
 export const LIMITS = Object.freeze({ timeoutMs: 110_000, bytes: 900 * 1024 }) // Orca waits up to 120 s and takes up to 1 MiB
-const USUAL = ['/opt/homebrew/bin', '/usr/local/bin']
+const USUAL = ['/opt/homebrew/bin', '/usr/local/bin', '~/.local/bin'] // the last one: where the installer of sawe links it if it cannot use the others
 const PROFILE = /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/
 // They are of Orca's own process, and change how other programs start.
 const NOT_OURS = ['ELECTRON_RUN_AS_NODE', 'BUN_BE_BUN', 'BUN_OPTIONS']
@@ -29,13 +31,28 @@ function runs(path) {
   }
 }
 
-/** The program, or null, and the PATH that it is given. A relative folder is ignored: it would be of whoever calls. */
+/** Where a path leads. It may have gone away since it was looked at, and that is not an error of whoever reads. */
+function real(path) {
+  try {
+    return realpathSync(path)
+  } catch {
+    return path
+  }
+}
+
+/**
+ * The program, or null, and the PATH that it is given. A relative folder is ignored: it would be of whoever calls. `place` is for a person
+ * to read: the path of the settings, the folders that were looked at, and the installations that are not the one in use. Nothing is run to know it.
+ */
 export function locate({ sawe = '', folders = '' } = {}, env = process.env) {
   const given = folders.split(delimiter).map((one) => home(one.trim()))
-  const all = (first = []) => [...new Set([...first, ...given, ...(env.PATH ?? '').split(delimiter), ...USUAL])].filter((one) => isAbsolute(one))
+  const all = (first = []) => [...new Set([...first, ...given, ...(env.PATH ?? '').split(delimiter), ...USUAL.map(home)])].filter((one) => isAbsolute(one))
   const told = home(sawe.trim())
-  const program = told ? (isAbsolute(told) && runs(told) ? told : null) : (all().map((one) => join(one, 'sawe')).find(runs) ?? null)
-  return { program, path: all(program ? [dirname(program)] : []).join(delimiter) }
+  const searched = all(), found = searched.map((one) => join(one, 'sawe')).filter(runs)
+  const program = told ? (isAbsolute(told) && runs(told) ? told : null) : (found[0] ?? null)
+  const seen = new Set(program ? [real(program)] : [])
+  const others = found.filter((one) => !seen.has(real(one)) && seen.add(real(one)))
+  return { program, path: all(program ? [dirname(program)] : []).join(delimiter), place: { program, given: told, searched, others } }
 }
 
 /**
@@ -91,7 +108,8 @@ function contract(name, text) {
  */
 export function ask({ program, path, folders, profile, name, value = {}, env = process.env, timeoutMs = LIMITS.timeoutMs, bytes = LIMITS.bytes, signal }) {
   if (!QUERIES.includes(name)) throw new Invalid('unknown query')
-  const args = ['--profile', checkProfile(profile), '--consumer', CONSUMER, name, JSON.stringify(value)]
+  if (name === DIAGNOSE && profile !== undefined) throw new Invalid('this query takes no profile')
+  const args = [...(name === DIAGNOSE ? [] : ['--profile', checkProfile(profile)]), '--consumer', CONSUMER, name, JSON.stringify(value)]
   const began = Date.now()
   return new Promise((resolve) => {
     let child, timer, size = 0, ended = false

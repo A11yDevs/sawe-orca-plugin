@@ -16,6 +16,15 @@ export function whole(typed, before) {
 
 export const codes = (answer) => [...(answer?.reasons ?? []), ...(answer?.error ? [answer.error] : [])].map((one) => String(one.code))
 
+/** The checks of a diagnosis, also when one of them failed. Null if the answer has none. */
+export function checksOf(found) {
+  const { checks } = found?.answer?.result ?? found?.answer?.details ?? {}
+  return Array.isArray(checks) ? checks.filter((one) => one && typeof one === 'object') : null
+}
+
+/** Whether host.doctor@1 has something to add to a diagnosis: without an answer, or without opa, it would only fail again, and take as long. */
+export const adds = (diagnosis) => diagnosis.kind === 'answer' && checksOf(diagnosis)?.length > 0 && !checksOf(diagnosis).some((one) => one.check === 'opa' && one.ok === false)
+
 /** What went wrong in one query, or null. In this order: it did not end, it is not of the contract, and only then what it says. */
 export function failure(found) {
   if (found.kind !== 'answer') return { id: FAILED[found.kind] ?? 'E-10', codes: FAILED[found.kind] ? [] : [String(found.kind)] }
@@ -50,12 +59,16 @@ export function kept(last, at, result) {
 /** The situation, or null if the context changed meanwhile: then nothing of it may be shown. */
 export async function situation(view, ask) {
   const known = before(view)
-  if (known) return known
+  if (known && known.id !== 'E-05') return known
   let stale = false
   const query = async (read) => {
     const found = await ask(read)
     if (['stale', 'cancelled', 'busy'].includes(found.kind) || found.epoch !== view.epoch || found.generation !== view.generation) stale = true
     return found
+  }
+  if (known) {
+    const found = await query('options')
+    return stale ? null : { ...found, ...known }
   }
   const who = await query('whoami')
   if (stale) return null
@@ -68,7 +81,10 @@ export async function situation(view, ask) {
     // Without the list, nobody can tell that nothing is pending.
     const wrong = failure(status) ?? (Array.isArray(status.answer.result?.pending) ? null : { id: 'E-04', codes: [] })
     const targets = wrong ? [] : [...new Set(status.answer.result.pending.map((one) => one.target).filter((one) => typeof one === 'string'))]
-    return { id: 'E-07', codes: wrong ? [...wrong.codes, ...(wrong.codes.length ? [] : [wrong.id])] : [], failed: wrong !== null, targets }
+    // Only whoever knows that there is a journal can tell that nothing is pending in it.
+    const diagnosis = wrong || targets.length ? null : await query('diagnose')
+    if (stale) return null
+    return { id: 'E-07', diagnosis, codes: wrong ? [...wrong.codes, ...(wrong.codes.length ? [] : [wrong.id])] : [], failed: wrong !== null, targets }
   }
   const context = await query('context')
   if (stale) return null
