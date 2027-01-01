@@ -116,8 +116,8 @@ async function mark(id, text) {
 
 /** Apart from what there is: its own section, which another reading does not draw again. Only the words change, and the focus stays. */
 function drawPlan() {
-  const is = view?.context && view.last, one = is ? plans.get(keyOf(view)) : undefined
-  const items = is ? foreseen(one, shown) : [], told = JSON.stringify(items)
+  const is = view?.context && view.program && view.association?.target, one = is ? plans.get(keyOf(view)) : undefined
+  const items = is ? foreseen(one, shown, Date.now(), view.plan) : [], told = JSON.stringify(items)
   at('foreseen').hidden = !is
   at('close-plan').hidden = !one
   at('plan').textContent = one ? 'Ler o plano de novo (faz uma consulta)' : 'Ver o plano (faz uma consulta)'
@@ -145,7 +145,7 @@ function item(given, of) {
   if (one.open) made.append(...(one.text ? [el('br')] : []), keyed(`open ${one.open.url}`, el('button', { type: 'button', textContent: one.open.label, onclick: () => visit(one.open.url) })))
   if (one.copy) {
     const text = el('code', { textContent: one.copy.text })
-    made.append(`${one.copy.label}: `, text, ' ', keyed(`copy ${one.copy.label} ${one.copy.text}`, el('button', { type: 'button', textContent: `Copiar: ${one.copy.label.toLowerCase()}`, onclick: () => copy(one.copy, text) })))
+    made.append(`${one.copy.label}: `, text, ' ', keyed(`copy ${one.copy.label} ${one.copy.text}`, el('button', { type: 'button', textContent: `Copiar: ${one.copy.label[0].toLowerCase()}${one.copy.label.slice(1)}`, onclick: () => copy(one.copy, text) })))
   }
   if (one.detail) made.append(...(one.text ? [el('br')] : []), ...unfolds(one.detail, of))
   if (one.absent) made.append(...(left.has(one.absent) ? unfolds({ key: `left ${one.absent}`, label: `Detalhes de ${one.absent}`, items: left.get(one.absent) }, of)
@@ -339,7 +339,7 @@ function take(next, changing = '') {
   // Views may come out of order: one of before never takes the place of a newer one.
   if (view && next.epoch === view.epoch && next.generation < view.generation) return null
   if (view && next.epoch === view.epoch && (next.listed ? next.context === view.context : next.generation === view.generation)) {
-    const renamed = next.name !== view.name, read = next.last?.at !== view.last?.at
+    const renamed = next.name !== view.name, read = next.last?.at !== view.last?.at || JSON.stringify(next.plan) !== JSON.stringify(view.plan)
     Object.assign(view, next)
     where()
     if (renamed && offered) show(blocks(offered, view))
@@ -724,22 +724,25 @@ at('diagnose').addEventListener('click', async () => {
   })
 })
 at('plan').addEventListener('click', async () => {
-  if (!view?.context) return
+  if (!view?.context || !view.program) return
   if (busy()) return say(ALREADY)
   const mine = view, again = plans.has(keyOf(mine))
-  let closed = false // the person closed it meanwhile: what was on its way is thrown away too
+  let known = null, closed = false // `closed`: the person closed it meanwhile: what was on its way is thrown away too
   await apart('Consultando o plano…', async (query) => {
     const found = await query('plan')
     closed = again && !plans.has(keyOf(mine))
     if (!closed && isOf(found, mine)) plans.set(keyOf(mine), planned(plans.get(keyOf(mine)), found)) // also if the person is somewhere else by now
+    known = found.about
     return found
   }, () => {
     if (closed) return
     const { wrong } = plans.get(keyOf(mine)), here = document.activeElement === at('plan')
     drawPlan()
     if (here) at('foreseen-title').focus()
-    say(wrong ? 'O plano não pôde ser lido.' : 'Plano lido.')
+    say(wrong?.kind === 'unasked' ? 'O plano não foi pedido.' : wrong ? 'O plano não pôde ser lido.' : 'Plano lido.')
   })
+  // Another panel read the work, and nobody told: what is said here of its PR is of before.
+  if (known && view === mine && JSON.stringify(known) !== JSON.stringify(view.plan)) await look()
 })
 at('mark-seen').addEventListener('click', () => mark(marking, 'Marcado como visto.'))
 at('close-plan').addEventListener('click', () => {

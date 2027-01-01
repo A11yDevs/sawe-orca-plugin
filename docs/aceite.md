@@ -173,7 +173,7 @@ python3 tools/measure.py --preparar ~/sawe-aceite --perfil {config}/sawe/profile
 
 2. Ponha nas preferências os três valores que ele mostrar, e anote os de antes: você volta a eles no N5.
 3. Abra o painel. Ele diz de que workspace fala, e que ele ainda não tem um trabalho.
-4. Escolha Diagnóstico, e depois Associar, em Outros trabalhos pendentes.
+4. Escolha Diagnóstico, e depois Associar. O trabalho está em Outros trabalhos pendentes ou, se outro workspace já o tem, em Trabalhos de outros workspaces.
 
 **Pergunta:** O diagnóstico apareceu antes de haver um perfil, e um clique associou o trabalho, sem digitar nada?
 
@@ -404,6 +404,7 @@ São os passos que estavam no README, de 1 a 19, na mesma ordem. No aceite isola
 
 1. Escolha Acompanhar em cada um, e abra Acompanhados.
 2. Conte quantos estão em A resolver por uma pessoa só por causa de um achado que não bloqueia (`follow_up`), para o relato.
+3. Olhe as operações de cada um: uma que terminou não conta como em andamento, e uma superada não aparece em nenhuma das três contagens.
 
 **Pergunta:** A lista diz primeiro quantos foram lidos agora, quantos são velhos e quantos não foram lidos, e a soma é o total?
 
@@ -469,7 +470,7 @@ sawe --profile {perfil} --consumer panel workflow.context@1 '{"target":"{trabalh
 **Onde:** no painel. Se o perfil não planeja, anote a frase que aparece e responda não testei.
 
 1. Abra o painel, troque de workspace e abra Acompanhados.
-2. Escolha Ver o plano, e compare com a resposta da CLI:
+2. Escolha Ver o plano. Ele diz de que PR é, também se o trabalho foi associado pela issue. Compare com a resposta da CLI, com o número dessa PR no lugar do da issue:
 
 ```sh
 sawe --profile {perfil} --consumer panel workflow.plan@1 '{"target":"{trabalho}"}'

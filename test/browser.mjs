@@ -16,7 +16,7 @@ const server = createServer((request, response) => {
   response.writeHead(200, { 'content-type': types[name.split('.')[1]] }).end(readFileSync(new URL(name, src)))
 }).listen(0, '127.0.0.1')
 await new Promise((resolve) => server.once('listening', resolve))
-const answers = Object.fromEntries(['pending', 'findings', 'orca-unread', 'status', 'operation', 'superseded', 'partly-read', 'diagnose', 'describe', 'documents', 'plan', 'documents-plan', 'plan-not-enabled', 'not-superseded', 'reduced', 'operation-left-out', 'operation-unknown', 'documents-operations'].map((name) => [
+const answers = Object.fromEntries(['pending', 'findings', 'orca-unread', 'status', 'operation', 'superseded', 'partly-read', 'diagnose', 'describe', 'documents', 'plan', 'documents-plan', 'plan-not-enabled', 'not-superseded', 'reduced', 'operation-left-out', 'operation-unknown', 'documents-operations', 'issue-without-pr'].map((name) => [
   name, JSON.parse(readFileSync(new URL(`./answers/${name}.json`, import.meta.url), 'utf8'))]))
 
 // Without one source, and already at another revision; and without GitHub, which knows none.
@@ -26,9 +26,15 @@ answers['github-unread'] = JSON.parse(readFileSync(new URL('./answers/github-unr
 
 // The same work, by its issue: read whole when it had no PR, and then in part, with one.
 answers['reduced-issue'] = structuredClone(answers.reduced)
-Object.assign(answers['reduced-issue'].result, { work_unit: 'A11yDevs/acessilia#643', work: { ...answers.reduced.result.work, pr: null } })
+Object.assign(answers['reduced-issue'].result, { work_unit: 'A11yDevs/acessilia#643', work: { ...answers.reduced.result.work, pr: null }, snapshot: { known: false, head: null, base: null } })
 answers['reduced-in-part'] = structuredClone(answers.reduced)
 Object.assign(answers['reduced-in-part'].result.sources.orca, { status: 'unavailable' })
+
+// The same work, with another PR.
+answers['another-pr'] = structuredClone(answers.findings)
+answers['another-pr'].result.work.pr.number = 7
+answers['another-pr-in-part'] = structuredClone(answers['orca-unread'])
+answers['another-pr-in-part'].result.work.pr.number = 7
 
 for (const one of answers.diagnose.result.checks) delete one.present // as SAWE 1.4.0 answers, with a journal of which nothing is said
 
@@ -39,13 +45,16 @@ function orca({ answers, colors }) {
   const real = window.setTimeout
   window.setTimeout = (run, ms, ...more) => real(run, ms > 1000 && ms <= 2000 ? 20 : ms, ...more)
   const listeners = [], heard = {}
+  let flow
+  // As the worker knows it: `about` is of the newest reading, which may not be the one that is kept.
+  const planOf = (one, target) => one.about ?? flow?.planFor(target, one.last?.answer.result ?? null) ?? { why: 'unread' }
   const contextOf = () => (world.association ? world.context_id ?? `c${world.generation}` : null)
   const world = window.world = {
     generation: 1, association: { profile: 'p', target: 'A/B#1' }, last: null, context: 'findings', hold: false, held: [], asked: [], retry: null, agents: true, tell: (name, value) => heard[name]?.(value), fire: () => listeners.forEach((run) => run({})),
-    another(more) { Object.assign(world, { last: null }, more); world.generation += 1; world.fire() },
+    another(more) { Object.assign(world, { last: null, about: null }, more); world.generation += 1; world.fire() },
   }
   const place = () => ({ program: world.program === undefined ? '/Users/voce/.local/bin/sawe' : world.program, given: '', searched: ['/opt/homebrew/bin', '/usr/local/bin', '/Users/voce/.local/bin'], others: [] })
-  const view = () => ({ epoch: 'e', generation: world.generation, workspace: true, name: world.name ?? 'painel-de-teste', remote: false, program: world.program !== null, place: place(), folders: { config: '/Users/voce/.config', state: '/Users/voce/.local/state', usual: { config: true, state: true } }, association: world.association, context: contextOf(), last: world.last, retry: world.retry, news: world.association && (world.news ?? null), agents: world.agents })
+  const view = () => ({ epoch: 'e', generation: world.generation, workspace: true, name: world.name ?? 'painel-de-teste', remote: false, program: world.program !== null, place: place(), folders: { config: '/Users/voce/.config', state: '/Users/voce/.local/state', usual: { config: true, state: true } }, association: world.association, context: contextOf(), last: world.last, plan: world.association && planOf(world, world.association.target), retry: world.retry, news: world.association && (world.news ?? null), agents: world.agents })
   const good = (answer) => ({ kind: 'answer', epoch: 'e', generation: world.generation, context: contextOf(), at: new Date().toISOString(), answer })
   // The list: `answer` is the name of what the worker will read of each, and `at` how many seconds ago the one that is kept was read.
   const listed = (context) => world.works?.find((one) => one.context === context)
@@ -62,7 +71,7 @@ function orca({ answers, colors }) {
     },
     work: ({ context }) => {
       const one = listed(context)
-      return one ? { ...common(), listed: true, workspace: true, name: '', remote: false, association: { profile: one.profile, target: one.target }, context, last: one.last, retry: one.retry, news: one.news ?? null, followed: true } : { kind: 'stale' }
+      return one ? { ...common(), listed: true, workspace: true, name: '', remote: false, association: { profile: one.profile, target: one.target }, context, last: one.last, plan: planOf(one, one.target), retry: one.retry, news: one.news ?? null, followed: true } : { kind: 'stale' }
     },
     follow: ({ context, on }) => {
       if (world.full) return { kind: 'many' }
@@ -79,14 +88,14 @@ function orca({ answers, colors }) {
       setTimeout(() => heard.seen?.(null))
       return { kind: 'seen' }
     },
-    view: () => ({ ...view(), followed: world.association !== null && Boolean(listed(contextOf())) }),
+    view: async () => (flow ??= await import('/flow.js'), { ...view(), followed: world.association !== null && Boolean(listed(contextOf())) }),
     options: async ({ generation }) => {
       world.asked.push('options')
       if (generation !== world.generation) return { kind: 'stale' }
       if (world.hold) await new Promise((resolve) => world.held.push(resolve))
       return { ...good(), generation, kind: 'options', place: place(), more: false, diagnosis: good(answers.diagnose), profiles: [], options: [], ...world.options }
     },
-    associate: ({ profile, target, generation }) => { if (generation !== world.generation) return { kind: 'stale' }; world.association = profile && { profile, target }; world.last = null; world.generation += 1; return view() },
+    associate: ({ profile, target, generation }) => { if (generation !== world.generation) return { kind: 'stale' }; world.association = profile && { profile, target }; world.last = world.about = null; world.generation += 1; return view() },
     ask: async ({ read, generation, context }) => {
       world.asked.push(read)
       if (context ? world.gone?.includes(context) : generation !== world.generation) return { kind: 'stale' }
@@ -100,16 +109,24 @@ function orca({ answers, colors }) {
         setTimeout(() => heard.free?.(null))
         return one.fails ? { ...found, kind: 'timeout', answer: undefined } : found
       }
+      let pr
+      if (read === 'plan') { // as the worker chooses it
+        const plan = planOf(one ?? world, (one ?? world.association).target)
+        if (plan.why) return { ...good(), answer: undefined, context, kind: 'unasked', why: plan.why, about: plan }
+        pr = { pr: plan.pr ?? null, about: plan }
+      }
       if (world.answer?.[read]) return { ...good({}), context, ...world.answer[read] }
       const found = good({ whoami: { status: 'ok', result: { recognized: true } }, diagnose: world.options?.diagnosis.answer ?? answers.diagnose, status: answers.status, operation: answers[world.operation ?? 'operation'], describe: answers.describe, plan: answers[world.plan ?? 'plan'], context: answers[world.context] ?? { status: 'denied', reasons: [{ code: world.context }] },
         doctor: { status: 'blocked', details: { checks: [{ check: 'gh-auth', ok: false }] } } }[read])
       found.context = context
+      if (read === 'plan') Object.assign(found, pr)
       if (read === 'diagnose') found.place = place()
       if (read === 'context') found.stages = 'yes'
       if (world.holdPlan && read === 'plan') await new Promise((resolve) => world.held.push(resolve))
       if (world.hold && read === 'context') await new Promise((resolve) => world.held.push(resolve))
       if (read === 'context' && found.answer.status === 'ok' && context === contextOf()) { // as the worker keeps it
         const { kept } = await import('/flow.js')
+        world.about = flow.planAfter(planOf(world, world.association.target), world.association.target, found.answer.result)
         world.last = kept(world.last, found.at, found.answer.result)
       }
       return found
@@ -371,6 +388,95 @@ try {
     assert.equal(await focused(page), 'plan')
     assert.equal(await page.isVisible('#close-plan'), false)
     assert.equal(await plans(), 2)
+    await page.close()
+  }
+
+  { // P4-17: in a work that is an issue, the plan is of its PR, and says so; without a PR nothing is asked. With the keyboard, and with a zoom of 200%
+    const page = await opened({ width: 130 }), asks = async (words) => { await page.focus('#plan'); await page.keyboard.press('Enter'); await ready(page, words) }
+    const fits = async () => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    await page.evaluate(() => world.another({ context: 'issue-without-pr', association: { profile: 'p', target: 'A11yDevs/acessilia#643' } }))
+    await ready(page, /terminada às/)
+    await asks(/O plano não foi pedido/)
+    assert.equal(await focused(page), 'foreseen-title')
+    assert.match(await text(page, 'foreseen'), /Ainda não há uma PR conhecida para este trabalho[^]*Nada foi consultado/)
+    await fits()
+    await page.evaluate(() => { world.context = 'findings' })
+    await page.click('#refresh')
+    await ready(page, /terminada às/)
+    await asks(/Plano lido/)
+    assert.match(await text(page, 'foreseen'), /Plano da PR #999999: /)
+    assert.doesNotMatch(await text(page, 'foreseen'), /outra leitura|Nada foi consultado/)
+    await fits()
+    await page.evaluate(() => { world.context = 'another-pr' })
+    await page.click('#refresh')
+    await page.waitForFunction(() => /a PR do trabalho agora é a #7/.test(document.getElementById('foreseen').innerText))
+    await asks(/Plano lido/)
+    assert.match(await text(page, 'foreseen'), /Plano da PR #7: /)
+    await page.evaluate(() => { world.context = 'issue-without-pr' })
+    await page.click('#refresh')
+    await page.waitForFunction(() => /não tem mais uma PR conhecida/.test(document.getElementById('foreseen').innerText))
+    await page.close()
+  }
+
+  { // A reading in part that brings another PR is not kept, and the plan that is read again is of that PR
+    const page = await opened()
+    await page.click('#plan')
+    await ready(page, /Plano lido/)
+    await page.evaluate(() => { world.context = 'another-pr-in-part' })
+    await page.click('#refresh')
+    await page.waitForFunction(() => /a PR do trabalho agora é a #7/.test(document.getElementById('foreseen').innerText))
+    assert.equal(await page.evaluate(() => world.last.answer.result.work.pr.number), 999999)
+    await page.locator('#told button', { hasText: 'Comandos de consulta' }).click()
+    await page.click('#plan')
+    await ready(page, /Plano lido/)
+    assert.match(await text(page, 'foreseen'), /Plano da PR #7: /)
+    assert.doesNotMatch(await text(page, 'foreseen'), /outra leitura/)
+    assert.match(await text(page), /Comando do plano da PR #7/)
+    await page.close()
+  }
+
+  { // Another panel read the work, and this one was not told: the plan is of the PR that is known now, and the command too
+    const page = await opened()
+    await page.locator('#told button', { hasText: 'Comandos de consulta' }).click()
+    await page.evaluate(() => { world.about = { target: 'A/B#7', pr: 7 } })
+    await page.click('#plan')
+    await ready(page, /Plano lido/)
+    await page.waitForFunction(() => /Comando do plano da PR #7/.test(document.getElementById('told').innerText))
+    assert.match(await text(page, 'foreseen'), /Plano da PR #7: /)
+    assert.doesNotMatch(await text(page, 'foreseen'), /outra leitura/)
+    assert.match(await text(page), /Comando do plano da PR #7/)
+    await page.close()
+  }
+
+  { // Without a sawe there is nothing to plan with
+    const page = await opened()
+    assert.equal(await page.isVisible('#foreseen'), true)
+    await page.evaluate(() => world.another({ program: null }))
+    await page.waitForFunction(() => document.getElementById('foreseen').hidden)
+    assert.equal(await page.isVisible('#plan'), false)
+    await page.close()
+  }
+
+  { // P4-17: what was never read has the button too, which says that it must be read before
+    const page = await opened()
+    await page.evaluate(() => world.another({ context: 'REQUEST_FAILED', association: { profile: 'p', target: 'A/B#3' } }))
+    await ready(page, /sem o contexto/)
+    await page.click('#plan')
+    await ready(page, /O plano não foi pedido/)
+    assert.match(await text(page, 'foreseen'), /ainda não foi lido[^]*Nada foi consultado/)
+    await page.close()
+  }
+
+  { // P2-13: the three counts, in the list
+    const page = await opened({ width: 130 })
+    await page.evaluate(() => world.follows({ at: 10, answer: 'superseded' }, { at: 10, answer: 'not-superseded' }, { at: 10, answer: 'pending' }))
+    await page.focus('#to-list')
+    await page.keyboard.press('Enter')
+    await ready(page)
+    const told = await page.locator('#works > li').allInnerTexts()
+    const counts = [0, 1, 2].map((n) => told.find((one) => one.includes(`A/B#${n + 1}`)).match(/andamento: (\d)\. De resultado incerto: (\d)\. Terminadas sem prova do efeito: (\d)/).slice(1).join())
+    assert.deepEqual(counts, ['0,0,0', '0,0,1', '1,0,0'])
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
     await page.close()
   }
 

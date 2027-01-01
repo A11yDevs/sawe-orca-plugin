@@ -595,14 +595,14 @@ function summary(result) {
 
 const ONLY_READS = 'O comando só consulta. O painel não o executa nem o envia a ninguém. Ele usa o consumidor coordinator: se quem vai usar for outro, troque-o'
 const offered = (label, text) => (text ? { copy: { label, text } } : `${label}: não é oferecido, porque um dos valores não pode ser escrito com segurança em um terminal`)
-/** Only the names that this panel was given, and never what somebody wrote about the work. */
+/** Only the names that this panel was given, and the number of the PR, never what somebody wrote about the work. The plan is of the work that the worker asks about. */
 function share(view) {
-  const { target, profile } = view.association ?? {}, given = { profile, folders: view.folders }
+  const { target, profile } = view.association ?? {}, given = { profile, folders: view.folders }, plan = view.plan ?? { why: 'unread' }
   return block('Para copiar', [
     reference(target) ? { copy: { label: 'Referência do trabalho', text: target } } : 'Referência do trabalho: não pode ser copiada',
     { detail: detail('commands', 'Comandos de consulta', [ONLY_READS,
       ...(view.folders && view.folders.usual?.config !== true ? ['A pasta de configuração não é a de sempre. No terminal, o gh procura o login nela, e pode não achar'] : []),
-      offered('Comando do contexto', command('workflow.context@1', target, given)), offered('Comando do plano', command('workflow.plan@1', target, given))]) }])
+      offered('Comando do contexto', command('workflow.context@1', target, given)), plan.why ? `Comando do plano: não é oferecido. ${UNASKED[plan.why]}` : offered(plan.pr ? `Comando do plano da PR #${plan.pr}` : 'Comando do plano', command('workflow.plan@1', plan.target, given))]) }])
 }
 
 /** The publications, in the order that came. */
@@ -679,15 +679,23 @@ function flow(result, support, at) {
 const same = (a, b) => a === b || (a !== null && b !== null && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a) && !Array.isArray(b)
   ? Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((one) => Object.hasOwn(b, one) && same(a[one], b[one])) : JSON.stringify(a) === JSON.stringify(b))
 /** Why a plan and the context in sight are not of one moment. They are two readings, and nothing of one is told of the other. */
-function apartFrom({ at, plan }, last) {
+function apartFrom({ at, plan, pr }, last, about) {
   const now = last?.answer.result.snapshot ?? {}, then = plan.snapshot ?? {}
   // Of a revision that the reading does not know, nobody can say that it is another one.
   const lost = now.known === false && then.known !== false
   const other = lost ? [] : Object.keys(then).filter((one) => Object.hasOwn(now, one) && !same(then[one], now[one]))
-  return [...(lost ? ['a leitura que está à vista não sabe a revisão'] : []), ...other.map((one) => `a revisão é outra (${one})`), ...(last && Date.parse(last.at) > Date.parse(at) ? ['o trabalho foi lido de novo depois dele'] : [])]
+  const moved = pr && about?.pr && about.pr !== pr ? [`a PR do trabalho agora é a #${about.pr}`] : pr && ['none', 'candidates'].includes(about?.why) ? ['o trabalho não tem mais uma PR conhecida'] : []
+  return [...moved, ...(lost ? ['a leitura que está à vista não sabe a revisão'] : []), ...other.map((one) => `a revisão é outra (${one})`), ...(last && Date.parse(last.at) > Date.parse(at) ? ['o trabalho foi lido de novo depois dele'] : [])]
 }
 
 const SETUP = 'Em um perfil de software de uma instalação existente, sawe-setup --planning acrescenta o que falta. Em outro caso, quem decide é a configuração do perfil'
+/** Why nothing was asked (D-P4-20). */
+const UNASKED = {
+  unread: 'O plano é pedido pela PR do trabalho, e este ainda não foi lido. Escolha Atualizar antes',
+  none: 'Ainda não há uma PR conhecida para este trabalho, e só de uma PR há plano',
+  candidates: 'O SAWE só conhece candidatas a PR deste trabalho, e não diz qual delas é. Só de uma PR há plano',
+  unknown: 'A última leitura não diz qual é a PR deste trabalho, ou se há uma',
+}
 /** Why there is no plan. It is not an error of the work, and what the answer does not say is not guessed. */
 function unplanned(found) {
   const wrong = failure(found), told = found.kind === 'answer' ? codes(found.answer) : []
@@ -716,16 +724,16 @@ function because(one) {
   return `${word('plan', one.code)}${about.length ? `: ${about.join(', ')}` : ''}`
 }
 
-/** What a person asked to foresee, apart from what there is: `plan`, the last one that came, and what was `wrong` if a later one did not. `last`: the context in sight. */
-export const foreseen = (given, last, now = Date.now()) => block('', predicted(given ?? {}, last, now)).items
-function predicted({ plan: kept = null, wrong = null }, last, now) {
-  const failed = wrong ? [{ text: `O último pedido de plano, das ${time(wrong.at)}, não deu certo. Isso não é um erro do trabalho`, warning: true }, ...unplanned(wrong)] : []
+/** What a person asked to foresee, apart from what there is: `plan`, the last one that came, and what was `wrong` if a later one did not. `last`: the context in sight. `about`: of which work it would be asked now. */
+export const foreseen = (given, last, now = Date.now(), about = null) => block('', predicted(given ?? {}, last, now, about)).items
+function predicted({ plan: kept = null, wrong = null }, last, now, about) {
+  const failed = wrong?.kind === 'unasked' ? [{ text: `${UNASKED[wrong.why] ?? 'O plano não pôde ser pedido'}. Nada foi consultado`, warning: true }] : wrong ? [{ text: `O último pedido de plano, das ${time(wrong.at)}, não deu certo. Isso não é um erro do trabalho`, warning: true }, ...unplanned(wrong)] : []
   if (!kept) return [...failed, 'O plano só é lido quando você pede, e é uma consulta nova, separada do que está acima']
-  const { plan, at } = kept, other = apartFrom(kept, last), { status } = plan, told = age(at, now), goal = plan.goal?.name
+  const { plan, at } = kept, other = apartFrom(kept, last, about), { status } = plan, told = age(at, now), goal = plan.goal?.name
   const steps = Array.isArray(plan.steps) ? plan.steps : []
   return [
     ...failed,
-    { text: `Plano: ${told.text.toLowerCase()}. ${revision(plan.snapshot)}`, old: told.old },
+    { text: `${kept.pr ? `Plano da PR #${kept.pr}` : 'Plano'}: ${told.text.toLowerCase()}. ${revision(plan.snapshot)}`, old: told.old },
     ...(other.length || wrong ? [{ text: `Este plano é de outra leitura${other.length ? `: ${other.join('; ')}` : ''}. Leia-o de novo antes de usá-lo`, warning: true, old: true }] : []),
     { text: `Resultado: ${word('status', status)}`, strong: true },
     ...(goal ? [`Objetivo: ${word('goal', goal)}`] : []),
@@ -740,7 +748,7 @@ function predicted({ plan: kept = null, wrong = null }, last, now) {
   ]
 }
 /** What is kept of an answer about a plan, after the one of before: a failure takes nothing away. */
-export const planned = (before, found) => (planOf(found) ? { plan: { at: found.at, plan: planOf(found) }, wrong: null } : { plan: before?.plan ?? null, wrong: found })
+export const planned = (before, found) => (planOf(found) ? { plan: { at: found.at, plan: planOf(found), pr: found.pr ?? null }, wrong: null } : { plan: before?.plan ?? null, wrong: found })
 
 const many = (one) => (Array.isArray(one) ? one.length : one)
 const REDUCED = { quotes: 'citações', records: 'pareceres substituídos', operations: 'operações terminadas', settled_findings: 'achados resolvidos, sem detalhes' }
@@ -916,8 +924,9 @@ export function inShort(one, { reading = false, later = null, cut = false } = {}
     ...(brief ? [
       ...(brief.next === null && brief.why ? [{ text: `Por quê: ${code(brief.why)}` }] : []),
       ...(brief.issue ? [{ text: `A issue #${brief.issue} continua aberta`, warning: true }] : []),
-      { text: `Impedimentos: ${number(brief.impediments)}. Operações em andamento: ${number(brief.operations)}. Decisões de uma pessoa: ${
+      { text: `Impedimentos: ${number(brief.impediments)}. Decisões de uma pessoa: ${
         brief.decisions?.length ? `${brief.decisions.length} (${[...new Set(brief.decisions)].map((what) => SAID[what] ?? what).join('; ')})` : number(brief.decisions && 0)}.` },
+      { text: `Operações em andamento: ${number(brief.operations)}. De resultado incerto: ${number(brief.uncertain)}. Terminadas sem prova do efeito: ${number(brief.unproven)}.` },
       ...(brief.journal ? [] : [{ text: 'Não há journal nesta pasta de estado. Confira se é a de quem coordena.', warning: true }]),
       ...brief.unread.map(([name, status]) => ({ text: `Fonte ${source(name)}: ${code(status)}`, warning: true })),
       { text: age(last.at, now, stateOf(one, now) === 'old').text, old: stateOf(one, now) === 'old' }] : []),

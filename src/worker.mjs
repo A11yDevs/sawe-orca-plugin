@@ -1,6 +1,6 @@
 // The worker of the plugin: it takes what the panel asks to `sawe`, and says of which context each answer is. It only reads.
 import { createHash, randomUUID } from 'node:crypto'
-import { failure, kept, reading, RECENT_MS, refusesStages, supportOf, waits } from './flow.js'
+import { failure, kept, planAfter, planFor, reading, RECENT_MS, refusesStages, supportOf, waits } from './flow.js'
 import { brief, FOLLOWED, groupOf } from './list.js'
 import { compare, isFit, isToMark } from './news.js'
 import { MOST, offers, pending } from './offers.js'
@@ -63,7 +63,7 @@ export default function activate(orca) {
   /** The context of an association. Its name says nothing, and is never given to another one. */
   const contextOf = ({ profile, target }) => {
     const key = JSON.stringify([profile, target])
-    const one = contexts.get(key) ?? { id: `c${names += 1}`, profile, target, last: null, failures: 0, retry: null, wrong: null, seen: null, fit: null, unfit: null }
+    const one = contexts.get(key) ?? { id: `c${names += 1}`, profile, target, last: null, plan: planFor(target, null), failures: 0, retry: null, wrong: null, seen: null, fit: null, unfit: null }
     contexts.delete(key)
     contexts.set(key, one)
     return one
@@ -128,7 +128,7 @@ export default function activate(orca) {
   const common = (now) => ({ epoch, generation, program: now.program !== null, place: now.place, folders: now.folders && { ...now.folders, usual: usual(now.folders) }, agents })
   const view = (now) => ({
     ...common(now), workspace: now.id !== null, name: now.name, remote: now.remote, association: now.association, context: now.context?.id ?? null,
-    last: now.context?.last ?? null, retry: now.context?.retry ?? null, news: newsOf(now.context), followed: now.context ? isFollowed(now.context) : false })
+    last: now.context?.last ?? null, plan: now.context?.plan ?? null, retry: now.context?.retry ?? null, news: newsOf(now.context), followed: now.context ? isFollowed(now.context) : false })
   /** What changed in a work since the reading that the person has seen, and until which one. Null if nothing is compared. */
   const newsOf = (one) => {
     if (!one?.seen) return null
@@ -163,7 +163,7 @@ export default function activate(orca) {
     const given = only(input, ['epoch', 'context']), now = await here(), one = [...contexts.values()].find(({ id }) => id === given.context)
     if (given.epoch !== epoch || !one || !now.folders) return { kind: 'stale' }
     return { ...common(now), listed: true, workspace: true, name: '', remote: false, association: { profile: one.profile, target: one.target }, context: one.id,
-      last: one.last, retry: one.retry, news: newsOf(one), followed: isFollowed(one) }
+      last: one.last, plan: one.plan, retry: one.retry, news: newsOf(one), followed: isFollowed(one) }
   })
 
   /** The person has seen what changed until one reading, and that one is what the next are compared to. If there is a newer one, nothing is marked. */
@@ -238,6 +238,7 @@ export default function activate(orca) {
   const note = (one, read, told) => {
     const good = failure(told) === null, { result } = told.answer ?? {}, before = one.last
     if (read === 'context') one.last = kept(before, told.at, good ? result : null, told.began)
+    if (read === 'context' && good && result.now) one.plan = planAfter(one.plan, one.target, result)
     if (one.last !== before) one.last.stages = told.stages
     const serves = { whoami: good && result.recognized === true, status: good && Array.isArray(result.pending), context: one.last !== before }[read]
     const { now } = good && read === 'context' ? result : {}
@@ -262,9 +263,12 @@ export default function activate(orca) {
     const one = given.context == null ? null : [...contexts.values()].find(({ id }) => id === given.context)
     if (given.epoch !== epoch || one === undefined || (!one && given.generation !== generation)) return { kind: 'stale' }
     // The diagnosis is of this machine, and serves whatever is in focus.
+    const plan = read === 'plan' && one ? one.plan : null
+    if (plan?.why) return { kind: 'unasked', why: plan.why, about: plan, epoch, generation, context: one.id, at: new Date().toISOString() }
     const taken = one && support.get(one.profile), stages = taken === 'yes'
     const run = async (until) => {
-      const found = await ask({ program, path, folders, name, value: value({ target: one?.target, operation: given.operation, stages }), signal: until, ...(name === DIAGNOSE ? {} : { profile: one.profile }) })
+      const found = await ask({ program, path, folders, name, value: value({ target: plan ? plan.target : one?.target, operation: given.operation, stages }), signal: until, ...(name === DIAGNOSE ? {} : { profile: one.profile }) })
+      if (plan) return { ...found, pr: plan.pr ?? null, about: plan }
       return read !== 'context' ? found : { ...found, ...(found.answer ? { answer: checked(found.answer) } : {}), stages: { yes: 'yes', no: 'no', refused: 'no' }[taken] ?? 'unknown' }
     }
     const at = { key: one?.id ?? `g${generation}`, until: one ? asked.signal : chosen.signal, signal, context: one?.id }
