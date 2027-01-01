@@ -1,0 +1,189 @@
+{
+ "capability": "workflow.context@1",
+ "protocol": 1,
+ "result": {
+  "decisions": [],
+  "domain": "documents-demo",
+  "findings": {
+   "counts": {
+    "open": 0,
+    "revalidate": 0,
+    "unknown": 0
+   },
+   "items": []
+  },
+  "gaps": [
+   {
+    "needs": "the id of the execution",
+    "what": "unregistered_operations",
+    "why": "not_searched"
+   },
+   {
+    "needs": "human",
+    "what": "decisions_outside_the_sources",
+    "why": "not_readable"
+   }
+  ],
+  "goal": {
+   "name": "accessible_export",
+   "proven": false
+  },
+  "now": {
+   "next": "validate",
+   "next_kind": "action",
+   "stages": {
+    "actions": [
+     {
+      "action": "extract",
+      "admitted": false,
+      "because": [],
+      "capability": "extract_structure",
+      "human_only": false,
+      "stage": "extract",
+      "unmet": [
+       {
+        "expected": false,
+        "fact": "structure_available",
+        "found": true
+       }
+      ]
+     },
+     {
+      "action": "validate",
+      "admitted": true,
+      "because": [],
+      "capability": "validate_structure",
+      "human_only": false,
+      "stage": "validate",
+      "unmet": []
+     },
+     {
+      "action": "correct",
+      "admitted": false,
+      "because": [],
+      "capability": "correct_structure",
+      "human_only": false,
+      "stage": "correct",
+      "unmet": [
+       {
+        "expected": true,
+        "fact": "validated",
+        "found": false
+       },
+       {
+        "expected": true,
+        "fact": "findings_open",
+        "found": null
+       }
+      ]
+     },
+     {
+      "action": "decide_export",
+      "admitted": false,
+      "because": [],
+      "capability": "export_document",
+      "human_only": true,
+      "stage": "decide_export",
+      "unmet": [
+       {
+        "expected": true,
+        "fact": "validated",
+        "found": false
+       },
+       {
+        "expected": false,
+        "fact": "findings_open",
+        "found": null
+       }
+      ]
+     }
+    ],
+    "path": null
+   }
+  },
+  "operations": {
+   "items": [
+    {
+     "capability": "extract_structure",
+     "execution": "made-1",
+     "id": "op_00000000000000000000000000000001",
+     "observed_now": {
+      "answer": "found",
+      "claimed": "succeeded"
+     },
+     "recorded": {
+      "claimed": "succeeded",
+      "compliance": "compliant",
+      "delivery": "consistent",
+      "objective": "unproven",
+      "worker": "ended"
+     },
+     "recorded_at": "2026-01-01T00:00:00Z",
+     "recorded_state": "worker_completed",
+     "releases": [
+      "operation_outcome_unproven",
+      "operation_pending"
+     ],
+     "superseded_by": "op_00000000000000000000000000000002"
+    },
+    {
+     "capability": "extract_structure",
+     "execution": "made-2",
+     "id": "op_00000000000000000000000000000002",
+     "recorded": {
+      "claimed": "succeeded",
+      "compliance": "compliant",
+      "delivery": "confirmed",
+      "objective": "proven",
+      "worker": "ended"
+     },
+     "recorded_at": "2026-01-01T00:00:00Z",
+     "recorded_state": "committed"
+    }
+   ],
+   "status": "recorded"
+  },
+  "profile": "documents",
+  "records": [
+   {
+    "about": {
+     "source": "b090d7f5b2db483fb0a4de86ab515f380e2636b57708e041a24476d46617c76a"
+    },
+    "by": "made-2",
+    "current": true,
+    "ref": "structure"
+   }
+  ],
+  "resources": [
+   {
+    "answer": "found",
+    "id": "report",
+    "kind": "document"
+   }
+  ],
+  "snapshot": {
+   "source": "b090d7f5b2db483fb0a4de86ab515f380e2636b57708e041a24476d46617c76a",
+   "structure": "33336e173a69a20516cdeb8c3b9e1ebc8203fb38cd90890815c568df648e826e"
+  },
+  "sources": {
+   "executor": {
+    "at": "2026-01-01T00:00:00Z",
+    "scope": "known identities only",
+    "status": "read"
+   },
+   "journal": {
+    "at": "2026-01-01T00:00:00Z",
+    "scope": "all of it, at one moment",
+    "status": "read"
+   },
+   "library": {
+    "at": "2026-01-01T00:00:00Z",
+    "scope": "this document only",
+    "status": "read"
+   }
+  },
+  "work_unit": "report"
+ },
+ "resultType": "workflow.context.output@1",
+ "status": "ok"
+}

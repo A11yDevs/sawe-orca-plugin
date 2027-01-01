@@ -2,6 +2,7 @@
 // phrase is shown as it came, and what the answer does not say is said to be unknown.
 import { checksOf, codes, failure, KEEPS, OLD_MS, planOf, unread } from './flow.js'
 import { coverage, groupOf, isNothing, stateOf } from './list.js'
+import { address, command, copied, named as reference, publication, site } from './out.js'
 
 const SAID = {
   // codes of SAWE
@@ -11,6 +12,7 @@ const SAID = {
   CONSUMERS_INVALID: 'a lista de consumidores do perfil está errada; host.diagnose@1 diz por quê',
   ROLE_ACTIONS: 'o perfil é de antes da 1.4.0; actions passou para operations.consumers',
   UNKNOWN_CAPABILITY: 'o perfil não lista esta consulta para o consumidor panel',
+  UNKNOWN_OPERATION: 'a operação não foi encontrada no journal',
   POLICY_UNAVAILABLE: 'a política não pôde ser consultada',
   REQUEST_FAILED: 'a consulta falhou',
   CHECK_FAILED: 'uma verificação falhou',
@@ -101,6 +103,7 @@ const SAID = {
   partial: 'lida em parte',
   unavailable: 'não lida',
   not_found: 'não encontrado',
+  found: 'encontrada',
   // why something is not known or not done: findings
   never_blocking: 'nunca impediu o merge',
   assessed_at_snapshot: 'avaliado nesta revisão',
@@ -267,6 +270,38 @@ const NAMES = {
     abstain: 'não se sabe o bastante para prever',
     invalid_model: 'o catálogo de planejamento do perfil é inválido. Ele precisa ser corrigido',
   },
+  // what is told of a work, of an operation and of a report, each on its own
+  state: { OPEN: 'aberta', CLOSED: 'fechada', MERGED: 'mesclada' },
+  required: {
+    passed: 'passaram', failed: 'ao menos uma falhou', action_required: 'ao menos uma pede uma ação de alguém', missing: 'ao menos uma não apareceu',
+    pending: 'ao menos uma está em andamento', unknown: 'não se sabe o resultado', not_required: 'nenhuma é exigida',
+  },
+  check: {
+    failed: 'falhou', action_required: 'pede uma ação de alguém', missing: 'não apareceu', pending: 'em andamento', unknown: 'não se sabe o resultado',
+    passed: 'passou',
+  },
+  worker: { ended: 'terminou', running: 'em execução', unknown: 'não se sabe', not_observed: 'ninguém acompanhou ainda' },
+  claimed: { succeeded: 'que terminou o que foi pedido', failed: 'que falhou', cancelled: 'que foi cancelado', running: 'que ainda está em execução' },
+  delivery: {
+    confirmed: 'confirmada', associated: 'há algo que a liga a esta operação, sem prova da publicação', consistent: 'só a data e o tipo combinam com esta operação',
+    none: 'nenhuma foi vista', not_observed: 'ninguém acompanhou ainda',
+  },
+  objective: { proven: 'provado', unmet: 'não atingido', unproven: 'não provado', pending: 'não se sabe ainda', not_observed: 'ninguém acompanhou ainda' },
+  compliance: { compliant: 'como foi pedido', non_compliant: 'não foi como pedido', unknown: 'não se sabe', not_observed: 'ninguém acompanhou ainda' },
+  agent: { compatible: 'é o esperado', incompatible: 'não é o esperado', unverified: 'não foi verificado', not_observed: 'ninguém acompanhou ainda' },
+  declared: {
+    OPEN: 'aberto', RESOLVED: 'resolvido', WITHDRAWN: 'retirado', PARTIALLY_RESOLVED: 'resolvido em parte', REOPENED: 'reaberto',
+    FIX_REPORTED: 'diz que corrigiu', DISPUTED: 'discorda do achado',
+  },
+  verdict: {
+    MERGE_RECOMMENDED: 'recomenda o merge', MERGE_NOT_RECOMMENDED: 'não recomenda o merge', AWAITING_VALIDATION: 'espera a validação',
+    NO_BLOCKERS: 'nada que impeça', CHANGES_REQUIRED: 'pede mudanças',
+  },
+  type: {
+    'implementation-report': 'relato de implementação', 'correction-report': 'relato de correção', 'technical-review': 'revisão técnica',
+    'architectural-review': 'revisão arquitetural', 'architectural-reassessment': 'reavaliação arquitetural',
+  },
+  role: { developer: 'quem desenvolve', reviewer: 'quem revisa', architect: 'quem cuida da arquitetura' },
   // why there is no plan
   plan: {
     limit_reached: 'limite da busca', exhausted: 'todos os caminhos do modelo foram olhados', unknown_requirement: 'um requisito é desconhecido',
@@ -512,8 +547,81 @@ function work(result, view, { doctor, stages, at } = {}) {
   const impediments = holds
     ? block(`Impedimentos (${holds.length})`, holds.length ? holds.map(([one, needs]) => `${code(one)}. Precisa de: ${NEEDS[needs] ?? needs}`) : ['Nenhum'])
     : block('Impedimentos', ['A resposta não diz se há impedimentos'])
-  return [next, impediments, findings(result.findings, Object.hasOwn(now.impediments ?? {}, 'findings_unknown'), named), operations(result.operations, none, view, result.reduced?.operations),
-    ...flow(result, stages, at), unknown(result)]
+  return [next, impediments, summary(result), findings(result.findings, Object.hasOwn(now.impediments ?? {}, 'findings_unknown'), named), ...settled(result.findings, named),
+    operations(result.operations, none, view, result.reduced?.operations), ...flow(result, stages, at), records(result), share(view), unknown(result)]
+}
+
+// What the answer does not say of an item is said to be missing: it never goes away, and is never told as a no.
+const NONE = 'não informado'
+const isNone = (one) => one === null || one === undefined || one === ''
+const said = (label, value, show = String) => `${label}: ${isNone(value) ? NONE : Array.isArray(value) ? (value.length ? value.map((one) => (isNone(one) ? NONE : show(one))).join(', ') : 'a lista veio vazia') : show(value)}`
+const by = (kind) => (one) => word(kind, one)
+const yes = (one) => (one === true ? 'sim' : one === false ? 'não' : String(one))
+const short = (one) => (/^[0-9a-f]{40,}$/.test(one) ? one.slice(0, 12) : String(one))
+const moment = (at) => (Number.isNaN(Date.parse(at)) ? String(at) : new Date(at).toLocaleString('pt-BR'))
+const detail = (key, label, items) => ({ key, label, items })
+
+/** What is opened by a click. `others`: somebody else chose the address. One that is not there, or that the panel does not open, has no button. */
+function link(url, what, others = false) {
+  if (url === undefined) return `Endereço ${what}: ${NONE}`
+  const safe = address(url)
+  return safe ? { ...(others ? { text: `Este endereço vem de terceiro, e leva a ${site(safe)}` } : {}), open: { url: safe, label: `Abrir o endereço ${what}, em ${site(safe)}` } }
+    : `O endereço ${what} não tem a forma que o painel abre`
+}
+
+/** The work in short. What did not pass is a list, and only the state of all the required ones says whether they passed. */
+function summary(result) {
+  const { work: told, now = {}, snapshot = {} } = result, items = []
+  for (const [one, name] of told ? [['issue', 'Issue'], ['pr', 'PR']] : []) {
+    const given = told[one]
+    items.push(given ? { text: `${name} #${given.number}: ${isNone(given.state) ? 'estado não informado' : word('state', given.state)}${given.draft === true ? ', rascunho' : ''}`, list: [link(given.url, one === 'pr' ? 'da PR' : 'da issue')] } : `${name}: não informada`)
+  }
+  if (!told) items.push('A resposta não diz issue nem PR')
+  const head = Object.hasOwn(snapshot, 'head') ? said('HEAD avaliado', snapshot.head, short) : revision(snapshot)
+  items.push(head, now.pending_stage === null ? `Etapa que falta: ${now.next_kind === 'unavailable' ? 'não se sabe, porque falta uma leitura' : 'a resposta não aponta nenhuma'}` : said('Etapa que falta', now.pending_stage, by('stage')))
+  const required = now.required_checks
+  items.push({ text: said('Checagens obrigatórias', required, by('required')), ...(isNone(required) ? {} : { list: [isNone(snapshot.head) ? 'Não se sabe em que HEAD' : `No HEAD avaliado, ${short(snapshot.head)}`] }) })
+  if (!Array.isArray(now.checks)) items.push('Checagens que não passaram: a resposta não as informa')
+  else {
+    items.push(...now.checks.map((one) => ({
+      text: `Checagem ${one.required === true ? 'obrigatória' : one.required === false ? 'opcional' : 'que não se sabe se é obrigatória'} ${one.name ?? 'sem nome'}: ${isNone(one.state) ? NONE : word('check', one.state)}`, list: [link(one.url, 'da checagem', true)] })))
+    items.push(`${now.checks.length ? 'A resposta só lista as que não passaram' : 'A resposta não lista nenhuma que não passou. Isso não é uma aprovação: vale o estado das obrigatórias'}. As que passaram ela não lista`)
+    if (unread(result).some(([name]) => name === 'github')) items.push('O GitHub não foi lido inteiro: pode haver outras')
+  }
+  return block('Resumo do trabalho', items)
+}
+
+const ONLY_READS = 'O comando só consulta. O painel não o executa nem o envia a ninguém. Ele usa o consumidor coordinator: se quem vai usar for outro, troque-o'
+const offered = (label, text) => (text ? { copy: { label, text } } : `${label}: não é oferecido, porque um dos valores não pode ser escrito com segurança em um terminal`)
+/** Only the names that this panel was given, and never what somebody wrote about the work. */
+function share(view) {
+  const { target, profile } = view.association ?? {}, given = { profile, folders: view.folders }
+  return block('Para copiar', [
+    reference(target) ? { copy: { label: 'Referência do trabalho', text: target } } : 'Referência do trabalho: não pode ser copiada',
+    { detail: detail('commands', 'Comandos de consulta', [ONLY_READS,
+      ...(view.folders && view.folders.usual?.config !== true ? ['A pasta de configuração não é a de sempre. No terminal, o gh procura o login nela, e pode não achar'] : []),
+      offered('Comando do contexto', command('workflow.context@1', target, given)), offered('Comando do plano', command('workflow.plan@1', target, given))]) }])
+}
+
+/** The publications, in the order that came. */
+function records(result) {
+  const { records: given, work: told, reduced } = result
+  if (!Array.isArray(given)) return block('Publicações', ['A resposta não diz se há publicações'])
+  const gone = reduced?.records ? [`Fora da resposta, por tamanho: ${many(reduced.records)}, já substituídas`] : []
+  return block(`Publicações (${given.length})`, [...(given.length || gone.length ? [] : ['Nenhuma na resposta']), ...given.map((one, n) => {
+    const url = publication(told?.pr?.url, one.ref)
+    return {
+      text: `${isNone(one.type) ? one.ref ?? 'sem referência' : word('type', one.type)}: ${one.current === true ? 'vale na revisão atual' : one.current === false ? 'é de outra revisão' : 'não se sabe se vale na revisão atual'}`,
+      detail: detail(`record ${one.ref ?? n}`, `Detalhes de ${one.ref ?? 'uma publicação sem referência'}`, [
+        said('Tipo', one.type, by('type')), said('Papel', one.role, by('role')), ...(isNone(one.by) ? [] : [said('Feita por', one.by)]),
+        isNone(one.about) || typeof one.about === 'string' ? said('Revisão', one.about, short) : revision(one.about),
+        said('Vale na revisão atual', one.current, yes), said('Publicada em', one.published_at, moment), said('O que declara', one.declares, by('verdict')),
+        said('Sucedida por', one.succeeded_by), ...(one.responds_to ? [said('Responde a', one.responds_to)] : []), ...(one.supersedes ? [said('Substitui', one.supersedes)] : []),
+        ...(one.considers ? [said('Considera', one.considers)] : []), ...(isNone(one.unverified) ? [] : ['O validador não a verificou']),
+        ...(isNone(one.unsustained) ? [] : [said('A publicação não a sustenta', one.unsustained, code)]),
+        ...(url ? [link(url, 'da publicação')] : ['O painel não tem um endereço para abrir esta publicação']),
+        copied(one.ref) ? { copy: { label: 'Referência da publicação', text: one.ref } } : 'Referência da publicação: não pode ser copiada'] ) }
+  }), ...gone])
 }
 
 const YES = (one) => (one === true ? '“sim”' : one === false ? '“não”' : null)
@@ -648,9 +756,24 @@ function findings(given, unjudged, named) {
   const why = read ? 'nenhum parecer vigente avaliou esta revisão por completo' : 'a leitura não foi completa'
   const none = read ? 'Nenhum achado registrado. Não se sabe se há algo a corrigir' : 'Não se sabe se há achados'
   return block(`Achados em aberto (${whole ? open.length : open.length ? `pelo menos ${open.length}` : 'não se sabe'})`, [
-    ...open.map((one) => ({ text: [named(one.key ?? one.id ?? 'sem nome'), one.severity, code(one.state ?? 'unknown')].filter(Boolean).join(', '), ...from(one) })),
+    ...open.map((one) => finding(one, named)),
     ...(whole ? (open.length ? [] : ['Nenhum']) : [`${open.length ? 'Pode haver outros' : none}: ${why}`]),
   ])
+}
+function settled(given, named) {
+  const items = (Array.isArray(given?.items) ? given.items : []).filter((one) => SETTLED.includes(one.state))
+  return items.length ? [block(`Achados resolvidos ou que não impedem (${items.length})`, items.map((one) => finding(one, named)))] : []
+}
+
+function finding(one, named) {
+  const name = named(one.key ?? one.id ?? 'sem nome'), blocks = (value) => `impede: ${isNone(value) ? NONE : yes(value)}`
+  const declares = (items, show) => (Array.isArray(items) ? items.length ? items.map(show) : ['a lista veio vazia'] : [NONE])
+  return { text: [name, one.severity, code(one.state ?? 'unknown')].filter(Boolean).join(', '), ...from(one), detail: detail(`finding ${one.key ?? one.id}`, `Detalhes de ${name}`, [
+    said('Estado calculado', one.state, code), said('Por quê', one.why, code), said('Gravidade', one.severity), said('Impede', one.blocking, yes),
+    said('Levantado por', one.origin), said('Avaliado por último por', one.by), said('Revisão avaliada', one.about, short),
+    { text: 'O que cada parecer declarou', list: declares(one.declared, (said) => `${said.by ?? 'parecer não informado'}: ${isNone(said.status) ? NONE : word('declared', said.status)}, ${blocks(said.blocking)}`) },
+    { text: 'Correções que respondem a ele', list: declares(one.answers, (said) => `${said.by ?? 'relato não informado'}: ${isNone(said.proposal) ? NONE : word('declared', said.proposal)}`) },
+    ...(one.divergent === true ? ['O que foi declarado é diferente do que foi calculado'] : [])]) }
 }
 
 /** `apart`: those that the answer left out to be shorter. They ended, and are still operations of this work. */
@@ -665,10 +788,66 @@ function operations(given, none, view, apart) {
       ...(one.observed_now ? [`agora: ${one.observed_now.liveness ? code(one.observed_now.liveness) : code(one.observed_now.answer)}`] : []),
       ...(one.superseded_by ? [`superada por ${one.superseded_by}`] : []),
     ].join('; '),
+    detail: detail(`detail ${one.id}`, `Detalhes de ${one.id}`, [...operation(one), ...superseding(one), ...sinceThen(one), asking(one.id, view)]),
     operation: one.id,
   }))
-  if (out) items.push(`${out === 1 ? 'Mais 1 terminada, que' : `Mais ${out} terminadas, que`} a resposta deixou de fora por tamanho`)
+  if (out) items.push({ text: `${out === 1 ? 'Mais 1 terminada, que' : `Mais ${out} terminadas, que`} a resposta deixou de fora por tamanho`, list: Array.isArray(apart) ? apart.map((id) => ({ absent: String(id) })) : [] })
   return block(`Operações (${given.items.length + (Number(out) || 0)})`, items.length ? items : ['Nenhuma operação registrada para este trabalho'])
+}
+
+const asking = (id, view) => offered('Comando desta operação', copied(id) && command('workflow.operation@1', id, { profile: view.association?.profile, folders: view.folders }))
+/** Asked, launched and observed side by side. */
+const beside = (label, { requested, launched, observed } = {}) => `${label}: ${[said('pedido', requested), said('lançado', launched), said('observado', observed)].join('; ')}`
+/** What is recorded of an operation. Each dimension has its own line, and none of them says anything of another. */
+function operation(one) {
+  const { recorded = {}, acts_as: acts = {} } = one
+  return [
+    said('O que foi pedido', one.purpose, code), said('Capacidade', one.capability), said('Papel', one.role, by('role')), said('Relatos esperados', one.expects, by('type')), said('Partiu da revisão', one.started_from, short),
+    beside('Modelo', one.model), beside('Agente', one.runtime),
+    ...(one.runtime?.session_read_as ? [`A sessão foi lida como de ${one.runtime.session_read_as}. Isso não prova que agente rodou`] : []),
+    `Perfil do agente: ${[said('esperado', acts.expected), said('observado', acts.observed), said('resultado', acts.status, by('agent'))].join('; ')}`,
+    said('Estado registrado', one.recorded_state, code), said('Worker', recorded.worker, by('worker')),
+    `O que o worker alegou: ${isNone(recorded.claimed) ? NONE : `${word('claimed', recorded.claimed)}. É uma alegação, e não uma prova`}`,
+    said('Entrega', recorded.delivery, by('delivery')), said('Objetivo', recorded.objective, by('objective')), said('Conformidade', recorded.compliance, by('compliance')),
+    ...(one.recorded_state === 'failed' || recorded.claimed === 'failed' ? ['Motivo da falha: motivo não informado'] : []),
+  ]
+}
+/** What only a context calculates. */
+const superseding = (one) => [
+  ...(one.superseded_by ? [`Superada por ${one.superseded_by}`] : []),
+  ...(Array.isArray(one.not_superseded_by) ? one.not_superseded_by : []).map(({ operation, why }) => `Não é superada por ${operation ?? 'uma operação não informada'}: ${isNone(why) ? 'motivo não informado' : code(why)}`),
+  ...(one.superseded_by || one.not_superseded_by?.length ? [] : ['Superação: não informada'])]
+const sinceThen = (one) => [
+  { text: 'Publicado pelo mesmo papel depois do início. Isso não diz que foi esta operação que entregou', list: Array.isArray(one.published_since)
+    ? one.published_since.length ? one.published_since.map(({ ref, type }) => `${ref ?? 'sem referência'}: ${isNone(type) ? 'tipo não informado' : word('type', type)}`) : ['nada, na resposta'] : [NONE] },
+  ...(one.observed_now ? [`Observado agora: ${code(one.observed_now.answer ?? 'unknown')}; ${said('execução', one.observed_now.liveness, code)}; ${said('o worker alega', one.observed_now.claimed, by('claimed'))}`] : ['Observado agora: não informado'])]
+
+/** Whether the record of an operation is of the work in sight. Another number is of it only if the context says which issue or PR it is. */
+function isOfWork(record, view, result) {
+  const { target, profile } = view.association, repository = /^(.+)#\d+$/.exec(target)?.[1]
+  const here = ['issue', 'pr'].map((one) => result.work?.[one]?.number).filter((one) => one !== undefined).map((one) => `${repository}#${one}`)
+  return record.profile === profile && (!result.domain || record.domain === result.domain)
+    && (record.target === target || (!isNone(record.unit_id) && record.unit_id === result.work_unit) || (repository !== undefined && here.includes(record.target)))
+}
+/**
+ * One operation that the answer left out, as the journal has it: `{ items }`, or `{ wrong }` if there is nothing to open. What only a context
+ * calculates was not read here, and nothing takes its place.
+ */
+export function leftOut(found, id, view) {
+  if (found.kind !== 'answer') return { wrong: `${id} não foi aberta: a consulta à operação não terminou` }
+  if (found.answer.status !== 'ok') return { wrong: `${id} não foi aberta: ${codes(found.answer).map(code).join(', ') || code(found.answer.status)}` }
+  const record = found.answer.result, result = view.last?.answer.result ?? {}
+  if (record.operation_id !== id) return { wrong: `${id} não foi aberta: a resposta é de outra operação` }
+  if (!isOfWork(record, view, result)) return { wrong: `${id} não foi aberta: ela é de outro trabalho, ou não se sabe de qual` }
+  const asked = record.expectation ?? {}, seen = record.observation ?? null, of = (name) => (seen ? seen[name]?.status : 'not_observed')
+  const ran = asked.execution ?? {}, session = seen?.session ?? {}
+  const one = {
+    purpose: asked.purpose, capability: record.capability, role: asked.role, expects: asked.reports, started_from: asked.snapshot?.head, recorded_state: record.state,
+    model: { ...ran.model, observed: session.models }, runtime: { ...ran.runtime, observed: null },
+    acts_as: { expected: asked.profiles, observed: session.profiles, status: seen ? seen.compatibility?.status : 'not_observed' },
+    recorded: { worker: of('worker'), claimed: seen?.worker?.claimed, delivery: of('delivery'), objective: of('objective'), compliance: of('compliance') } }
+  return { items: block('', [`O que o journal gravou, lido às ${time(found.at)}`, ...operation(one), 'Superação: não lida aqui', 'Publicações depois do início: não lidas aqui', 'Observado agora: não lido aqui',
+    { text: 'Eventos', list: events(found).slice(1) }, asking(id, view)]).items }
 }
 
 function unknown(result) {

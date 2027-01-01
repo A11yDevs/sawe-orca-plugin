@@ -129,7 +129,8 @@ test('E-13: the whole context', async () => {
   const { id, asked, told, text } = await context('findings')
   assert.equal(id, 'E-13')
   assert.deepEqual(asked, ['whoami', 'describe', 'context'])
-  assert.deepEqual(told.map((one) => one.title.replace(/ \(.*/, '')), ['Próximo passo', 'Impedimentos', 'Achados em aberto', 'Operações', 'Relatos deste trabalho', 'Ações', 'O que não se sabe'])
+  assert.deepEqual(told.map((one) => one.title.replace(/ \(.*/, '')), ['Próximo passo', 'Impedimentos', 'Resumo do trabalho', 'Achados em aberto', 'Achados resolvidos ou que não impedem',
+    'Operações', 'Relatos deste trabalho', 'Ações', 'Publicações', 'Para copiar', 'O que não se sabe'])
   assert.match(text, /# Achados em aberto \(1\)\nRV-01, P1, corrigido, falta reavaliar/)
   assert.match(text, /achados sem solução \(findings_unresolved\)\. Precisa de: uma correção/)
 })
@@ -191,7 +192,7 @@ test('operations: what was recorded, what is seen now and what took its place', 
   const pending = await context('pending'), gone = await context('superseded')
   assert.match(pending.text, /# Operações \(1\)\nimplementação \(implementation\); despachada \(submitted\); agora: em execução/)
   assert.match(gone.text, /terminou, sem prova do efeito \(worker_completed\).*superada por op_0+2/)
-  assert.equal(pending.told[3].items[0].operation, 'op_00000000000000000000000000000001')
+  assert.equal(pending.told.find((one) => /^Operações/.test(one.title)).items[0].operation, 'op_00000000000000000000000000000001')
   const told = events(good(recorded('operation')))
   assert.match(told.join(), /Estado: despachada.*adopted/)
 })

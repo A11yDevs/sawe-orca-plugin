@@ -215,6 +215,34 @@ def test_the_document_example(shelf):
     assert shelf.plan("documents-limit", "report", goal="validated", max_depth=1)["details"]["status"] == "search_limit"
 
 
+def test_what_did_not_take_the_place_of_another_and_the_checks_that_did_not_pass(desk):
+    desk.proves("2026-01-01 10:00:00")  # before the one that fails
+    desk.fails()
+    desk.declares({"panel": PANEL})
+    desk.pull.checks = [{"name": name, "status": "COMPLETED", "conclusion": how, "detailsUrl": f"https://ci.example/{name}"}
+                        for name, how in (("tests", "FAILURE"), ("docs", "FAILURE"), ("lint", "SUCCESS"))]
+    found = desk.context("not-superseded")
+    assert any(one.get("not_superseded_by") for one in found["operations"]["items"])
+    assert found["now"]["checks"]
+
+
+def test_an_answer_that_left_operations_out(desk):
+    for _ in range(6):
+        desk.proves()
+    desk.declares({"panel": PANEL})
+    left = desk.context("reduced")["reduced"]["operations"]
+    assert desk.write("operation-left-out", "workflow.operation@1", {"operation": left[0]})[1]["result"]["state"] == "committed"
+    assert desk.write("operation-unknown", "workflow.operation@1", {"operation": "op_" + "f" * 32})[1]["error"]["code"] == "UNKNOWN_OPERATION"
+
+
+def test_the_operations_of_the_document_example(shelf):
+    shelf.fails()
+    shelf.proves()
+    shelf.declares({"panel": PLANS}, planning="documents.planning@1")
+    found = shelf.context("documents-operations", "report")
+    assert len(found["operations"]["items"]) == 2 and found["records"]
+
+
 def test_the_diagnosis(desk):
     assert desk.write("diagnose", "host.diagnose@1")[1]["status"] == "ok"
 

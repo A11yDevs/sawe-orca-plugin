@@ -1,8 +1,9 @@
 // The page. What comes from an answer goes in as text, never as HTML or as a link: somebody else may have written it.
 import { adds, before as beforehand, isOf, keyOf, situation, whole } from './flow.js'
 import { all, FOLLOWED, groupOf, GROUPS, nameOf, ordered, toRead } from './list.js'
+import { address } from './out.js'
 import { inTurns, watch } from './signals.js'
-import { about, age, blocks, called, covered, events, foreseen, GROUP, inShort, planned, report, saved, signals, time, waiting } from './told.js'
+import { about, age, blocks, called, covered, events, foreseen, GROUP, inShort, leftOut, planned, report, saved, signals, time, waiting } from './told.js'
 
 const { orca } = window
 const at = (id) => document.getElementById(id)
@@ -17,6 +18,8 @@ let view = null, looking = false, wanted = null // `wanted`: what takes the focu
 let shown = null // when what is in sight was read
 let offered = null // the options in sight, which have the name of the workspace too
 const plans = new Map() // what was asked to be foreseen in each place, while the panel is open
+const opened = new Set() // the details that are open, by their keys, in the place in sight
+const left = new Map() // what was read there of each operation that the answer left out
 let drawnPlan = '' // what is in sight of it
 let before = '' // the work that is being changed for another: its repository serves the next one
 
@@ -75,8 +78,8 @@ function drawPlan() {
 }
 
 /** `of`: the view in which it is shown. What is chosen in it is not for another one. */
-function item(one, of) {
-  const made = el('li')
+function item(given, of) {
+  const made = el('li'), one = typeof given === 'string' ? { text: given } : given
   if (one.old) made.className = 'old'
   if (one.warning) made.append(el('strong', { textContent: 'Atenção: ' }))
   if (one.choose) {
@@ -90,7 +93,15 @@ function item(one, of) {
   }
   if (one.text) made.append(el(one.strong ? 'strong' : 'span', { textContent: one.text }))
   if (one.quote) made.append(el('blockquote', { textContent: `Citação: “${one.quote}”` }))
-  if (one.list?.length) made.append(el('ul', {}, ...one.list.map((text) => el('li', { textContent: text }))))
+  if (one.list?.length) made.append(el('ul', {}, ...one.list.map((other) => item(other, of))))
+  if (one.open) made.append(...(one.text ? [el('br')] : []), keyed(`open ${one.open.url}`, el('button', { type: 'button', textContent: one.open.label, onclick: () => visit(one.open.url) })))
+  if (one.copy) {
+    const text = el('code', { textContent: one.copy.text })
+    made.append(`${one.copy.label}: `, text, ' ', keyed(`copy ${one.copy.label} ${one.copy.text}`, el('button', { type: 'button', textContent: `Copiar: ${one.copy.label.toLowerCase()}`, onclick: () => copy(one.copy, text) })))
+  }
+  if (one.detail) made.append(...(one.text ? [el('br')] : []), ...unfolds(one.detail, of))
+  if (one.absent) made.append(...(left.has(one.absent) ? unfolds({ key: `left ${one.absent}`, label: `Detalhes de ${one.absent}`, items: left.get(one.absent) }, of)
+    : [keyed(`left ${one.absent}`, el('button', { type: 'button', textContent: `Abrir ${one.absent} (faz uma consulta)`, onclick: () => bring(one.absent) }))]))
   if (one.operation) {
     const list = el('ul', { hidden: true })
     const button = el('button', { type: 'button', textContent: `Eventos de ${one.operation}` })
@@ -100,6 +111,79 @@ function item(one, of) {
     made.append(el('br'), button, list)
   }
   return made
+}
+
+const keyed = (key, button) => {
+  button.dataset.key = key
+  return button
+}
+const byKey = (key) => [...document.querySelectorAll('[data-key]')].find((one) => one.dataset.key === key)
+
+/** What is known of an item, behind a button. Opening it takes the focus there, and closing it brings the focus back. */
+function unfolds({ key, label, items }, of) {
+  const toggle = keyed(key, el('button', { type: 'button', textContent: label, onclick: () => turn(!opened.has(key)) }))
+  const body = keyed(`in ${key}`, el('div', { className: 'detail', tabIndex: -1 }, el('ul', {}, ...items.map((one) => item(one, of))),
+    keyed(`close ${key}`, el('button', { type: 'button', textContent: 'Fechar os detalhes', onclick: () => turn(false) }))))
+  const draw = () => {
+    body.hidden = !opened.has(key)
+    toggle.setAttribute('aria-expanded', String(opened.has(key)))
+  }
+  const turn = (on) => {
+    if (on) opened.add(key)
+    else opened.delete(key)
+    if (!on) toggle.focus() // before what has it goes away
+    draw()
+    if (on) body.focus()
+  }
+  body.setAttribute('role', 'group')
+  body.setAttribute('aria-label', label)
+  draw()
+  return [toggle, body]
+}
+
+/** An address goes to Orca only from a click, and Orca asks the person before it opens. */
+async function visit(url) {
+  const safe = address(url)
+  if (!safe) return say('Este endereço não tem a forma que o painel abre.')
+  try {
+    const { opened: is, reason } = await orca.shell.openExternal(safe)
+    say(is ? 'O Orca abriu o endereço.' : `O endereço não foi aberto${reason ? ` (${reason})` : ''}.`)
+  } catch (error) {
+    say(`O Orca não abriu o endereço (${error?.code ?? 'desconhecido'}).`)
+  }
+}
+
+/** Orca gives a page no Clipboard API: this is what it lets a click do. If it does not, the text is left selected. */
+function copy({ label, text }, shown) {
+  const field = el('textarea', { value: text, readOnly: true, className: 'copied' }), before = document.activeElement
+  document.body.append(field)
+  field.select()
+  let done = false
+  try {
+    done = document.execCommand('copy')
+  } catch {} // it is not there either
+  field.remove()
+  before?.focus()
+  if (done) return say(`${label}: copiado.`)
+  getSelection().selectAllChildren(shown)
+  say('O Orca não deixou copiar. O texto está selecionado: copie-o pelo teclado.')
+}
+
+/** An operation that the answer left out to be shorter. It is a query of its own, and only a click asks for it. */
+async function bring(id) {
+  const key = `left ${id}`
+  const went = await apart('Consultando a operação…', (query) => query('operation', { operation: id }), (found) => {
+    const told = leftOut(found, id, view), here = document.activeElement?.dataset?.key === key
+    if (told.wrong) return say(told.wrong)
+    left.set(id, told.items)
+    opened.add(key)
+    const button = byKey(key)
+    if (!button) return say('A operação não está mais à vista.')
+    button.replaceWith(...unfolds({ key, label: `Detalhes de ${id}`, items: told.items }))
+    if (here) byKey(`in ${key}`).focus()
+    say('Operação consultada.')
+  })
+  if (!went) say('Espere a consulta em andamento terminar.')
 }
 
 async function open(button, list, operation) {
@@ -215,7 +299,11 @@ function take(next, changing = '') {
     ages()
     return false
   }
-  if (view && keyOf(view) !== keyOf(next)) watching.leave()
+  if (view && keyOf(view) !== keyOf(next)) {
+    watching.leave()
+    opened.clear()
+    left.clear()
+  }
   view = next
   offered = null
   at('diagnosis').replaceChildren()
@@ -339,6 +427,8 @@ function go(next) {
   else watching.leave()
   place = next
   view = shown = offered = wanted = null
+  opened.clear()
+  left.clear()
   for (const one of ['diagnosis', 'told', 'about', 'works', 'list-wrong']) at(one).replaceChildren()
   for (const one of ['where', 'folders', 'coverage', 'filtered']) at(one).textContent = ''
   for (const one of ['work', 'follow', 'change', 'leave', 'choose-profile', 'choose-target', 'foreseen']) at(one).hidden = true

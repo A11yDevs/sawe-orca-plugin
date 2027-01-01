@@ -1,0 +1,8 @@
+{
+ "capability": "workflow.operation@1",
+ "error": {
+  "code": "UNKNOWN_OPERATION"
+ },
+ "protocol": 1,
+ "status": "error"
+}

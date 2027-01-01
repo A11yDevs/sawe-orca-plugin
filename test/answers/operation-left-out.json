@@ -1,0 +1,194 @@
+{
+ "capability": "workflow.operation@1",
+ "protocol": 1,
+ "result": {
+  "attempt": 0,
+  "authority_id": null,
+  "capability": "dispatch_developer",
+  "created_at": 1767225600,
+  "dispatch_id": "ctx_000000000001",
+  "domain": "software-development",
+  "events": [
+   {
+    "at": 1767225600,
+    "by": null,
+    "kind": "adopted"
+   },
+   {
+    "at": 1767225600,
+    "by": null,
+    "kind": "observed"
+   },
+   {
+    "at": 1767225600,
+    "by": null,
+    "kind": "worker_completed"
+   },
+   {
+    "at": 1767225600,
+    "by": null,
+    "kind": "committed"
+   }
+  ],
+  "executor": "orca",
+  "expectation": {
+   "capability": "dispatch_developer",
+   "configuration": {
+    "at": 1767225600,
+    "running": true
+   },
+   "effects": [
+    "head_advanced",
+    "report_published"
+   ],
+   "execution": {
+    "dispatch": "ctx_000000000001",
+    "host": "local",
+    "model": {
+     "launched": "provider/model-a",
+     "requested": "provider/model-a"
+    },
+    "run": "run_1",
+    "runtime": {
+     "launched": "opencode",
+     "requested": "opencode"
+    },
+    "task": "task_000000000001",
+    "worktree": "repo::/w/pr-1"
+   },
+   "findings": [],
+   "issue": null,
+   "pr": 999999,
+   "profiles": [
+    "developer"
+   ],
+   "purpose": "implementation",
+   "reports": [
+    "implementation-report"
+   ],
+   "role": "developer",
+   "snapshot": {
+    "base": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "source": "observed"
+   },
+   "started_at": 1767225600,
+   "work_unit": "A11yDevs/acessilia#pr999999",
+   "writes": true
+  },
+  "judged_by": "legacy",
+  "observation": {
+   "association": null,
+   "compatibility": {
+    "expected": [
+     "developer"
+    ],
+    "identity": "expected",
+    "observed": [
+     "developer"
+    ],
+    "status": "compatible"
+   },
+   "compliance": {
+    "checks": {
+     "model": "satisfied",
+     "profile": "satisfied",
+     "runtime": "satisfied"
+    },
+    "status": "compliant"
+   },
+   "delivery": {
+    "associated": [],
+    "confirmed": [
+     "00000000-0000-0000-0000-000000000001"
+    ],
+    "consistent": [],
+    "evidence": {
+     "00000000-0000-0000-0000-000000000001": {
+      "exclusive": true,
+      "published": true,
+      "succeeded": true,
+      "unedited": true
+     }
+    },
+    "proofs": [
+     {
+      "evidence": {
+       "exclusive": true,
+       "published": true,
+       "succeeded": true,
+       "unedited": true
+      },
+      "publication": {
+       "kind": "issue_comment",
+       "node": "IC_101",
+       "number": 101,
+       "pr": 999999,
+       "repository": "A11yDevs/acessilia",
+       "version": "14e84a16a8ae3c8a74f7778c6f927157e2d2dff5c424c1547fa310b2e32fece3"
+      },
+      "report": "00000000-0000-0000-0000-000000000001"
+     }
+    ],
+    "status": "confirmed"
+   },
+   "divergences": [],
+   "objective": {
+    "effects": {
+     "head_advanced": true,
+     "report_published": true
+    },
+    "missing": [],
+    "status": "proven"
+   },
+   "pr": 999999,
+   "session": {
+    "id": "ctx_000000000001",
+    "models": [
+     "provider/model-a"
+    ],
+    "profiles": [
+     "developer"
+    ],
+    "refusals": {}
+   },
+   "snapshots": {
+    "applies_to_current": true,
+    "current": {
+     "base": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "head": "cccccccccccccccccccccccccccccccccccccccc"
+    },
+    "delivered": {
+     "base": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "head": "cccccccccccccccccccccccccccccccccccccccc",
+     "source": "git"
+    },
+    "initial": {
+     "base": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "source": "observed"
+    }
+   },
+   "worker": {
+    "claimed": "succeeded",
+    "status": "ended"
+   }
+  },
+  "operation_id": "op_00000000000000000000000000000001",
+  "operation_key": "external:ctx_000000000001",
+  "origin": "external",
+  "parameters": "{}",
+  "profile": "p",
+  "receipt": null,
+  "resource": "orca/worktree/local:/w/pr-1",
+  "run_id": "run_1",
+  "state": "committed",
+  "target": "A11yDevs/acessilia#999999",
+  "task": "task_000000000001",
+  "unit_id": "A11yDevs/acessilia#pr999999",
+  "updated_at": 1767225600,
+  "worktree": "id:repo::/w/pr-1"
+ },
+ "resultType": "workflow.operation.output@1",
+ "status": "ok"
+}

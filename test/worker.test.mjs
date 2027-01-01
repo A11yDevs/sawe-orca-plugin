@@ -210,7 +210,8 @@ test('nothing in the plugin records, uses the network or reads HTML', () => {
   for (const name of readdirSync(root)) {
     const source = readFileSync(new URL(name, root), 'utf8')
     assert.doesNotMatch(source, /--mode|execute|(next|register|track|associate|reconcile)@1|sqlite|journal\.db/i, name)
-    assert.doesNotMatch(source, /innerHTML|insertAdjacentHTML|document\.write|\bfetch\(|XMLHttpRequest|WebSocket|shell:\s*true|https?:/i, name)
+    assert.doesNotMatch(source, /innerHTML|insertAdjacentHTML|document\.write|\bfetch\(|XMLHttpRequest|WebSocket|shell:\s*true/i, name)
+    assert.doesNotMatch(source, name === 'out.js' ? /http:|https:\/\/\w/i : /https?:/i, name) // that one says which addresses are not opened
   }
 })
 
