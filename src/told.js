@@ -807,10 +807,13 @@ function asking(id, view) {
   return [...(text ? [ONLY_READS] : []), offered('Comando desta operação', text)]
 }
 /** Asked, launched and observed side by side. */
-const beside = (label, { requested, launched, observed } = {}) => `${label}: ${[said('pedido', requested), said('lançado', launched), said('observado', observed)].join('; ')}`
+const beside = (label, one) => {
+  const { requested, launched, observed } = one ?? {}
+  return `${label}: ${[said('pedido', requested), said('lançado', launched), said('observado', observed)].join('; ')}`
+}
 /** What is recorded of an operation. Each dimension has its own line, and none of them says anything of another. */
 function operation(one) {
-  const { recorded = {}, acts_as: acts = {} } = one
+  const recorded = one.recorded ?? {}, acts = one.acts_as ?? {} // null is not informed, as what is not there
   return [
     said('O que foi pedido', one.purpose, code), said('Capacidade', one.capability), said('Papel', one.role, by('role')), said('Relatos esperados', one.expects, by('type')), said('Partiu da revisão', one.started_from, short),
     beside('Modelo', one.model), beside('Agente', one.runtime),

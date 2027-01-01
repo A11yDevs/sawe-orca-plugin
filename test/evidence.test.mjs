@@ -62,6 +62,12 @@ test('P4-07: an operation has a line for each dimension, and one that is missing
     ['not_superseded_by', 'Superação: não informada'], ['started_from', 'Partiu da revisão: não informado']]) assert.ok(without((one) => delete one[gone]).includes(text), gone)
   const empty = detailOf({ ...result, operations: { status: 'recorded', items: [{ id: 'x' }] } }, 'Operações')
   for (const label of ['Entrega', 'Objetivo', 'Conformidade', 'Worker', 'O que o worker alegou']) assert.ok(empty.includes(`${label}: não informado`), label)
+  // Null is not informed: what is beside it is still told, and nothing fails.
+  const nulls = without((one) => Object.assign(one, { recorded: null, acts_as: null, model: null, runtime: null }))
+  for (const label of ['Entrega', 'Objetivo', 'Conformidade', 'Worker', 'O que o worker alegou']) assert.ok(nulls.includes(`${label}: não informado`), label)
+  for (const line of ['Perfil do agente: esperado: não informado; observado: não informado; resultado: não informado', 'Modelo: pedido: não informado; lançado: não informado; observado: não informado',
+    'Agente: pedido: não informado; lançado: não informado; observado: não informado']) assert.ok(nulls.includes(line), line)
+  assert.ok(nulls.some((line) => /^O que foi pedido: implementação/.test(line)))
   // Nobody invents why an attempt failed.
   for (const change of [(one) => { one.recorded_state = 'failed' }, (one) => { one.recorded.claimed = 'failed' }]) assert.ok(without(change).includes('Motivo da falha: motivo não informado'))
   assert.ok(!told.some((line) => /Motivo da falha/.test(line)))

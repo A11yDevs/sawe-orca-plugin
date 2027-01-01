@@ -9,12 +9,14 @@ import { after, test } from 'node:test'
 import { STATES } from '../src/list.js'
 import { ask, bases, locate, tools } from '../src/sawe.mjs'
 import { situation, supportOf } from '../src/flow.js'
-import { blocks, events, known, translated } from '../src/told.js'
+import { blocks, events, foreseen, known, planned, translated } from '../src/told.js'
 import { about, of, orcaOf } from './orca.mjs'
 
 const { SAWE_REPO: repo, SAWE_PYTHON: python } = process.env
 const skip = repo && python ? false : 'SAWE_REPO and SAWE_PYTHON were not given'
 if (skip && process.env.SAWE_REQUIRE) throw new Error(skip)
+// The published 1.4.0 is also supported: what it does not tell is said not to be known, and nothing fails.
+const older = !skip && execFileSync(python, ['-c', 'import importlib.metadata as m; print(m.version("sawe-engine"))'], { encoding: 'utf8' }).startsWith('1.4.')
 const folder = mkdtempSync(join(tmpdir(), 'sawe-panel-'))
 after(() => rmSync(folder, { recursive: true, force: true }))
 const example = join(folder, 'documents'), state = join(folder, 'state'), program = join(folder, 'bin-sawe')
@@ -30,9 +32,11 @@ test('the consumer panel is recognized and reads a context, and nothing is creat
   assert.equal(tools(locate({ sawe: program }).path).opa, true, 'this test needs opa in the PATH')
   const who = await query('host.whoami@1')
   assert.deepEqual([who.answer.result.recognized, who.answer.result.consumer, who.answer.result.assurance], [true, 'panel', 'declared'])
-  assert.equal(supportOf(await query('reflect.describe@1', { capability: 'workflow.context@1' })), 'yes') // although the profile does not list it
-  const { now } = (await query('workflow.context@1', { ...report, stages: true })).answer.result
-  assert.deepEqual([now.stages.path, now.stages.actions.map((one) => one.action)], [null, ['extract', 'validate', 'correct', 'decide_export']])
+  assert.equal(supportOf(await query('reflect.describe@1', { capability: 'workflow.context@1' })), older ? 'no' : 'yes') // although the profile does not list it
+  if (!older) {
+    const { now } = (await query('workflow.context@1', { ...report, stages: true })).answer.result
+    assert.deepEqual([now.stages.path, now.stages.actions.map((one) => one.action)], [null, ['extract', 'validate', 'correct', 'decide_export']])
+  }
   assert.equal((await query('workflow.plan@1', { target: 'report' })).answer.error.code, 'UNKNOWN_CAPABILITY')
   const { answer } = await query('workflow.context@1', report)
   assert.deepEqual([answer.status, answer.result.now], ['ok', { next: 'extract', next_kind: 'action' }])
@@ -104,7 +108,7 @@ test('P1-02 and P1-05: the options of a real installation, with a profile that i
   cpSync(one, join(profiles, 'acessilia-observe.json'))
   const alone = await page()
   assert.match(alone.text, /Usar o perfil acessilia-observe/)
-  assert.match(alone.text, /Não há journal em \S+journal\.db\. Confira/)
+  assert.match(alone.text, older ? /Esta versão da sawe não diz se o journal existe/ : /Não há journal em \S+journal\.db\. Confira/)
   assert.equal(existsSync(join(home, 'state')), false)
   writeFileSync(join(profiles, 'quebrado.json'), '{')
   const other = JSON.parse(readFileSync(one, 'utf8'))
@@ -118,4 +122,18 @@ test('P1-02 and P1-05: the options of a real installation, with a profile that i
   assert.doesNotMatch(text, /nenhuma operação/i)
   const view = await orca.view({}), { profile, target } = found.options[0]
   assert.deepEqual((await orca.associate({ ...of(view), profile, target })).association, { profile: 'acessilia-observe', target: 'A11yDevs/acessilia#1' })
+})
+
+test('Q10: a work in the whole panel, and what this sawe does not tell is said so', { skip }, async () => {
+  const orca = orcaOf({ sawe: program })
+  await orca.associate({ ...of(await orca.view({})), profile: 'documents', target: 'report' })
+  const found = await situation(await orca.view({}), async (read) => orca.ask({ ...about(await orca.view({})), read })), view = await orca.view({})
+  const parts = blocks(found, view), text = (title) => parts.find((one) => one.title === title)?.items.map((one) => one.text ?? one).join('\n')
+  assert.equal(found.result?.now.next, 'extract', JSON.stringify(found))
+  assert.match(text('Próximo passo'), /^Recomendação: extract/)
+  if (older) assert.equal(text('Fluxo do trabalho'), 'Esta sawe não informa as etapas. O resto do painel não depende disso')
+  else assert.equal(text('Fluxo do trabalho'), undefined)
+  // The profile does not list the plan, and the panel does not know that this is why.
+  const plan = foreseen(planned(null, await orca.ask({ ...about(await orca.view({})), read: 'plan' })), view.last).map((one) => one.text ?? one).join('\n')
+  assert.match(plan, /O painel não sabe qual dos dois \(UNKNOWN_CAPABILITY\)/)
 })
