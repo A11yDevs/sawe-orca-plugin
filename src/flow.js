@@ -22,6 +22,9 @@ export function checksOf(found) {
   return Array.isArray(checks) ? checks.filter((one) => one && typeof one === 'object') : null
 }
 
+/** Whether host.doctor@1 has something to add to a diagnosis: without an answer, or without opa, it would only fail again, and take as long. */
+export const adds = (diagnosis) => diagnosis.kind === 'answer' && checksOf(diagnosis)?.length > 0 && !checksOf(diagnosis).some((one) => one.check === 'opa' && one.ok === false)
+
 /** What went wrong in one query, or null. In this order: it did not end, it is not of the contract, and only then what it says. */
 export function failure(found) {
   if (found.kind !== 'answer') return { id: FAILED[found.kind] ?? 'E-10', codes: FAILED[found.kind] ? [] : [String(found.kind)] }

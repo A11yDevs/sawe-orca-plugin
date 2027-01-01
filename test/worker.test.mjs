@@ -303,6 +303,20 @@ test('P1-07: another workspace, another preference or a closed panel ends the op
   }
 })
 
+test('P1-07: a cancellation also ends the reading of the other workspaces, and then sawe is not asked', async () => {
+  rmSync(`${folder}/many.log`, { force: true })
+  const orca = plugin({ sawe: many })
+  orca.workspaces = Array.from({ length: 50 }, (_, n) => ({ id: n ? `n${n}` : 'w1', hostId: null }))
+  const view = await orca.view({}), closing = new AbortController(), { length } = orca.calls
+  const late = orca.options(of(view), { signal: closing.signal })
+  const reads = () => orca.calls.slice(length).filter((one) => one === 'storage.get').length
+  while (reads() < 5) await null
+  closing.abort()
+  assert.equal((await late).kind, 'cancelled')
+  assert.ok(reads() < 10, String(reads()))
+  assert.deepEqual(log(), [])
+})
+
 test('P1-08: what was shown in another generation is not recorded', async () => {
   const orca = plugin({ sawe: many }), shown = await orca.view({})
   await orca.options(of(shown))

@@ -131,10 +131,11 @@ export default function activate(orca) {
   })
 
   /** The works that the other workspaces of this machine already have. Their associations are only read. */
-  const elsewhere = async (id) => {
+  const elsewhere = async (id, until) => {
     const { workspaces, truncated } = await orca.host.call('workspace.list', {})
     const near = workspaces.filter((one) => one.id !== id && isHere(one)), associated = []
     for (const one of near.slice(0, MOST.workspaces)) {
+      if (until.aborted) break
       const { value } = await orca.host.call('storage.get', { key: slotOf(one.id) })
       if (value?.target == null) continue
       try {
@@ -152,7 +153,8 @@ export default function activate(orca) {
     if (!current(given)) return { kind: 'stale' }
     if (now.id === null || now.remote !== false || !now.folders || now.association) throw new Invalid('nothing to choose')
     return alone(signal, async (until) => {
-      const { associated, more } = await elsewhere(now.id)
+      const { associated, more } = await elsewhere(now.id, until)
+      if (until.aborted) return { kind: 'cancelled' }
       const { diagnosis, profiles } = await pending(async (name, profile, timeoutMs) => {
         try {
           return await ask({ program: now.program, path: now.path, folders: now.folders, profile, name, timeoutMs, signal: until })

@@ -384,6 +384,56 @@ try {
     await page.close()
   }
 
+  { // With a profile, doctor is asked only if the diagnosis left it something to say
+    const page = await opened()
+    const without = structuredClone(wrong)
+    without.details.checks.find((one) => one.check === 'opa').ok = false
+    for (const [diagnose, asked, says] of [[{ kind: 'timeout' }, 0, '1 a resolver'], [{ kind: 'foreign' }, 0, '1 a resolver'], [{ answer: without }, 0, '2 a resolver'],
+      [{ answer: answers.diagnose }, 1, '1 a resolver'], [{ answer: answers.diagnose }, 1, 'Já há uma consulta']]) {
+      await page.evaluate(([diagnose, busy]) => {
+        world.asked.length = 0
+        world.answer = { diagnose: { answer: undefined, place: { program: '/x/sawe', given: '', searched: [], others: [] }, ...diagnose }, ...(busy ? { doctor: { kind: 'busy' } } : {}) }
+      }, [diagnose, says.startsWith('Já')])
+      await page.click('#diagnose')
+      await page.waitForFunction((says) => document.getElementById('status').textContent.includes(says), says, { timeout: 5000 })
+      assert.equal(await page.evaluate(() => world.asked.filter((one) => one === 'doctor').length), asked, JSON.stringify(diagnose.kind))
+    }
+    await page.close()
+  }
+
+  { // Pressed twice, it looks once; and a view that comes late does not take the focus that is about to be given
+    const page = await opened()
+    await choosing(page)
+    await page.evaluate(() => {
+      const { request } = orca.plugin
+      window.views = 0
+      orca.plugin.request = async (name, input) => {
+        if (name === 'view') { views += 1; await new Promise((resolve) => setTimeout(resolve, 50)) }
+        return request(name, input)
+      }
+      document.getElementById('refresh').click()
+      document.getElementById('refresh').click()
+    })
+    await page.waitForTimeout(200)
+    assert.equal(await page.evaluate(() => views), 1)
+    await page.evaluate(() => {
+      const { request } = orca.plugin
+      orca.plugin.request = async (name, input) => {
+        const found = await request(name, input)
+        if (name === 'associate') {
+          const { generation } = world
+          orca.plugin.request = async (name, input) => (name === 'view' ? { ...found, generation: generation - 2 } : request(name, input))
+          world.fire()
+          await new Promise((resolve) => setTimeout(resolve, 100))
+        }
+        return found
+      }
+    })
+    await page.click('button[data-key="profile site"]')
+    await page.waitForFunction(() => document.activeElement.id === 'new-target', null, { timeout: 5000 })
+    await page.close()
+  }
+
   { // P1-17: the name of the workspace, in the three places, with another context and when only the name is another
     const page = await opened()
     const named = async (name, field) => {

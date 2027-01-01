@@ -8,11 +8,12 @@ export const MOST = Object.freeze({ profiles: 8, workspaces: 50, ms: 60_000 })
 export async function pending(query, now = Date.now) {
   const until = now() + MOST.ms
   const diagnosis = await query('host.diagnose@1', undefined, MOST.ms / 3)
-  const names = (checksOf(diagnosis) ?? []).filter((one) => one.ok === true && String(one.check).startsWith('profile:')).map((one) => one.check.slice('profile:'.length)).sort()
+  const names = [...new Set((checksOf(diagnosis) ?? []).filter((one) => one.ok === true && String(one.check).startsWith('profile:')).map((one) => one.check.slice('profile:'.length)))].sort()
   const profiles = names.map((profile) => ({ profile, asked: false, codes: [], targets: [] })), turns = profiles.slice(0, MOST.profiles)
   for (const [at, one] of turns.entries()) {
     // Each has its part of the time that is left: one that hangs does not take the turn of the others.
     const found = await query('workflow.status@1', one.profile, Math.max(1, Math.floor((until - now()) / (turns.length - at))))
+    if (found.kind === 'cancelled') break
     const told = found.answer?.result?.pending, wrong = failure(found), list = Array.isArray(told) ? told.map((row) => row?.target) : []
     one.asked = true
     one.targets = wrong ? [] : [...new Set(list.filter((target) => typeof target === 'string' && target.trim()))]
@@ -31,6 +32,7 @@ export function offers(associated, profiles) {
   }
   for (const one of associated) offer('associated', one.profile, one.target, one.workspace)
   for (const one of profiles) for (const target of one.targets) offer('pending', one.profile, target)
-  for (const one of profiles) offer('profile', one.profile, null)
+  // A file whose name is not one of a profile is told, and could never be associated.
+  for (const one of profiles) if (!one.codes.includes('invalid_params')) offer('profile', one.profile, null)
   return [...found.values()]
 }

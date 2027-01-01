@@ -359,7 +359,7 @@ def recheck(state: dict[str, Any]) -> None:
     """Um sim de instalar vale enquanto for verdade: as preferências podem ser as de outra cópia, ou ter mudado depois. O perfil é conferido adiante."""
     answers = state["answers"]
     # Depois do 13 o plugin já foi desligado; de N1 a N5, as preferências são as de teste.
-    if "13" in answers or ("N1" in answers and "N5" not in answers):
+    if "13" in answers or (state.get("testing") and "N5" not in answers):
         return
     values = expected(state)
     for name in ("I1", "I2", "I3"):
@@ -384,6 +384,9 @@ def run(state: dict[str, Any], script: list[dict[str, str]]) -> None:
         name = one["name"]
         of = len([x for x in script if x["name"][0] == name[0] or (name + x["name"]).isdigit()])
         kind = f"{'Instalar, passo' if name.startswith('I') else 'O que a 0.2.0 traz, passo'} {name[1:]} de {of}" if not name.isdigit() else f"Conferência {name} de {of}"
+        if name == "N1":  # quem parar aqui já pode ter trocado as preferências
+            state["testing"] = True
+            save(state)
         print(f"\n=== {kind}: {one['action']} ===\n\n{shown(one['todo'], values)}\n")
         right, lacks = checked(name, values, profile)
         while right is False:

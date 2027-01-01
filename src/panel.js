@@ -1,5 +1,5 @@
 // The page. What comes from an answer goes in as text, never as HTML or as a link: somebody else may have written it.
-import { before as beforehand, kept, OLD_MS, situation, whole } from './flow.js'
+import { adds, before as beforehand, kept, OLD_MS, situation, whole } from './flow.js'
 import { about, blocks, called, events, old, report, time } from './told.js'
 
 const { orca } = window
@@ -132,7 +132,8 @@ async function enter(next, { changing = '' } = {}) {
       where()
       if (renamed && offered) show(blocks(offered, view))
     }
-    return focus()
+    // An older one says nothing, and does not take the focus that a newer one is about to give.
+    return next.generation === view.generation ? focus() : undefined
   }
   view = next
   offered = null
@@ -214,8 +215,13 @@ async function look() {
 
 at('refresh').addEventListener('click', async () => {
   // What is known without asking sawe may have changed with nobody to tell: a sawe that was installed meanwhile, for one.
+  if (asking) return say('Já há uma consulta em andamento.')
   const mine = view
-  if (!mine || (!asking && beforehand(mine))) await look()
+  if (!mine || beforehand(mine)) {
+    busy(true)
+    await look()
+    if (mine === view) busy(false)
+  }
   if (mine && mine === view) await refresh()
 })
 at('diagnose').addEventListener('click', async () => {
@@ -231,9 +237,10 @@ at('diagnose').addEventListener('click', async () => {
     if (found.kind === 'stale') return await renew(mine)
     if (found.kind === 'busy') return say('Já há uma consulta em andamento.')
     // gh and Orca are asked about only with a profile.
-    const doctor = beforehand(mine) ? null : await asker(mine)('doctor')
+    const doctor = beforehand(mine) || !adds(found) ? null : await asker(mine)('doctor')
     if (mine !== view) return
     if (doctor?.kind === 'stale') return await renew(mine)
+    if (doctor?.kind === 'busy') return say('Já há uma consulta em andamento.')
     const told = report(found, doctor, mine)
     at('diagnosis').replaceChildren(...sections(told.blocks))
     say(`Diagnóstico terminado: ${told.wrong ? `${told.wrong} a resolver` : 'nada a resolver'}.`)

@@ -274,10 +274,18 @@ class Accept(Case):
 
     def test_while_the_settings_are_those_of_the_test_a_yes_of_before_stays(self):
         self.installed()  # the three fields are not those of the terminal
-        for more, asked in (({"N1": "sim"}, False), ({"N1": "sim", "N5": "sim"}, True), ({}, True)):
-            state = {"combination": {accept.PLUGIN: "0.0.1, abc"}, "answers": {"I2": {"answer": "sim"}, **{one: {"answer": value} for one, value in more.items()}}}
+        for more, asked in ((("N1",), False), (("N1", "N5"), True), ((), False)):
+            state = {"combination": {accept.PLUGIN: "0.0.1, abc"}, "answers": {"I2": {"answer": "sim"}, **{one: {"answer": "sim"} for one in more}}, "testing": True}
             accept.recheck(state)
             self.assertEqual("I2" not in state["answers"], asked, more)
+        state = {"combination": {accept.PLUGIN: "0.0.1, abc"}, "answers": {"I2": {"answer": "sim"}}}  # N1 was never shown
+        accept.recheck(state)
+        self.assertNotIn("I2", state["answers"])
+
+    def test_whoever_stops_in_the_first_step_of_the_test_may_have_changed_the_settings(self):
+        self.main(person=["demo", "A/B#1", *["sim"] * 3, "parar"])  # shown, and not answered
+        self.assertNotIn("N1", accept.load()["answers"])
+        self.assertTrue(accept.load()["testing"])
 
     def test_no_answer_is_no_yes(self):
         code, out = self.main(person=["demo", "A/B#1", *["não testei"] * 8, "", *["não testei"] * 12, "", "não testei"])
@@ -296,7 +304,7 @@ class Accept(Case):
     def test_a_yes_that_is_not_so_does_not_go_on(self):
         config, state = accept.bases()
         right = {"sawe": "/x", "config": config, "state": state}
-        self.main(person=["demo", "A/B#1", "sim", "sim", "sim", "parar"])
+        self.main(person=["demo", "A/B#1", "sim", "sim", "parar"])
         self.installed()  # as preferências foram para a versão de teste
         code, out = self.main(person=["demo", "A/B#1", "sim", "não testei", "não", "parar"])
         self.assertIn("O passo 2 de instalar tinha sim", out)

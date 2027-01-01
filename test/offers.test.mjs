@@ -48,6 +48,19 @@ test('a refusal, and an answer that is not whole, are told with their code', asy
   assert.deepEqual(profiles.map((one) => [one.codes, one.targets]), [[['UNKNOWN_CAPABILITY'], []], [['E-04'], []], [['E-04'], ['A/B#1']], [['invalid_params'], []]])
 })
 
+test('a name told twice is asked once, and one that is not of a profile is told and not offered', async () => {
+  const { asked, profiles } = await gathered(['a', 'com espaço', 'a'], { given: { 'com espaço': { kind: 'invalid_params' } } })
+  assert.equal(asked.length, 3)
+  assert.deepEqual(profiles.map((one) => one.codes), [[], ['invalid_params']])
+  assert.deepEqual(offers([], profiles).map((one) => one.profile), ['a'])
+})
+
+test('P1-07: once cancelled, no other profile is asked', async () => {
+  const { asked, profiles } = await gathered(['a', 'b', 'c'], { given: { a: { kind: 'cancelled' } } })
+  assert.equal(asked.length, 2)
+  assert.ok(profiles.every((one) => !one.asked))
+})
+
 test('D-P1-6: one option alone is still an option', () => {
-  assert.deepEqual(offers([], [{ profile: 'a', targets: [] }]), [{ kind: 'profile', profile: 'a', target: null, workspaces: [] }])
+  assert.deepEqual(offers([], [{ profile: 'a', codes: [], targets: [] }]), [{ kind: 'profile', profile: 'a', target: null, workspaces: [] }])
 })
