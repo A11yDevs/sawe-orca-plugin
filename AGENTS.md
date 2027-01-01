@@ -3,7 +3,8 @@
 An Orca panel that shows what [SAWE](https://github.com/A11yDevs/sawe) knows. The specification is `docs/specs/1.4.0/especificacao-painel.md` in SAWE, and its [AGENTS.md](https://github.com/A11yDevs/sawe/blob/main/AGENTS.md) says who decides, merges and releases.
 
 - It only reads. Never add a capability that records, `--mode`, a network call or a read of the journal.
-- `src/sawe.mjs` knows nothing of Orca. `src/worker.mjs` keeps the last reading of each context, says of which one each answer is, and runs two queries at a time at most; `src/signals.js` says when the page asks, `src/list.js` what is told of the works that a person follows, and in which order, and `src/offers.js` what a workspace without a work may be associated with. `src/flow.js` has the situations of the specification, `src/told.js` the words, and `src/panel.js` the page. None has a rule of the process, and an unknown code is shown as it came.
+- `src/sawe.mjs` knows nothing of Orca. `src/worker.mjs` keeps the last reading of each context, says of which one each answer is, and runs two queries at a time at most; `src/signals.js` says when the page asks, `src/list.js` what is told of the works that a person follows, and in which order, and `src/offers.js` what a workspace without a work may be associated with. `src/flow.js` has the situations of the specification, `src/told.js` the words, and `src/panel.js` the page. None has a rule of the process, and an unknown code is shown as it came. The names of stages, actions and facts are of the domain: they are translated, and decide nothing.
+- `workflow.context@1` is asked for `stages` only if `reflect.describe@1` shows that input, never by the version. `workflow.plan@1` is asked only by a click, and is shown apart: it is another reading, and a prediction.
 - Plain JavaScript, no runtime dependency, no build. Code in English; what a person reads in the panel, in Portuguese.
 - Ask after a signal, never in an interval or with the panel closed. A reading is kept by the context in which it was asked, and never on disk. Of `agent:read`, only the workspace and the state.
 - What comes from an answer goes in with `textContent`.
@@ -17,6 +18,6 @@ python3 tools/measure.py    # what the maintainer runs in a real Orca
 python3 tools/accept.py    # the acceptance, step by step: it reads docs/aceite.md
 ```
 
-Every reason and kind of event that SAWE declares has a phrase in `src/told.js`: `test/declared.py` takes them from the commit of the CI, and the contract test compares.
+Every reason, kind of event, name of the domain of software and code of a plan that SAWE declares has a phrase in `src/told.js`: `test/declared.py` takes them from the commit of the CI, and the contract test compares.
 
 `test/answers` is written by `tools/record_answers.py`, over the simulators of SAWE, and never by hand. `calls.json` is how many times GitHub is asked by one reading: `test/signals.test.mjs` uses it to measure an hour, which may not go over 500. The commit of SAWE is in the CI and in `tools/measure.py`: when one changes, change both and record again.

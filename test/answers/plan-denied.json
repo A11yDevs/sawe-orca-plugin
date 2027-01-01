@@ -1,0 +1,10 @@
+{
+ "capability": "workflow.plan@1",
+ "protocol": 1,
+ "reasons": [
+  {
+   "code": "UNSUPPORTED_CAPABILITY"
+  }
+ ],
+ "status": "denied"
+}

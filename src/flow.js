@@ -49,6 +49,22 @@ export function before(view) {
   return view.association ? null : { id: 'E-05' }
 }
 
+/** Whether that `sawe` takes `stages`, as it describes its own query, whatever its version is: `yes`, `no`, or `unknown` if it failed or is not understood. */
+export function supportOf(found) {
+  const given = failure(found) ? null : found.answer.result?.input?.schema?.properties
+  if (!given || typeof given !== 'object' || !Object.hasOwn(given, 'target')) return 'unknown'
+  return Object.hasOwn(given, 'stages') ? 'yes' : 'no'
+}
+/** Whether a context was refused only because it asked for the stages. No other error is this one. */
+export const refusesStages = ({ kind, answer }) => kind === 'answer' && answer.status !== 'ok'
+  && [...(answer.reasons ?? []), answer.error].some((one) => one?.code === 'INVALID_INPUT' && one.property === 'stages')
+
+/** The plan that an answer brings, also when it is not `ok`: then it is in the details. Null if there is none. */
+export function planOf(found) {
+  const told = found.kind === 'answer' ? found.answer.result ?? found.answer.details : null
+  return told && typeof told === 'object' && typeof told.status === 'string' ? told : null
+}
+
 export const NO_JOURNAL = 'there is no journal yet'
 /** The journal was looked for, and there is none: then an empty list of operations says nothing. */
 export const noJournalIn = (result) => result.sources?.journal?.why === NO_JOURNAL
@@ -107,13 +123,16 @@ export async function situation(view, ask, { brief = false } = {}) {
     if (stale) return null
     return { id: 'E-07', diagnosis, codes: wrong ? [...wrong.codes, ...(wrong.codes.length ? [] : [wrong.id])] : [], failed: wrong !== null, targets }
   }
-  const context = await query('context')
+  await query('describe') // the worker keeps what it says, and asks for the stages only if it knows that they are taken
+  if (stale) return null
+  let context = await query('context')
+  if (!stale && refusesStages(context)) context = await query('context') // the program is another: once more, and now without them
   if (stale) return null
   const wrong = failure(context)
   if (wrong) return wrong
   const { result } = context.answer
   const id = reading(result)
-  const found = { id, at: context.at, result }
+  const found = { id, at: context.at, result, stages: context.stages ?? 'unknown' }
   if (id === 'E-13' || brief) return found
   const doctor = await query('doctor')
   return stale ? null : { ...found, doctor }

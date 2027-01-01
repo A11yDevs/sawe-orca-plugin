@@ -2,7 +2,7 @@
 import { adds, before as beforehand, isOf, keyOf, situation, whole } from './flow.js'
 import { all, FOLLOWED, groupOf, GROUPS, nameOf, ordered, toRead } from './list.js'
 import { inTurns, watch } from './signals.js'
-import { about, age, blocks, called, covered, events, GROUP, inShort, report, saved, signals, time, waiting } from './told.js'
+import { about, age, blocks, called, covered, events, foreseen, GROUP, inShort, planned, report, saved, signals, time, waiting } from './told.js'
 
 const { orca } = window
 const at = (id) => document.getElementById(id)
@@ -14,8 +14,10 @@ const el = (tag, props = {}, ...children) => {
 // Where the person is: `workspace`, `list`, or one `work` of it. Each visit is another object, and what was asked for in one is not for the next.
 let place = { mode: 'workspace' }
 let view = null, looking = false, wanted = null // `wanted`: what takes the focus once it is in sight
-let shown = null // when what is in sight was read
+let shown = null // the reading that is in sight, which may be newer than the one that the worker keeps: `{ at, answer }`
 let offered = null // the options in sight, which have the name of the workspace too
+const plans = new Map() // what was asked to be foreseen in each place, while the panel is open
+let drawnPlan = '' // what is in sight of it
 let before = '' // the work that is being changed for another: its repository serves the next one
 
 const request = (name, input) => orca.plugin.request(name, input, { timeoutMs: 120_000 })
@@ -43,7 +45,7 @@ const current = () => (place.mode === 'work' ? request('work', { epoch: place.ep
 function busy() {
   const is = looking || (view !== null && watching.reading(keyOf(view)))
   // Not `disabled`, which would take the focus from the button.
-  for (const one of ['refresh', 'diagnose']) at(one).setAttribute('aria-disabled', String(is))
+  for (const one of ['refresh', 'diagnose', 'plan']) at(one).setAttribute('aria-disabled', String(is))
   const any = isList() && (asking !== null || (list !== null && list.works.some((one) => watching.reading(keyOfWork(one)))))
   at('read-all').setAttribute('aria-disabled', String(any))
   at('halt').setAttribute('aria-disabled', String(!any))
@@ -53,11 +55,23 @@ function busy() {
 /** The age goes on by itself, and asks nothing. */
 function ages() {
   if (isList()) return drawWorks()
-  const told = shown && age(shown), retry = view?.retry && Date.parse(view.retry) > Date.now() ? view.retry : null
+  drawPlan()
+  const told = shown && age(shown.at), retry = view?.retry && Date.parse(view.retry) > Date.now() ? view.retry : null
   at('when').textContent = told ? told.text : 'Ainda não lido'
   at('when').className = told?.old ? 'old' : ''
   at('retry').hidden = !retry
   at('retry').textContent = retry ? waiting(retry, watching.later() !== null) : ''
+}
+
+/** Apart from what there is: its own section, which another reading does not draw again. Only the words change, and the focus stays. */
+function drawPlan() {
+  const is = view?.context && view.last, one = is ? plans.get(keyOf(view)) : undefined
+  const items = is ? foreseen(one, shown) : [], told = JSON.stringify(items)
+  at('foreseen').hidden = !is
+  at('close-plan').hidden = !one
+  at('plan').textContent = one ? 'Ler o plano de novo (faz uma consulta)' : 'Ver o plano (faz uma consulta)'
+  if (told !== drawnPlan) at('foreseen-items').replaceChildren(...items.map((one) => item(one)))
+  drawnPlan = told
 }
 
 /** `of`: the view in which it is shown. What is chosen in it is not for another one. */
@@ -76,6 +90,7 @@ function item(one, of) {
   }
   if (one.text) made.append(el(one.strong ? 'strong' : 'span', { textContent: one.text }))
   if (one.quote) made.append(el('blockquote', { textContent: `Citação: “${one.quote}”` }))
+  if (one.list?.length) made.append(el('ul', {}, ...one.list.map((text) => el('li', { textContent: text }))))
   if (one.operation) {
     const list = el('ul', { hidden: true })
     const button = el('button', { type: 'button', textContent: `Eventos de ${one.operation}` })
@@ -181,7 +196,7 @@ function focus() {
 
 /** What is kept of this place, or nothing. */
 function present() {
-  shown = view.last?.at ?? null
+  shown = view.last ?? null
   recognize(view.last?.answer.result)
   show(saved(view))
   ages()
@@ -276,7 +291,7 @@ async function read({ key, view: mine }, signal) {
       return say(Date.parse(view.retry ?? '') > Date.now() ? 'A consulta falhou em outro painel.' : INTERRUPTED)
     }
     offered = found.id === 'E-05' ? found : null
-    shown = (found.result ? found.at : view.last?.at) ?? null
+    shown = found.result ? { at: found.at, answer: { result: found.result } } : view.last ?? null
     if (found.result) recognize(found.result)
     show(blocks(found, view))
     ages()
@@ -327,7 +342,7 @@ function go(next) {
   view = shown = offered = wanted = null
   for (const one of ['diagnosis', 'told', 'about', 'works', 'list-wrong']) at(one).replaceChildren()
   for (const one of ['where', 'folders', 'coverage', 'filtered']) at(one).textContent = ''
-  for (const one of ['work', 'follow', 'change', 'leave', 'choose-profile', 'choose-target']) at(one).hidden = true
+  for (const one of ['work', 'follow', 'change', 'leave', 'choose-profile', 'choose-target', 'foreseen']) at(one).hidden = true
   drawn.clear()
   list = null
   chosen = next.chosen ?? null
@@ -553,6 +568,30 @@ at('diagnose').addEventListener('click', async () => {
     at('diagnosis').replaceChildren(...sections(told.blocks))
     say(`Diagnóstico terminado: ${told.wrong ? `${told.wrong} a resolver` : 'nada a resolver'}.`)
   })
+})
+at('plan').addEventListener('click', async () => {
+  if (!view?.context) return
+  if (busy()) return say(ALREADY)
+  const mine = view, again = plans.has(keyOf(mine))
+  let closed = false // the person closed it meanwhile: what was on its way is thrown away too
+  await apart('Consultando o plano…', async (query) => {
+    const found = await query('plan')
+    closed = again && !plans.has(keyOf(mine))
+    if (!closed && isOf(found, mine)) plans.set(keyOf(mine), planned(plans.get(keyOf(mine)), found)) // also if the person is somewhere else by now
+    return found
+  }, () => {
+    if (closed) return
+    const { wrong } = plans.get(keyOf(mine)), here = document.activeElement === at('plan')
+    drawPlan()
+    if (here) at('foreseen-title').focus()
+    say(wrong ? 'O plano não pôde ser lido.' : 'Plano lido.')
+  })
+})
+at('close-plan').addEventListener('click', () => {
+  plans.delete(keyOf(view))
+  at('plan').focus() // before the button goes away
+  drawPlan()
+  say('Plano fechado.')
 })
 const changes = (profile, field, changing) => {
   wanted = field

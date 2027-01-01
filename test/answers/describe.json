@@ -1,0 +1,232 @@
+{
+ "capability": "reflect.describe@1",
+ "protocol": 1,
+ "result": {
+  "capability": {
+   "description": "What is known of one work.",
+   "descriptorVersion": 1,
+   "effects": {
+    "class": "query"
+   },
+   "examples": [
+    {
+     "compact": true,
+     "target": "EXAMPLE/REPO#1"
+    }
+   ],
+   "id": "workflow.context@1",
+   "inputType": "software-development.workflow.context.input@1",
+   "outputType": "workflow.context.output@1"
+  },
+  "input": {
+   "digest": "076481f89def5ab086a5490cb95e104c681fe60be6edc1d38254f8ba62ae017c",
+   "id": "software-development.workflow.context.input@1",
+   "schema": {
+    "additionalProperties": false,
+    "properties": {
+     "compact": {
+      "type": "boolean"
+     },
+     "stages": {
+      "type": "boolean"
+     },
+     "target": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "type": "object"
+   }
+  },
+  "output": {
+   "digest": "12b8c116c888190bffa643117904881241599696c6d15c70d238a6c7dd3bf4a4",
+   "id": "workflow.context.output@1",
+   "schema": {
+    "properties": {
+     "domain": {
+      "type": "string"
+     },
+     "gaps": {
+      "type": "array"
+     },
+     "now": {
+      "properties": {
+       "next": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "next_kind": {
+        "type": "string"
+       },
+       "stages": {
+        "additionalProperties": false,
+        "properties": {
+         "actions": {
+          "items": {
+           "additionalProperties": false,
+           "properties": {
+            "action": {
+             "type": "string"
+            },
+            "admitted": {
+             "type": [
+              "boolean",
+              "null"
+             ]
+            },
+            "because": {
+             "items": {
+              "additionalProperties": false,
+              "properties": {
+               "certain": {
+                "type": "boolean"
+               },
+               "reason": {
+                "type": "string"
+               }
+              },
+              "required": [
+               "reason",
+               "certain"
+              ],
+              "type": "object"
+             },
+             "type": "array"
+            },
+            "capability": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "human_only": {
+             "type": "boolean"
+            },
+            "stage": {
+             "type": "string"
+            },
+            "unmet": {
+             "items": {
+              "additionalProperties": false,
+              "properties": {
+               "expected": {
+                "type": "boolean"
+               },
+               "fact": {
+                "type": "string"
+               },
+               "found": {
+                "type": [
+                 "boolean",
+                 "null"
+                ]
+               }
+              },
+              "required": [
+               "fact",
+               "expected",
+               "found"
+              ],
+              "type": "object"
+             },
+             "type": "array"
+            }
+           },
+           "required": [
+            "action",
+            "stage",
+            "capability",
+            "human_only",
+            "admitted",
+            "unmet",
+            "because"
+           ],
+           "type": "object"
+          },
+          "type": "array"
+         },
+         "path": {
+          "items": {
+           "additionalProperties": false,
+           "properties": {
+            "missing": {
+             "type": [
+              "boolean",
+              "null"
+             ]
+            },
+            "report": {
+             "enum": [
+              "current",
+              "other",
+              "none",
+              "unknown"
+             ],
+             "type": "string"
+            },
+            "stage": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "stage",
+            "report",
+            "missing"
+           ],
+           "type": "object"
+          },
+          "type": [
+           "array",
+           "null"
+          ]
+         }
+        },
+        "required": [
+         "path",
+         "actions"
+        ],
+        "type": [
+         "object",
+         "null"
+        ]
+       }
+      },
+      "required": [
+       "next",
+       "next_kind"
+      ],
+      "type": "object"
+     },
+     "profile": {
+      "type": "string"
+     },
+     "snapshot": {
+      "type": "object"
+     },
+     "sources": {
+      "type": "object"
+     },
+     "work_unit": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "domain",
+     "work_unit",
+     "profile",
+     "now",
+     "snapshot",
+     "sources",
+     "gaps"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ "resultType": "reflect.described@1",
+ "status": "ok"
+}

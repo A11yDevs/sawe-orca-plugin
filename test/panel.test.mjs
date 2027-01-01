@@ -14,9 +14,10 @@ const at = '2026-01-01T12:00:00.000Z'
 const good = (answer) => ({ kind: 'answer', epoch: 'e', generation: 1, context: 'c1', at, answer })
 const known = good({ protocol: 1, status: 'ok', result: { recognized: true, consumer: 'panel' } })
 const checked = good({ status: 'blocked', details: { checks: [{ check: 'opa', ok: true }, { check: 'gh-auth', ok: false }] } })
-/** host.diagnose@1 of SAWE 1.4.0, as it was recorded, with what the test changes: a check by its name, or null to take it away. */
+/** host.diagnose@1 as SAWE 1.4.0 answers it: what was recorded, without the version and the `present` that 1.5.0 added, and with what the test changes: a check by its name, or null to take it away. */
 function installed(more = {}, rest = {}) {
   const answer = recorded('diagnose'), { checks } = answer.result
+  for (const one of checks) delete one.present
   for (const [check, one] of Object.entries(more)) {
     const at = checks.findIndex((given) => given.check === check)
     if (one === null) checks.splice(at, 1)
@@ -33,10 +34,10 @@ const options = ({ diagnosis = installed(), associated = [], profiles = [profile
 /** What came of it, the text of the page, and what was asked. */
 async function page(given, view = seen()) {
   const asked = []
-  const answers = { whoami: known, doctor: checked, diagnose: installed(), options: options(), ...given }
+  const answers = { whoami: known, doctor: checked, diagnose: installed(), describe: good(recorded('describe')), options: options(), ...given }
   const found = await situation(view, async (read) => (asked.push(read), answers[read]))
   const told = found && blocks(found, view)
-  return { id: found?.id, asked, told, text: told?.flatMap((one) => [`# ${one.title}`, ...one.items.flatMap((item) => [item.button, item.text, item.quote && `> ${item.quote}`]).filter(Boolean)]).join('\n') }
+  return { id: found?.id, asked, told, text: told?.flatMap((one) => [`# ${one.title}`, ...one.items.flatMap((item) => [item.button, item.text, item.quote && `> ${item.quote}`, ...(item.list ?? []).map((one) => `  ${one}`)]).filter(Boolean)]).join('\n') }
 }
 const context = (name, view) => page({ context: good(recorded(name)) }, view)
 
@@ -95,7 +96,7 @@ test('a work told by its number: the repository of the one before serves, and wi
 
 test('E-11: GitHub was not read, and nothing is recommended', async () => {
   const { id, asked, text } = await context('github-unread')
-  assert.deepEqual([id, asked], ['E-11', ['whoami', 'context', 'doctor']])
+  assert.deepEqual([id, asked], ['E-11', ['whoami', 'describe', 'context', 'doctor']])
   assert.match(text, /Não há próximo passo[^]*Fonte GitHub: não lida[^]*falhou: gh-auth/)
   assert.match(text, /Não se sabe se há achados/)
   assert.match(text, /Há uma razão que a resposta não traz/)
@@ -127,8 +128,8 @@ test('two findings of the same name are told apart by the review that raised the
 test('E-13: the whole context', async () => {
   const { id, asked, told, text } = await context('findings')
   assert.equal(id, 'E-13')
-  assert.deepEqual(asked, ['whoami', 'context'])
-  assert.deepEqual(told.map((one) => one.title.replace(/ \(.*/, '')), ['Próximo passo', 'Impedimentos', 'Achados em aberto', 'Operações', 'O que não se sabe'])
+  assert.deepEqual(asked, ['whoami', 'describe', 'context'])
+  assert.deepEqual(told.map((one) => one.title.replace(/ \(.*/, '')), ['Próximo passo', 'Impedimentos', 'Achados em aberto', 'Operações', 'Relatos deste trabalho', 'Ações', 'O que não se sabe'])
   assert.match(text, /# Achados em aberto \(1\)\nRV-01, P1, corrigido, falta reavaliar/)
   assert.match(text, /achados sem solução \(findings_unresolved\)\. Precisa de: uma correção/)
 })

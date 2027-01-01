@@ -13,7 +13,7 @@ A sua sawe, os seus perfis e o seu journal não são lidos nem mudados: a de tes
 preferências do plugin forem outras. A única exceção é o arquivo que você indicar em --perfil, que é copiado. Para desfazer, apague PASTA.
 
 A medida chama só a CLI do Orca: version, plugin validate, plugin dev load, plugin dev request, plugin open e plugin dev unload.
-O plugin roda a sawe com cinco consultas possíveis e nenhum registro; esta medida usa três. Cada contexto pergunta ao GitHub e ao Orca.
+O plugin roda a sawe com oito consultas possíveis e nenhum registro; esta medida usa três. Cada contexto pergunta ao GitHub e ao Orca.
 O worker roda com os privilégios da sua conta: não é isolamento, e o Orca pede a sua aprovação.
 
 O relatório tem sim e não, tempos, códigos, versões e nomes de variáveis: nenhum valor, caminho, conta, repositório ou branch. O
@@ -36,7 +36,7 @@ from pathlib import Path
 from typing import Any
 
 FOLDER, KEY = Path(__file__).resolve().parent.parent, "local.sawe"
-SAWE = "68082610d55ff639a01c2dc261ba6b219172235a"  # main after E2-b; the CI has the same
+SAWE = "5b1c9d5fcfba95d992a7e72520ad864837c022bb"  # of 1.5.0, with the stages and the addresses (SAWE PR 213); the CI has the same
 PROFILE, REPOSITORY = "acessilia-observe", "A11yDevs/acessilia"
 MARK = f"{SAWE} 2"  # o número muda quando a preparação muda
 PROFILES = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*\.json")

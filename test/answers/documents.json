@@ -1,0 +1,142 @@
+{
+ "capability": "workflow.context@1",
+ "protocol": 1,
+ "result": {
+  "decisions": [],
+  "domain": "documents-demo",
+  "findings": {
+   "counts": {
+    "open": 0,
+    "revalidate": 0,
+    "unknown": 0
+   },
+   "items": []
+  },
+  "gaps": [
+   {
+    "needs": "the id of the execution",
+    "what": "unregistered_operations",
+    "why": "not_searched"
+   },
+   {
+    "needs": "human",
+    "what": "decisions_outside_the_sources",
+    "why": "not_readable"
+   }
+  ],
+  "goal": {
+   "name": "accessible_export",
+   "proven": false
+  },
+  "now": {
+   "next": "extract",
+   "next_kind": "action",
+   "stages": {
+    "actions": [
+     {
+      "action": "extract",
+      "admitted": true,
+      "because": [],
+      "capability": "extract_structure",
+      "human_only": false,
+      "stage": "extract",
+      "unmet": []
+     },
+     {
+      "action": "validate",
+      "admitted": false,
+      "because": [],
+      "capability": "validate_structure",
+      "human_only": false,
+      "stage": "validate",
+      "unmet": [
+       {
+        "expected": true,
+        "fact": "structure_available",
+        "found": false
+       }
+      ]
+     },
+     {
+      "action": "correct",
+      "admitted": false,
+      "because": [],
+      "capability": "correct_structure",
+      "human_only": false,
+      "stage": "correct",
+      "unmet": [
+       {
+        "expected": true,
+        "fact": "validated",
+        "found": false
+       },
+       {
+        "expected": true,
+        "fact": "findings_open",
+        "found": null
+       }
+      ]
+     },
+     {
+      "action": "decide_export",
+      "admitted": false,
+      "because": [],
+      "capability": "export_document",
+      "human_only": true,
+      "stage": "decide_export",
+      "unmet": [
+       {
+        "expected": true,
+        "fact": "validated",
+        "found": false
+       },
+       {
+        "expected": false,
+        "fact": "findings_open",
+        "found": null
+       }
+      ]
+     }
+    ],
+    "path": null
+   }
+  },
+  "operations": {
+   "items": [],
+   "status": "none_recorded"
+  },
+  "profile": "documents",
+  "records": [],
+  "resources": [
+   {
+    "answer": "found",
+    "id": "report",
+    "kind": "document"
+   }
+  ],
+  "snapshot": {
+   "source": "b090d7f5b2db483fb0a4de86ab515f380e2636b57708e041a24476d46617c76a",
+   "structure": null
+  },
+  "sources": {
+   "executor": {
+    "status": "not_consulted",
+    "why": "no operation is open"
+   },
+   "journal": {
+    "at": "2026-01-01T00:00:00Z",
+    "scope": "all of it, at one moment",
+    "status": "read",
+    "why": "there is no journal yet"
+   },
+   "library": {
+    "at": "2026-01-01T00:00:00Z",
+    "scope": "this document only",
+    "status": "read"
+   }
+  },
+  "work_unit": "report"
+ },
+ "resultType": "workflow.context.output@1",
+ "status": "ok"
+}

@@ -1,0 +1,222 @@
+{
+ "capability": "workflow.plan@1",
+ "details": {
+  "actions": [
+   {
+    "capability": "extract_structure",
+    "contract": null,
+    "human_only": false,
+    "name": "extract",
+    "stage": "extract"
+   },
+   {
+    "capability": "validate_structure",
+    "contract": null,
+    "human_only": false,
+    "name": "validate",
+    "stage": "validate"
+   },
+   {
+    "capability": "correct_structure",
+    "contract": null,
+    "human_only": false,
+    "name": "correct",
+    "stage": "correct"
+   },
+   {
+    "capability": "export_document",
+    "contract": "documents.export@1",
+    "human_only": true,
+    "name": "decide_export",
+    "stage": "decide_export"
+   }
+  ],
+  "base": {
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+   "snapshot": {
+    "source": "b090d7f5b2db483fb0a4de86ab515f380e2636b57708e041a24476d46617c76a",
+    "structure": null
+   }
+  },
+  "blocked_at_snapshot": {},
+  "catalog": {
+   "id": "documents.planning",
+   "version": 1
+  },
+  "comparison": {
+   "propose": {
+    "kind": "action",
+    "label": "extract",
+    "transition": "extract"
+   },
+   "reasons": [
+    {
+     "code": "plan_not_conclusive",
+     "status": "abstain"
+    }
+   ],
+   "result": "abstain"
+  },
+  "coverage": {
+   "complete": true,
+   "gaps": []
+  },
+  "domain": "documents-demo",
+  "goal": {
+   "facts": {
+    "export_proven": true
+   },
+   "name": "accessible_export"
+  },
+  "limits": {
+   "max_depth": 8,
+   "max_states": 1000
+  },
+  "model": {
+   "domain_sha256": "1d58fe6bd3e9e4b80141f2933ff2e19a65f1e864160e2941568587fc363b40f0",
+   "ir": "sawe.planning-ir@1",
+   "problem_sha256": "849a403397a864f9204bab4c3014298342f6b8ce51347b550b850c0f782eca97"
+  },
+  "observation": {
+   "facts": {
+    "conflicting_operation_pending": false,
+    "export_proven": false,
+    "exported": false,
+    "findings_open": null,
+    "operation_outcome_unproven": false,
+    "source_available": true,
+    "structure_available": false,
+    "validated": false
+   }
+  },
+  "observation_basis": {
+   "domain": "documents-demo",
+   "facts": {
+    "conflicting_operation_pending": {
+     "sources": [
+      "journal"
+     ],
+     "value": false
+    },
+    "export_proven": {
+     "sources": [
+      "export",
+      "source",
+      "structure"
+     ],
+     "value": false
+    },
+    "exported": {
+     "sources": [
+      "export",
+      "source",
+      "structure"
+     ],
+     "value": false
+    },
+    "findings_open": {
+     "reasons": [
+      {
+       "code": "unknown",
+       "gap": "not established by what was read"
+      }
+     ],
+     "sources": [],
+     "value": null
+    },
+    "operation_outcome_unproven": {
+     "sources": [
+      "journal"
+     ],
+     "value": false
+    },
+    "source_available": {
+     "sources": [
+      "source"
+     ],
+     "value": true
+    },
+    "structure_available": {
+     "sources": [
+      "source",
+      "structure"
+     ],
+     "value": false
+    },
+    "validated": {
+     "sources": [
+      "source",
+      "structure",
+      "validation"
+     ],
+     "value": false
+    }
+   },
+   "operations": [],
+   "sources": [
+    {
+     "current": true,
+     "id": "source",
+     "kind": "artifact",
+     "revision": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+     "current": true,
+     "id": "structure",
+     "kind": "artifact",
+     "revision": "absent"
+    },
+    {
+     "current": true,
+     "id": "validation",
+     "kind": "artifact",
+     "revision": "absent"
+    },
+    {
+     "current": true,
+     "id": "export",
+     "kind": "artifact",
+     "revision": "absent"
+    },
+    {
+     "current": true,
+     "id": "journal",
+     "kind": "journal",
+     "revision": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+   ],
+   "work_unit": "report"
+  },
+  "pddl": {
+   "domain_sha256": "721209acbdce45a9c50517f2db3f285aa2e68f7ce5190d30e7e33b8c7f5ce5b5",
+   "problem_sha256": "6bc8b1daa82fa74c5ff4f56a4463892a30299e788031b566ee9febaf2e25f6da"
+  },
+  "profile": "documents",
+  "reasons": [
+   {
+    "code": "unknown_requirement",
+    "fact": "findings_open"
+   }
+  ],
+  "search": {
+   "exhausted": true,
+   "states": 3
+  },
+  "shadow": true,
+  "snapshot": {
+   "source": "b090d7f5b2db483fb0a4de86ab515f380e2636b57708e041a24476d46617c76a",
+   "structure": null
+  },
+  "status": "abstain",
+  "steps": [],
+  "work_unit": "report"
+ },
+ "detailsType": "workflow.plan.details@1",
+ "protocol": 1,
+ "reasons": [
+  {
+   "code": "unknown_requirement"
+  }
+ ],
+ "status": "unknown"
+}

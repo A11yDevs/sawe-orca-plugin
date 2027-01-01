@@ -29,6 +29,7 @@
   "now": {
    "next": null,
    "next_kind": "unknown",
+   "stages": null,
    "why": "no PR is known to deliver this"
   },
   "operations": {
@@ -86,7 +87,8 @@
     "quote": {
      "text": "An issue"
     },
-    "state": "OPEN"
+    "state": "OPEN",
+    "url": "https://github.com/A11yDevs/acessilia/issues/643"
    },
    "pr": null
   },

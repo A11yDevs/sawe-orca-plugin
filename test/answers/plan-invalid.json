@@ -1,0 +1,222 @@
+{
+ "capability": "workflow.plan@1",
+ "details": {
+  "base": null,
+  "catalog": {
+   "id": "dev.review-cycle",
+   "version": 2
+  },
+  "comparison": {
+   "propose": {
+    "kind": "action",
+    "label": "architectural_review",
+    "transition": "request_reassessment"
+   },
+   "reasons": [
+    {
+     "code": "plan_not_conclusive",
+     "status": "invalid_model"
+    }
+   ],
+   "result": "abstain"
+  },
+  "domain": "software-development",
+  "goal": {
+   "name": null
+  },
+  "observation_basis": {
+   "domain": "dev",
+   "facts": {
+    "additional_review_required": {
+     "reasons": [
+      {
+       "code": "unknown",
+       "gap": "not established by what was read"
+      }
+     ],
+     "sources": [],
+     "value": null
+    },
+    "administrative_ready": {
+     "sources": [
+      "github.pull",
+      "github.revision"
+     ],
+     "value": true
+    },
+    "all_required_findings_resolved": {
+     "sources": [
+      "github.publications",
+      "github.pull",
+      "github.revision"
+     ],
+     "value": false
+    },
+    "conflicting_operation_pending": {
+     "sources": [
+      "github.pull",
+      "github.revision",
+      "journal"
+     ],
+     "value": false
+    },
+    "consolidation_required": {
+     "sources": [
+      "github.publications",
+      "github.pull",
+      "github.revision"
+     ],
+     "value": false
+    },
+    "correctable_blocking_findings_present": {
+     "reasons": [
+      {
+       "code": "unknown",
+       "gap": "not established by what was read"
+      }
+     ],
+     "sources": [],
+     "value": null
+    },
+    "correction_delivery_verified": {
+     "sources": [
+      "github.publications",
+      "github.pull",
+      "github.revision"
+     ],
+     "value": true
+    },
+    "correction_in_progress": {
+     "sources": [
+      "github.pull",
+      "github.revision",
+      "journal"
+     ],
+     "value": false
+    },
+    "merge_recommended": {
+     "reasons": [
+      {
+       "code": "unknown",
+       "gap": "not established by what was read"
+      }
+     ],
+     "sources": [],
+     "value": null
+    },
+    "operation_outcome_unproven": {
+     "sources": [
+      "github.pull",
+      "github.revision",
+      "journal"
+     ],
+     "value": false
+    },
+    "reassessment_required": {
+     "sources": [
+      "github.publications",
+      "github.pull",
+      "github.revision"
+     ],
+     "value": true
+    },
+    "reconciliation_required": {
+     "sources": [
+      "github.publications",
+      "github.pull",
+      "github.revision"
+     ],
+     "value": false
+    },
+    "required_checks_passed": {
+     "sources": [
+      "github.checks",
+      "github.revision"
+     ],
+     "value": true
+    },
+    "required_reviews_current": {
+     "sources": [
+      "github.publications",
+      "github.pull",
+      "github.revision"
+     ],
+     "value": false
+    },
+    "required_stages_reported": {
+     "sources": [
+      "github.publications",
+      "github.pull",
+      "github.revision"
+     ],
+     "value": false
+    },
+    "revalidation_required": {
+     "sources": [
+      "github.publications",
+      "github.pull",
+      "github.revision"
+     ],
+     "value": false
+    }
+   },
+   "operations": [],
+   "sources": [
+    {
+     "current": true,
+     "id": "github.revision",
+     "kind": "acquisition",
+     "revision": "cccccccccccccccccccccccccccccccccccccccc:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    {
+     "current": true,
+     "id": "github.pull",
+     "kind": "acquisition",
+     "revision": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+     "current": true,
+     "id": "github.publications",
+     "kind": "acquisition",
+     "revision": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+     "current": true,
+     "id": "github.checks",
+     "kind": "acquisition",
+     "revision": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+     "current": true,
+     "id": "journal",
+     "kind": "journal",
+     "revision": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+   ],
+   "work_unit": "A11yDevs/acessilia#pr999999"
+  },
+  "pr": "A11yDevs/acessilia#999999",
+  "profile": "p",
+  "reasons": [
+   {
+    "code": "unknown_capability",
+    "message": "catalog.actions[1].capability: 'dispatch_architect' is not declared",
+    "path": "catalog.actions[1].capability"
+   }
+  ],
+  "shadow": true,
+  "snapshot": {
+   "base": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "head": "cccccccccccccccccccccccccccccccccccccccc"
+  },
+  "status": "invalid_model",
+  "steps": [],
+  "work_unit": "A11yDevs/acessilia#pr999999"
+ },
+ "detailsType": "workflow.plan.details@1",
+ "error": {
+  "code": "INVALID_MODEL"
+ },
+ "protocol": 1,
+ "status": "error"
+}
