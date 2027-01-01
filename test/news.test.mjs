@@ -321,6 +321,40 @@ test('P6-05 and P6-07: a click marks the reading that was in sight, or nothing',
   }
 })
 
+test('P6-12: a reference lasts as long as its context: no focus loses one of the twelve, and the one that left begins again', async () => {
+  const one = await desk(), follow = async (on) => one.orca.follow({ ...(({ epoch, context }) => ({ epoch, context }))(await one.view()), on })
+  const ids = new Map()
+  for (let n = 1; n <= 12; n += 1) {
+    await one.go(`A/B#${n}`)
+    assert.equal((await follow(true)).kind, 'followed')
+    const first = await one.read(whole, n)
+    if (n % 2) await one.seen(first.id) // some were marked, and some are where it began
+    ids.set(`A/B#${n}`, [first.since, n % 2 === 1, (await one.read(but(whole, ROWS.finding), n)).id])
+  }
+  const kept = async () => new Map((await one.orca.followed({})).works.map(({ target, news }) => [target, news && [news.since, news.marked, news.id]]))
+  for (let turn = 0; turn < 3; turn += 1) {
+    for (const n of [13, 14, 3, 15]) {
+      await one.go(`A/B#${n}`)
+      if (n > 12) assert.deepEqual((await one.read(whole, n)).items, [])
+      assert.deepEqual(await kept(), ids, `${turn} ${n}`)
+    }
+  }
+  for (const { news } of (await one.orca.followed({})).works) assert.deepEqual(news.items.map(({ kind }) => kind), ['finding'])
+  // No longer followed, and out of the memory by the others.
+  await one.go('A/B#5')
+  const [, , old] = ids.get('A/B#5')
+  await follow(false)
+  assert.deepEqual(await one.kinds(), ['finding']) // it did not leave yet
+  for (const n of [13, 14, 15]) await one.go(`A/B#${n}`)
+  await one.go('A/B#5')
+  assert.equal((await one.view()).news, null)
+  const back = await one.read(but(whole, ROWS.finding), 5)
+  assert.deepEqual([back.items, back.marked, back.since, await one.seen(old)], [[], false, back.at, 'stale'])
+  assert.match(changes(back).items.map((line) => line.text ?? line).join('\n'), /Compara com a leitura das \S+, a primeira que serviu/)
+  ids.delete('A/B#5')
+  assert.deepEqual(await kept(), ids)
+})
+
 test('D-P6-8: with the preference off nothing is compared, and it is on if nobody said so', async () => {
   const one = await desk({ news: false })
   await one.read(whole)
