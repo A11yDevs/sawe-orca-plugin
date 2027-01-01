@@ -5,13 +5,15 @@ form that this does not know stops it, so that a kind is never left out without 
 may say of its stages and of a plan, by what each one is: from its transitions, its catalogs and the profile that is shipped, and, for
 the codes of a plan, from every place where the code of SAWE makes one."""
 import ast
+import itertools
 import json
 import sys
 from pathlib import Path
 
-from sawe import context, journal, planning, transitions
-from sawe_dev import findings, lifecycle, operations
+from sawe import context, journal, managed, planning, transitions
+from sawe_dev import findings, lifecycle, observation, operations
 from sawe_dev import planning as planned
+from sawe_orca import acp
 from sawe_orca.reasons import REASONS
 
 
@@ -74,6 +76,18 @@ def codes(repository):
     return found - NOT_ITS_REASONS
 
 
+def told():
+    """What the dimensions of an operation may say, from the functions of SAWE that say it, given every kind of evidence."""
+    some = ((), ("r",))
+    seen = [managed.assess(ended=ended, claimed=None, effects=effects, confirmed=a, associated=b, consistent=c) for ended, effects, a, b, c in itertools.product(
+        (True, False, None), ({}, {"e": True}, {"e": False}, {"e": None}), some, some, some)]
+    found = {name: {one[name]["status"] for one in seen} | {context.NOT_OBSERVED} for name in ("worker", "delivery", "objective")}
+    checks = (managed.SATISFIED, managed.VIOLATED, managed.UNKNOWN)
+    found["compliance"] = {managed.comply({"a": a, "b": b})["status"] for a, b in itertools.product(checks, checks)} | {context.NOT_OBSERVED}
+    found["agent"] = {managed.compatibility(["a"], one)["status"] for one in (None, ["a"], ["b"])} | {context.NOT_OBSERVED}
+    return found
+
+
 def names(repository):
     config = json.loads((Path(repository) / "src/sawe_orca/profiles/new.json").read_text(encoding="utf-8"))["config"]
     declared = [one for stages in ({}, config["report_stages"]) for before in (True, False) for alone in (True, False) for bound in (True, False)
@@ -85,6 +99,12 @@ def names(repository):
     return {"stage": {*config["lifecycle"], *config["report_stages"].values(), *config["decision_map"].values(), *(t["stage"] for t in declared)},
             "action": {t["name"] for t in declared}, "fact": facts,
             "reason": {transitions.NOT_ACCEPTED, operations.IN_PROGRESS, operations.OVERLAP_UNKNOWN},
+            **told(), "check": {*observation._WORST_FIRST, "missing"},
+            "required": {observation.requirement_status(known, states) for known, states in (
+                (False, {}), (True, {}), *((True, {"a": one}) for one in (*observation._WORST_FIRST, "missing")))},
+            "declared": {*acp._RESOLVED, "FIX_REPORTED", "DISPUTED"}, "verdict": {*acp._RECOMMENDS, *config["decision_map"], "NO_BLOCKERS", "CHANGES_REQUIRED"},
+            "type": {*config["report_stages"], *(one for p in config["operations"]["purposes"].values() for one in p["reports"])},
+            "role": set(config["operations"]["roles"]),
             "goal": {g for c in planned.OFFERED.values() for g in c["goals"]}, "status": set(planning.STATUSES), "plan": codes(repository)}
 
 

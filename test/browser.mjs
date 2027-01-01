@@ -15,13 +15,19 @@ const server = createServer((request, response) => {
   response.writeHead(200, { 'content-type': types[name.split('.')[1]] }).end(readFileSync(new URL(name, src)))
 }).listen(0, '127.0.0.1')
 await new Promise((resolve) => server.once('listening', resolve))
-const answers = Object.fromEntries(['pending', 'findings', 'orca-unread', 'status', 'operation', 'superseded', 'partly-read', 'diagnose', 'describe', 'documents', 'plan', 'documents-plan', 'plan-not-enabled'].map((name) => [
+const answers = Object.fromEntries(['pending', 'findings', 'orca-unread', 'status', 'operation', 'superseded', 'partly-read', 'diagnose', 'describe', 'documents', 'plan', 'documents-plan', 'plan-not-enabled', 'not-superseded', 'reduced', 'operation-left-out', 'operation-unknown', 'documents-operations'].map((name) => [
   name, JSON.parse(readFileSync(new URL(`./answers/${name}.json`, import.meta.url), 'utf8'))]))
 
 // Without one source, and already at another revision; and without GitHub, which knows none.
 answers['orca-unread-later'] = structuredClone(answers['orca-unread'])
 answers['orca-unread-later'].result.snapshot.head = 'd'.repeat(40)
 answers['github-unread'] = JSON.parse(readFileSync(new URL('./answers/github-unread.json', import.meta.url), 'utf8'))
+
+// The same work, by its issue: read whole when it had no PR, and then in part, with one.
+answers['reduced-issue'] = structuredClone(answers.reduced)
+Object.assign(answers['reduced-issue'].result, { work_unit: 'A11yDevs/acessilia#643', work: { ...answers.reduced.result.work, pr: null } })
+answers['reduced-in-part'] = structuredClone(answers.reduced)
+Object.assign(answers['reduced-in-part'].result.sources.orca, { status: 'unavailable' })
 
 for (const one of answers.diagnose.result.checks) delete one.present // as SAWE 1.4.0 answers, with a journal of which nothing is said
 
@@ -38,7 +44,7 @@ function orca({ answers, colors }) {
     another(more) { Object.assign(world, { last: null }, more); world.generation += 1; world.fire() },
   }
   const place = () => ({ program: world.program === undefined ? '/Users/voce/.local/bin/sawe' : world.program, given: '', searched: ['/opt/homebrew/bin', '/usr/local/bin', '/Users/voce/.local/bin'], others: [] })
-  const view = () => ({ epoch: 'e', generation: world.generation, workspace: true, name: world.name ?? 'painel-de-teste', remote: false, program: world.program !== null, place: place(), folders: { config: '/Users/voce/.config', state: '/Users/voce/.local/state' }, association: world.association, context: contextOf(), last: world.last, retry: world.retry, agents: world.agents })
+  const view = () => ({ epoch: 'e', generation: world.generation, workspace: true, name: world.name ?? 'painel-de-teste', remote: false, program: world.program !== null, place: place(), folders: { config: '/Users/voce/.config', state: '/Users/voce/.local/state', usual: { config: true, state: true } }, association: world.association, context: contextOf(), last: world.last, retry: world.retry, agents: world.agents })
   const good = (answer) => ({ kind: 'answer', epoch: 'e', generation: world.generation, context: contextOf(), at: new Date().toISOString(), answer })
   // The list: `answer` is the name of what the worker will read of each, and `at` how many seconds ago the one that is kept was read.
   const listed = (context) => world.works?.find((one) => one.context === context)
@@ -85,7 +91,7 @@ function orca({ answers, colors }) {
         return one.fails ? { ...found, kind: 'timeout', answer: undefined } : found
       }
       if (world.answer?.[read]) return { ...good({}), context, ...world.answer[read] }
-      const found = good({ whoami: { status: 'ok', result: { recognized: true } }, diagnose: world.options?.diagnosis.answer ?? answers.diagnose, status: answers.status, operation: answers.operation, describe: answers.describe, plan: answers[world.plan ?? 'plan'], context: answers[world.context] ?? { status: 'denied', reasons: [{ code: world.context }] },
+      const found = good({ whoami: { status: 'ok', result: { recognized: true } }, diagnose: world.options?.diagnosis.answer ?? answers.diagnose, status: answers.status, operation: answers[world.operation ?? 'operation'], describe: answers.describe, plan: answers[world.plan ?? 'plan'], context: answers[world.context] ?? { status: 'denied', reasons: [{ code: world.context }] },
         doctor: { status: 'blocked', details: { checks: [{ check: 'gh-auth', ok: false }] } } }[read])
       found.context = context
       if (read === 'diagnose') found.place = place()
@@ -99,7 +105,18 @@ function orca({ answers, colors }) {
       return found
     },
   }
+  document.execCommand = (name) => { // what Orca lets a click do
+    if (name !== 'copy' || world.noCopy) return false
+    world.copied = document.activeElement.value
+    return true
+  }
+  const openExternal = async (url) => {
+    world.opened = [...(world.opened ?? []), url]
+    if (world.noOpen) throw Object.assign(new Error('no'), { code: 'not_permitted' })
+    return world.refused ? { opened: false, reason: 'cancelled' } : { opened: true }
+  }
   window.orca = {
+    shell: { openExternal },
     plugin: { request: async (name, input) => structuredClone(await handlers[name](input)), on: (name, run) => { heard[name] = run } },
     on: (event, run) => listeners.push(run), settings: { onDidChange: (run) => listeners.push(run) },
   }
@@ -177,6 +194,116 @@ try {
       if (pictures) await page.screenshot({ path: join(pictures, `fluxo-${name}-${theme}.png`), fullPage: true })
       await page.close()
     }
+  }
+
+  // P4-07, P4-13: every detail open, in the two domains, in the narrowest that Orca gave and with a zoom of 200%
+  for (const theme of Object.keys(THEMES)) {
+    for (const [name, context] of [['software', 'not-superseded'], ['documentos', 'documents-operations']]) {
+      const page = await opened({ theme, width: 219 })
+      await page.evaluate((context) => world.another({ context, association: { profile: 'demo', target: 'exemplo/projeto#12' } }), context)
+      await ready(page, /terminada às/)
+      for (const one of await page.$$('#told button[aria-expanded="false"]')) if (/^(Detalhes|Comandos)/.test(await one.textContent())) await one.click()
+      assert.ok(await page.locator('.detail:not([hidden])').count() > 3)
+      assert.equal(await page.evaluate(() => [...document.querySelectorAll('.detail li')].filter((one) => !one.textContent.trim()).length), 0)
+      assert.match(await text(page), /Modelo: pedido: [^]*O que o worker alegou: [^]*Entrega: [^]*Objetivo: [^]*Conformidade: /)
+      for (const width of [130, 219]) {
+        await page.setViewportSize({ width, height: 900 })
+        assert.equal(await wide(page), false, `no sideways scroll at ${width} px`)
+      }
+      if (pictures) await page.screenshot({ path: join(pictures, `evidencias-${name}-${theme}.png`), fullPage: true })
+      await page.close()
+    }
+  }
+
+  { // P4-13: a detail by the keyboard. Opening takes the focus there, closing brings it back, and another reading leaves it open
+    const page = await opened(), one = 'detail op_00000000000000000000000000000001', button = `#told button[data-key="${one}"]`
+    await page.evaluate(() => world.another({ context: 'not-superseded' }))
+    await ready(page, /terminada às/)
+    await page.focus(button)
+    await page.keyboard.press('Enter')
+    assert.deepEqual([await focused(page), await page.getAttribute(button, 'aria-expanded')], [`in ${one}`, 'true'])
+    await page.evaluate(() => { document.querySelector('#told').dataset.old = 'x'; world.last = { ...world.last, at: new Date(Date.now() + 1000).toISOString() }; document.querySelector('#told h2').id = 'before'; world.fire() })
+    await page.waitForFunction(() => !document.getElementById('before')) // it was drawn again
+    assert.deepEqual([await focused(page), await page.getAttribute(button, 'aria-expanded')], [`in ${one}`, 'true'])
+    assert.equal(await page.evaluate(() => world.asked.includes('operation')), false) // what came is enough
+    await page.focus(`#told button[data-key="close ${one}"]`)
+    await page.keyboard.press('Enter')
+    assert.equal(await focused(page), one)
+    assert.equal(await page.locator('.detail:not([hidden])').count(), 0)
+    await page.click(button)
+    await page.evaluate(() => world.another({ association: { profile: 'p', target: 'A/B#2' } }))
+    await page.waitForFunction(() => document.getElementById('target').textContent === 'A/B#2' && /terminada às/.test(document.getElementById('status').textContent))
+    assert.equal(await page.locator('.detail:not([hidden])').count(), 0) // it was of the other work
+    await page.close()
+  }
+
+  { // P4-10, P4-13: nothing is opened or copied without a click, and what Orca does not do is told
+    const page = await opened()
+    await page.evaluate(() => world.another({ context: 'not-superseded' }))
+    await ready(page, /terminada às/)
+    assert.equal(await page.evaluate(() => world.opened ?? world.copied ?? null), null)
+    assert.equal(await page.locator('a').count(), 0)
+    const open = page.getByRole('button', { name: 'Abrir o endereço da PR, em github.com' })
+    await open.focus()
+    await page.keyboard.press('Enter')
+    await ready(page, /O Orca abriu/)
+    assert.deepEqual(await page.evaluate(() => world.opened), ['https://github.com/A11yDevs/acessilia/pull/999999'])
+    await page.evaluate(() => { world.refused = true })
+    await open.click()
+    await ready(page, /não foi aberto \(cancelled\)/)
+    await page.evaluate(() => { world.noOpen = true })
+    await open.click()
+    await ready(page, /não abriu o endereço \(not_permitted\)/)
+    const copy = page.getByRole('button', { name: 'Copiar: referência do trabalho' })
+    assert.match(await text(page), /Referência do trabalho: A\/B#1/) // the whole of it, before
+    await copy.focus()
+    await page.keyboard.press('Enter')
+    await ready(page, /Referência do trabalho: copiado/)
+    assert.deepEqual([await page.evaluate(() => world.copied), await focused(page)], ['A/B#1', 'copy Referência do trabalho A/B#1'])
+    await page.evaluate(() => { world.noCopy = true })
+    await copy.click()
+    await ready(page, /não deixou copiar/)
+    assert.equal(await page.evaluate(() => getSelection().toString()), 'A/B#1')
+    await page.close()
+  }
+
+  { // P4-09: one that was left out is asked by a click, once, and opened only if it is of this work
+    const page = await opened(), one = 'left op_00000000000000000000000000000001', button = `#told button[data-key="${one}"]`
+    const times = () => page.evaluate(() => world.asked.filter((read) => read === 'operation').length)
+    await page.evaluate(() => world.another({ context: 'reduced', operation: 'operation-unknown', association: { profile: 'p', target: 'A11yDevs/acessilia#999999' } }))
+    await ready(page, /terminada às/)
+    assert.equal(await times(), 0)
+    await page.click(button)
+    await ready(page, /não foi aberta: .*UNKNOWN_OPERATION/)
+    assert.equal(await page.locator('.detail:not([hidden])').count(), 0)
+    await page.evaluate(() => { world.operation = 'operation-left-out' })
+    await page.focus(button)
+    await page.keyboard.press('Enter')
+    await ready(page, /Operação consultada/)
+    assert.equal(await focused(page), `in ${one}`)
+    assert.match(await text(page), /O que o journal gravou, lido às[^]*Superação: não lida aqui/)
+    await page.click('#refresh')
+    await ready(page, /Consulta terminada às/)
+    assert.match(await text(page), /O que o journal gravou, lido às/) // with the time of its own reading
+    await page.click(button)
+    await page.click(button)
+    assert.equal(await times(), 2)
+    await page.close()
+  }
+
+  { // P4-09: whether it is of this work is told by the reading in sight, and not by the whole one that the worker keeps
+    const page = await opened(), button = '#told button[data-key="left op_00000000000000000000000000000001"]'
+    await page.evaluate(() => world.another({ context: 'reduced-issue', operation: 'operation-left-out', association: { profile: 'p', target: 'A11yDevs/acessilia#643' } }))
+    await ready(page, /terminada às/)
+    await page.click(button)
+    await ready(page, /não foi aberta: ela é de outro trabalho/)
+    await page.evaluate(() => { world.context = 'reduced-in-part' })
+    await page.click('#refresh')
+    await ready(page, /Consulta terminada às/)
+    assert.equal(await page.evaluate(() => world.last.answer.result.work.pr), null)
+    await page.click(button)
+    await ready(page, /Operação consultada/)
+    await page.close()
   }
 
   for (const [context, why] of [['orca-unread-later', /outra leitura: a revisão é outra \(head\)[^]*o trabalho foi lido de novo depois dele/], ['github-unread', /outra leitura: a leitura que está à vista não sabe a revisão[^]*o trabalho foi lido de novo depois dele/]]) {

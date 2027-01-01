@@ -24,5 +24,9 @@ section.warning { border: 2px solid var(--orca-foreground); border-radius: 4px; 
 section.warning h2 { margin-top: 0 }
 #foreseen { border: 2px dashed var(--orca-foreground); border-radius: 4px; padding: 8px; margin: 16px 0 }
 #foreseen h2 { margin-top: 0 }
+.detail > ul { padding-left: 12px }
+.detail { border-left: 2px solid var(--orca-foreground); padding-left: 8px; margin: 2px 0 6px }
+code { font-family: var(--orca-font-mono, ui-monospace, monospace); white-space: pre-wrap; user-select: all }
+.copied { position: fixed; top: 0; left: 0; width: 1px; height: 1px; padding: 0; opacity: 0 }
 blockquote { margin: 2px 0; padding-left: 8px; border-left: 2px solid var(--orca-foreground) }
 .old { font-weight: 700 }

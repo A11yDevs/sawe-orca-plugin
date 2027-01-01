@@ -36,7 +36,7 @@ def steady(value, name=""):
         return [steady(v, name) for v in value]
     if isinstance(value, (int, float)) and value > 1e9:
         return 1767225600
-    if name in ("sha256", "revision") and isinstance(value, str) and DIGEST.fullmatch(value):  # of a journal with its times, and of what is made with it
+    if name in ("sha256", "revision", "version") and isinstance(value, str) and DIGEST.fullmatch(value):  # of a journal with its times, of a publication with its date, and of what is made with them
         return "0" * 64
     return EPOCH.sub("1767225600", WHEN.sub("2026-01-01T00:00:00Z", value)) if isinstance(value, str) else value
 
@@ -213,6 +213,34 @@ def test_the_document_example(shelf):
     assert [one["predicted_only"] for one in shelf.plan("documents-plan", "report", goal="validated")["result"]["steps"]] == [False, True]
     assert shelf.plan("documents-abstains", "report")["details"]["status"] == "abstain"
     assert shelf.plan("documents-limit", "report", goal="validated", max_depth=1)["details"]["status"] == "search_limit"
+
+
+def test_what_did_not_take_the_place_of_another_and_the_checks_that_did_not_pass(desk):
+    desk.proves("2026-01-01 10:00:00")  # before the one that fails
+    desk.fails()
+    desk.declares({"panel": PANEL})
+    desk.pull.checks = [{"name": name, "status": "COMPLETED", "conclusion": how, "detailsUrl": f"https://ci.example/{name}"}
+                        for name, how in (("tests", "FAILURE"), ("docs", "FAILURE"), ("lint", "SUCCESS"))]
+    found = desk.context("not-superseded")
+    assert any(one.get("not_superseded_by") for one in found["operations"]["items"])
+    assert found["now"]["checks"]
+
+
+def test_an_answer_that_left_operations_out(desk):
+    for _ in range(6):
+        desk.proves()
+    desk.declares({"panel": PANEL})
+    left = desk.context("reduced")["reduced"]["operations"]
+    assert desk.write("operation-left-out", "workflow.operation@1", {"operation": left[0]})[1]["result"]["state"] == "committed"
+    assert desk.write("operation-unknown", "workflow.operation@1", {"operation": "op_" + "f" * 32})[1]["error"]["code"] == "UNKNOWN_OPERATION"
+
+
+def test_the_operations_of_the_document_example(shelf):
+    shelf.fails()
+    shelf.proves()
+    shelf.declares({"panel": PLANS}, planning="documents.planning@1")
+    found = shelf.context("documents-operations", "report")
+    assert len(found["operations"]["items"]) == 2 and found["records"]
 
 
 def test_the_diagnosis(desk):

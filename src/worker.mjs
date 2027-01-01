@@ -3,7 +3,8 @@ import { createHash, randomUUID } from 'node:crypto'
 import { failure, kept, reading, RECENT_MS, refusesStages, supportOf, waits } from './flow.js'
 import { brief, FOLLOWED } from './list.js'
 import { MOST, offers, pending } from './offers.js'
-import { ask, bases, checkProfile, checkTarget, CONTEXT, DESCRIBE, DIAGNOSE, Invalid, locate, tools } from './sawe.mjs'
+import { checked } from './out.js'
+import { ask, bases, checkProfile, checkTarget, CONTEXT, DESCRIBE, DIAGNOSE, Invalid, locate, tools, usual } from './sawe.mjs'
 
 // What the panel may ask for, with which field of its own and which value. It never says a command, a profile or the name of a capability.
 const READS = {
@@ -121,7 +122,7 @@ export default function activate(orca) {
   let queue = Promise.resolve()
   const here = () => (queue = queue.then(look, look))
 
-  const common = (now) => ({ epoch, generation, program: now.program !== null, place: now.place, folders: now.folders, agents })
+  const common = (now) => ({ epoch, generation, program: now.program !== null, place: now.place, folders: now.folders && { ...now.folders, usual: usual(now.folders) }, agents })
   const view = (now) => ({
     ...common(now), workspace: now.id !== null, name: now.name, remote: now.remote, association: now.association, context: now.context?.id ?? null,
     last: now.context?.last ?? null, retry: now.context?.retry ?? null, followed: now.context ? isFollowed(now.context) : false })
@@ -236,8 +237,10 @@ export default function activate(orca) {
     if (given.epoch !== epoch || one === undefined || (!one && given.generation !== generation)) return { kind: 'stale' }
     // The diagnosis is of this machine, and serves whatever is in focus.
     const taken = one && support.get(one.profile), stages = taken === 'yes'
-    const run = async (until) => ({ ...await ask({ program, path, folders, name, value: value({ target: one?.target, operation: given.operation, stages }), signal: until, ...(name === DIAGNOSE ? {} : { profile: one.profile }) }),
-      ...(read === 'context' ? { stages: { yes: 'yes', no: 'no', refused: 'no' }[taken] ?? 'unknown' } : {}) })
+    const run = async (until) => {
+      const found = await ask({ program, path, folders, name, value: value({ target: one?.target, operation: given.operation, stages }), signal: until, ...(name === DIAGNOSE ? {} : { profile: one.profile }) })
+      return read !== 'context' ? found : { ...found, ...(found.answer ? { answer: checked(found.answer) } : {}), stages: { yes: 'yes', no: 'no', refused: 'no' }[taken] ?? 'unknown' }
+    }
     const at = { key: one?.id ?? `g${generation}`, until: one ? asked.signal : chosen.signal, signal, context: one?.id }
     if (name === DIAGNOSE) return alone(at, async (until) => ({ place, ...await run(until) }))
     if (!one) throw new Invalid('nothing to ask about')

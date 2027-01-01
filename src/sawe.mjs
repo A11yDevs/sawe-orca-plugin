@@ -69,6 +69,9 @@ export function bases({ config = '', state = '' } = {}) {
   return found.config && found.state ? found : null
 }
 
+/** Which of them are the usual ones: a command for a terminal tells the others. */
+export const usual = (folders) => ({ config: folders.config === home('~/.config'), state: folders.state === home('~/.local/state') })
+
 /**
  * Where `gh`, which sawe runs, finds its login. It would follow the base folder of configuration, and if nobody logged in there it
  * would find none, although the person is logged in at the usual place. Only whether the file is there is asked; it is never read.
