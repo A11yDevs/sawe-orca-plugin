@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: A11yDevs/sawe
-          ref: 5b1c9d5fcfba95d992a7e72520ad864837c022bb
+          ref: b6b916d3475e82664d7d993ae239377c0d8cc86f
           path: sawe
       - uses: actions/setup-node@v4
         with:
@@ -33,6 +33,17 @@ jobs:
           version: '1.23.2'
       - run: python -m venv venv && venv/bin/pip install ./sawe
       - run: npm test
+      - name: What the panel understands of the published SAWE 1.4.0
+        run: |
+          curl -fsSLO https://github.com/A11yDevs/sawe/releases/download/v1.4.0/sawe_engine-1.4.0-py3-none-any.whl
+          echo '92e7dae1dbe0cb4c4e9b96ea36537b121a6dc0706f5bf459eb242db659de1d90  sawe_engine-1.4.0-py3-none-any.whl' | sha256sum -c
+          git -C sawe fetch -q --depth 1 origin tag v1.4.0
+          git -C sawe worktree add -q "$RUNNER_TEMP/sawe-140" v1.4.0
+          python -m venv "$RUNNER_TEMP/venv-140"
+          unzip -p sawe_engine-1.4.0-py3-none-any.whl sawe_orca/requirements.txt > "$RUNNER_TEMP/needs.txt"
+          "$RUNNER_TEMP/venv-140/bin/pip" install -q --require-hashes -r "$RUNNER_TEMP/needs.txt"
+          "$RUNNER_TEMP/venv-140/bin/pip" install -q --no-deps ./sawe_engine-1.4.0-py3-none-any.whl
+          SAWE_REPO="$RUNNER_TEMP/sawe-140" SAWE_PYTHON="$RUNNER_TEMP/venv-140/bin/python" node --test test/contract.test.mjs
       - run: python -m unittest discover -s test
       - run: python tools/measure.py
       - name: The recorded answers are still those of SAWE

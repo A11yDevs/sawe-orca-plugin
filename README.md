@@ -2,7 +2,7 @@
 
 A side panel for [Orca](https://github.com/stablyai/orca) that shows what [SAWE](https://github.com/A11yDevs/sawe) knows about the work open in your workspace: next step, blockers, findings, operations and what is still unknown.
 
-**Status:** 0.2.0 is in development: what is below is of it. The released one is 0.1.0, for [SAWE 1.4.0](https://github.com/A11yDevs/sawe/releases/tag/v1.4.0). Its acceptance passed in Orca 1.4.326 on macOS, with a candidate package of SAWE 1.4.0, before the released one ([docs/aceite.md](docs/aceite.md)). Part of the [SAWE 1.4.0](https://github.com/A11yDevs/sawe/issues/170) plan.
+**Status:** this is 0.2.0, prepared for SAWE 1.5.0, and not yet accepted in Orca nor released. The released one is 0.1.0, for [SAWE 1.4.0](https://github.com/A11yDevs/sawe/releases/tag/v1.4.0), which was accepted in Orca 1.4.326 on macOS ([docs/aceite.md](docs/aceite.md)). It is part of the [SAWE 1.5.0](https://github.com/A11yDevs/sawe/blob/main/docs/specs/1.5.0/plano.md) plan.
 
 ## What it does
 
@@ -13,7 +13,8 @@ A side panel for [Orca](https://github.com/stablyai/orca) that shows what [SAWE]
 ## Requirements
 
 - Orca 1.4.291 or later, desktop app.
-- [SAWE 1.4.0](https://github.com/A11yDevs/sawe/releases/tag/v1.4.0), with a profile that declares the `panel` consumer.
+- SAWE 1.5.0, with a profile that declares the `panel` consumer. [SAWE 1.4.0](https://github.com/A11yDevs/sawe/releases/tag/v1.4.0) works too, with less: see below.
+- Two permissions that you approve in Orca when you install or update, besides its own settings and storage: to read workspaces, and `agent:read`, to know that an agent stopped.
 - `opa`, `gh` and `orca` installed, with `gh` authenticated by `gh auth login`: Orca does not pass `GH_TOKEN` to plugins.
 
 In Orca, under Settings > Plugins > SAWE, give the path of `sawe` and, if needed, the folders of those tools. Orca does not pass `XDG_CONFIG_HOME` or `XDG_STATE_HOME` either: if whoever coordinates the work uses them, give both base folders there too. With another state folder, the panel would read another journal, and it always shows which folders it uses. `gh` uses its login in that configuration folder, if there is one, or the usual one in `~/.config/gh`.
@@ -41,6 +42,16 @@ To know that an agent stopped, 0.2.0 asks for one more permission, `agent:read`,
 With more than one Orca window, the panel may show the workspace of another window, because Orca tells the same one to all of them. The name that is shown is the one that counts: check it before you associate a work.
 
 The agent that coordinates should call `host.whoami@1` when it starts, to know whether SAWE recognizes it. The panel cannot see the permissions that the platform gives to that agent: if the platform refuses a command, the panel does not show it.
+
+## With SAWE 1.4.0
+
+The next step, the blockers, the findings, the operations, the works of other workspaces, **Acompanhados**, **O que mudou**, **Abrir** and **Copiar** work. What 1.4.0 does not tell, the panel says that it does not know: the stages and the actions, whether there is a journal before a work is chosen, and its version. It does not read a profile to which `sawe-setup --planning` of 1.5.0 gave planning.
+
+## Known limits
+
+- With two windows, Orca tells the same workspace to both, and the panel may show the one of the other window.
+- Workspaces on another machine are not supported.
+- If the profile does not plan, the panel cannot say that this is why there is no plan.
 
 ## Security
 

@@ -36,7 +36,7 @@ from pathlib import Path
 from typing import Any
 
 FOLDER, KEY = Path(__file__).resolve().parent.parent, "local.sawe"
-SAWE = "5b1c9d5fcfba95d992a7e72520ad864837c022bb"  # of 1.5.0, with the stages and the addresses (SAWE PR 213); the CI has the same
+SAWE = "b6b916d3475e82664d7d993ae239377c0d8cc86f"  # the one from which the candidate of 1.5.0 was built; the CI has the same
 PROFILE, REPOSITORY = "acessilia-observe", "A11yDevs/acessilia"
 MARK = f"{SAWE} 2"  # o número muda quando a preparação muda
 PROFILES = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*\.json")
