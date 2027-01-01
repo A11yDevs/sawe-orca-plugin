@@ -511,7 +511,7 @@ def panel(notes: dict[str, Any], folder: Path) -> str:
             if found["desenvolvimento"]:
                 print("  Há uma cópia de desenvolvimento carregada, com as preferências dela. Anote à mão a pasta e as preferências: o roteiro a retira.")
         print("  Associações: o Orca não deixa o script ler. Anote o perfil e o trabalho dos workspaces de teste, ou que não têm. Anote também os dos")
-        print("  outros workspaces: a última conferência remove o plugin, e não se sabe se o Orca apaga com ele todas as associações.")
+        print("  outros workspaces: a última conferência remove o plugin, e o Orca apaga com ele todas as associações.")
         print("  Acompanhados: o Orca não deixa o script ler. Abra a lista e anote o perfil e o nome de cada trabalho.\n")
         print("Anote no papel ou em um arquivo seu, e não no relato. Use só workspaces de teste.")
         must("Anotou tudo o que está à mão acima?")
