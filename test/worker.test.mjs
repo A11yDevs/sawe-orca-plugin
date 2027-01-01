@@ -211,6 +211,9 @@ if [ "$1" = --consumer ]; then
   printf '{"protocol":1,"capability":"%s","status":"blocked","reasons":[],"details":{"checks":[{"check":"profile:b","ok":true},{"check":"profile:a","ok":true},{"check":"profile:x","ok":false,"detail":"d"}]}}' "$3"
 elif [ "$2" = a ]; then printf '{"protocol":1,"capability":"%s","status":"ok","result":{"pending":[{"target":"A/B#1"},{"target":"A/B#2"}]}}' "$5"
 else printf '{"protocol":1,"capability":"%s","status":"error","error":{"code":"UNKNOWN_CAPABILITY"}}' "$5"; fi`)
+const placed = script('placed', `
+if [ "$1" = --consumer ]; then printf '{"protocol":1,"capability":"%s","status":"ok","result":{"checks":[{"check":"profile:a","ok":true}]}}' "$3"
+else printf '{"protocol":1,"capability":"%s","status":"ok","result":{"pending":[{"target":"A/B#1","resource":"orca/worktree/local:/segredo"}]}}' "$5"; fi`)
 const log = () => (existsSync(`${folder}/many.log`) ? readFileSync(`${folder}/many.log`, 'utf8').trimEnd().split('\n') : [])
 
 test('D-P1-4 and D-P1-7: the worker finds the profiles and the works of the other workspaces, and only reads them', async () => {
@@ -245,6 +248,21 @@ test('P1-03: coordinator, worker and back, with one click', async () => {
   assert.deepEqual((await orca.associate({ ...of(view), profile: first.profile, target: first.target })).association, { profile: 'a', target: 'A/B#1' })
   orca.focused = 'w1'
   assert.deepEqual((await orca.view({})).association, { profile: 'a', target: 'A/B#1' })
+})
+
+test('P1-16 and D-P1-6: what is pending in the folder of this workspace is the first option, and only a click associates it', async () => {
+  const orca = plugin({ sawe: placed }), view = await orca.view({}), found = await orca.options(of(view))
+  assert.deepEqual(found.options.map((one) => [one.kind, one.target]), [['here', 'A/B#1'], ['profile', null]])
+  const now = await orca.view({})
+  assert.deepEqual([now.association, orca.storage.size], [null, 0])
+  assert.doesNotMatch(JSON.stringify([view, found, now]), /segredo/) // the page needs no path to offer it
+  orca.focused = 'w2'
+  assert.equal((await orca.options(of(await orca.view({})))).options[0].kind, 'pending')
+  orca.focused = 'w1'
+  const shown = await orca.view({})
+  orca.workspaces[0].path = '/outra' // the same workspace in another folder is another context
+  assert.deepEqual(await orca.associate({ ...of(shown), profile: 'a', target: 'A/B#1' }), { kind: 'stale' })
+  assert.equal((await orca.options(of(await orca.view({})))).options[0].kind, 'pending')
 })
 
 test('P1-04: an association made with the 0.1.0 is valid as it is, and is offered; what is not one is of nobody', async () => {

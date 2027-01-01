@@ -296,13 +296,13 @@ try {
   }
 
   // A new installation, with something wrong in it: fictitious names, and a path as long as they get.
-  const rows = (profile, more = {}) => ({ profile, asked: true, codes: [], targets: [], ...more })
+  const rows = (profile, more = {}) => ({ profile, asked: true, codes: [], targets: [], here: [], ...more })
   const wrong = structuredClone(answers.diagnose)
   Object.assign(wrong, { status: 'blocked', details: { checks: wrong.result.checks.map((one) => (one.check === 'journal' ? { ...one, path: '/Users/voce/.local/state/sawe/journal.db', present: true } : one))
     .concat({ check: 'profile:quebrado', ok: false, detail: '<img src=x onerror="window.ran=1"> invalid JSON in /Users/voce/.config/sawe/profiles/quebrado.json: line 1 column 2' }) } })
   delete wrong.result
-  const given = { diagnosis: { kind: 'answer', answer: wrong }, profiles: [rows('biblioteca', { targets: ['ACME/biblioteca#31'] }), rows('site', { codes: ['UNKNOWN_CAPABILITY'] })], options: [
-    { kind: 'associated', profile: 'biblioteca', target: 'ACME/biblioteca#12', workspaces: ['coordenador'] }, { kind: 'pending', profile: 'biblioteca', target: 'ACME/biblioteca#31', workspaces: [] },
+  const given = { diagnosis: { kind: 'answer', answer: wrong }, profiles: [rows('biblioteca', { targets: ['ACME/biblioteca#27', 'ACME/biblioteca#31'], here: ['ACME/biblioteca#27'] }), rows('site', { codes: ['UNKNOWN_CAPABILITY'] })], options: [
+    { kind: 'here', profile: 'biblioteca', target: 'ACME/biblioteca#27', workspaces: ['revisão'] }, { kind: 'associated', profile: 'biblioteca', target: 'ACME/biblioteca#12', workspaces: ['coordenador'] }, { kind: 'pending', profile: 'biblioteca', target: 'ACME/biblioteca#31', workspaces: [] },
     { kind: 'profile', profile: 'biblioteca', target: null, workspaces: [] }, { kind: 'profile', profile: 'site', target: null, workspaces: [] }] }
   const choosing = async (page, more = {}) => {
     await page.evaluate((more) => world.another({ association: null, ...more }), { options: given, ...more })
@@ -319,7 +319,7 @@ try {
     }
     await choosing(page)
     assert.equal(await text(page, 'where'), 'Workspace: painel-de-teste')
-    assert.match(await text(page), /O que está errado na instalação[^]*quebrado[^]*ainda não tem um trabalho[^]*Trabalhos de outros workspaces[^]*Em: coordenador[^]*Outros trabalhos pendentes[^]*Escolher só o perfil/)
+    assert.match(await text(page), /O que está errado na instalação[^]*quebrado[^]*ainda não tem um trabalho[^]*Trabalho pendente neste lugar[^]*Há uma operação pendente neste lugar\. O trabalho também está em: revisão[^]*Trabalhos de outros workspaces[^]*Em: coordenador[^]*Outros trabalhos pendentes[^]*Escolher só o perfil/)
     assert.deepEqual(await page.evaluate(() => [window.ran, document.querySelectorAll('#told img').length]), [undefined, 0])
     await picture('opcoes')
     await page.click('#diagnose')
@@ -340,7 +340,7 @@ try {
 
   { // Only a click associates, by the keyboard too, and it carries the generation in which the option was shown
     const page = await opened()
-    await choosing(page, { options: { ...given, options: given.options.slice(0, 1) } })
+    await choosing(page, { options: { ...given, options: given.options.slice(1, 2) } })
     await page.waitForTimeout(100)
     assert.equal(await page.evaluate(() => world.association), null)
     await page.focus('#diagnose')
@@ -397,6 +397,7 @@ try {
       await page.click('#diagnose')
       await page.waitForFunction((says) => document.getElementById('status').textContent.includes(says), says, { timeout: 5000 })
       assert.equal(await page.evaluate(() => world.asked.filter((one) => one === 'doctor').length), asked, JSON.stringify(diagnose.kind))
+      if (!says.startsWith('Já')) assert.equal(/O gh e o Orca não foram verificados/.test(await text(page, 'diagnosis')), asked === 0) // P1-19: told, and not counted
     }
     await page.close()
   }
