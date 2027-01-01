@@ -114,6 +114,26 @@ def test_partly_read(desk):
     assert desk.context("partly-read")["sources"]["github"]["status"] == "partial"
 
 
+def test_what_a_reading_costs(desk):
+    """How many times GitHub is asked by one reading of a context, for the measure of test/signals.test.mjs."""
+    def cost(target):
+        asked, given = [], desk.gh
+        desk.gh = lambda args: (asked.append(args), given(args))[1]
+        for capability, value in (("host.whoami@1", None), ("workflow.context@1", {"target": target, "compact": True})):
+            desk.call(capability, value, allows=None, consumer="panel")
+        desk.gh = given
+        return len(asked)
+
+    found = {"issue without a PR": cost(f"{REPO}#{ISSUE}")}
+    needing(desk)
+    found["PR with reports"] = cost(TARGET)
+    desk.starts(None)
+    desk.declares({"panel": PANEL})
+    found["PR with an operation"] = cost(TARGET)
+    (FOLDER / "calls.json").write_text(json.dumps(found, indent=1) + "\n", encoding="utf-8")
+    assert all(found.values())
+
+
 def test_the_diagnosis(desk):
     assert desk.write("diagnose", "host.diagnose@1")[1]["status"] == "ok"
 

@@ -21,14 +21,18 @@ const answers = Object.fromEntries(['pending', 'findings', 'status', 'operation'
 /** In the page: an Orca whose worker answers what the test says. `window.held` keeps the queries that were not let go. */
 function orca({ answers, colors }) {
   for (const [name, value] of Object.entries(colors)) document.documentElement.style.setProperty(name, value)
-  const listeners = []
+  // The two seconds of silence are short here: test/signals.test.mjs has them whole.
+  const real = window.setTimeout
+  window.setTimeout = (run, ms, ...more) => real(run, ms > 1000 && ms <= 2000 ? 20 : ms, ...more)
+  const listeners = [], heard = {}
+  const contextOf = () => (world.association ? world.context_id ?? `c${world.generation}` : null)
   const world = window.world = {
-    generation: 1, association: { profile: 'p', target: 'A/B#1' }, last: null, context: 'findings', hold: false, held: [], asked: [], fire: () => listeners.forEach((run) => run({})),
+    generation: 1, association: { profile: 'p', target: 'A/B#1' }, last: null, context: 'findings', hold: false, held: [], asked: [], retry: null, agents: true, tell: (name, value) => heard[name]?.(value), fire: () => listeners.forEach((run) => run({})),
     another(more) { Object.assign(world, { last: null }, more); world.generation += 1; world.fire() },
   }
   const place = () => ({ program: world.program === undefined ? '/Users/voce/.local/bin/sawe' : world.program, given: '', searched: ['/opt/homebrew/bin', '/usr/local/bin', '/Users/voce/.local/bin'], others: [] })
-  const view = () => ({ epoch: 'e', generation: world.generation, workspace: true, name: world.name ?? 'painel-de-teste', remote: false, program: world.program !== null, place: place(), folders: { config: '/Users/voce/.config', state: '/Users/voce/.local/state' }, association: world.association, last: world.last })
-  const good = (answer) => ({ kind: 'answer', epoch: 'e', generation: world.generation, at: new Date().toISOString(), answer })
+  const view = () => ({ epoch: 'e', generation: world.generation, workspace: true, name: world.name ?? 'painel-de-teste', remote: false, program: world.program !== null, place: place(), folders: { config: '/Users/voce/.config', state: '/Users/voce/.local/state' }, association: world.association, context: contextOf(), last: world.last, retry: world.retry, agents: world.agents })
+  const good = (answer) => ({ kind: 'answer', epoch: 'e', generation: world.generation, context: contextOf(), at: new Date().toISOString(), answer })
   const handlers = {
     view: () => view(),
     options: async ({ generation }) => {
@@ -38,21 +42,21 @@ function orca({ answers, colors }) {
       return { ...good(), generation, kind: 'options', place: place(), more: false, diagnosis: good(answers.diagnose), profiles: [], options: [], ...world.options }
     },
     associate: ({ profile, target, generation }) => { if (generation !== world.generation) return { kind: 'stale' }; world.association = profile && { profile, target }; world.last = null; world.generation += 1; return view() },
-    ask: async ({ read, generation }) => {
+    ask: async ({ read, generation, context }) => {
       world.asked.push(read)
-      world.last_asked = generation
-      if (generation !== world.generation) return { kind: 'stale' }
-      if (world.answer?.[read]) return { ...good({}), ...world.answer[read] }
+      if (context ? world.gone?.includes(context) : generation !== world.generation) return { kind: 'stale' }
+      if (world.answer?.[read]) return { ...good({}), context, ...world.answer[read] }
       const found = good({ whoami: { status: 'ok', result: { recognized: true } }, diagnose: world.options?.diagnosis.answer ?? answers.diagnose, status: answers.status, operation: answers.operation, context: answers[world.context] ?? { status: 'denied', reasons: [{ code: world.context }] },
         doctor: { status: 'blocked', details: { checks: [{ check: 'gh-auth', ok: false }] } } }[read])
+      found.context = context
       if (read === 'diagnose') found.place = place()
       if (world.hold && read === 'context') await new Promise((resolve) => world.held.push(resolve))
-      if (read === 'context' && found.answer.status === 'ok' && found.generation === world.generation) world.last = { at: found.at, answer: found.answer, whole: true, fresh: true }
+      if (read === 'context' && found.answer.status === 'ok' && context === contextOf()) world.last = { at: found.at, answer: found.answer, whole: true }
       return found
     },
   }
   window.orca = {
-    plugin: { request: async (name, input) => structuredClone(await handlers[name](input)) },
+    plugin: { request: async (name, input) => structuredClone(await handlers[name](input)), on: (name, run) => { heard[name] = run } },
     on: (event, run) => listeners.push(run), settings: { onDidChange: (run) => listeners.push(run) },
   }
 }
@@ -62,6 +66,7 @@ const browser = await chromium.launch()
 const errors = []
 async function opened({ theme = 'dark', width = 260 } = {}) {
   const page = await browser.newPage({ viewport: { width, height: 900 }, deviceScaleFactor: pictures ? 2 : 1 })
+  page.setDefaultTimeout(5000)
   page.on('pageerror', (error) => errors.push(String(error)))
   page.on('console', (one) => one.type() === 'error' && errors.push(one.text()))
   await page.route('**/favicon.ico', (route) => route.fulfill({ status: 204 }))
@@ -113,16 +118,16 @@ try {
     await page.close()
   }
 
-  { // The recognition of A ends, and then the context is B: A asks nothing more in the name of B
+  { // The recognition of A ends, and then the context is B: A goes on in its own name, and nothing of it is in B
     const page = await opened()
     await page.evaluate(() => {
       const { request } = orca.plugin
       window.asked = []
       orca.plugin.request = async (name, input) => {
         if (name !== 'ask') return request(name, input)
-        asked.push([input.read, input.generation])
+        asked.push([input.read, input.context])
         const found = await request(name, input)
-        if (input.read === 'whoami' && input.generation === 1) {
+        if (input.read === 'whoami' && input.context === 'c1') {
           world.another({ context: 'pending' })
           await new Promise((resolve) => setTimeout(resolve, 100)) // the page is already in B when this one goes on
         }
@@ -133,7 +138,9 @@ try {
     await page.waitForTimeout(250)
     await page.waitForFunction(() => document.getElementById('told').innerText.includes('Espera:') && /terminada/.test(document.getElementById('status').textContent))
     await page.waitForTimeout(100)
-    assert.deepEqual((await page.evaluate(() => asked.filter(([, one]) => one === 2))).map(([read]) => read), ['whoami', 'context'])
+    assert.deepEqual((await page.evaluate(() => asked.filter(([, one]) => one === 'c2'))).map(([read]) => read), ['whoami', 'context'])
+    assert.deepEqual((await page.evaluate(() => asked.filter(([, one]) => one === 'c1'))).map(([read]) => read), ['whoami', 'context'])
+    assert.match(await text(page), /Espera:/)
     await page.close()
   }
 
@@ -163,8 +170,9 @@ try {
     const page = await opened()
     for (const press of ['#diagnose', 'button[data-key^="operation"]']) {
       await page.evaluate(() => { world.context = 'pending'; world.last = null; world.generation += 1 })
-      await page.evaluate(() => { document.getElementById('refresh').click() })
+      await page.evaluate(() => { document.getElementById('status').textContent = ''; document.getElementById('refresh').click() })
       await page.waitForFunction(() => document.querySelector('button[data-key^="operation"]') && /terminada/.test(document.getElementById('status').textContent))
+      await page.waitForTimeout(100) // the signal of that change was attended to
       await page.evaluate(() => { world.association = { profile: 'p', target: `X/Y#${world.generation}` }; world.last = null; world.generation += 1 })
       await page.click(press)
       await page.waitForFunction(() => document.getElementById('target').textContent === `X/Y#${world.generation - 1}` && /terminada às/.test(document.getElementById('status').textContent))
@@ -195,17 +203,107 @@ try {
     await page.close()
   }
 
-  { // A reading of a minute ago is shown without asking, but not if a later one failed or was not whole
+  { // What is kept is in sight at once, with its age. It is asked again if it has more than a minute, and marked if it has more than five or if a later one failed
     const page = await opened()
-    for (const fresh of [true, false]) {
-      const count = await page.evaluate((fresh) => {
+    await page.evaluate(() => { world.hold = true })
+    for (const [seconds, failed, asks, words, old] of [[30, false, false, 'Lido há menos de 1 min', false], [200, false, true, 'Lido há 3 min', false], [400, false, true, 'Leitura velha: lido há 6 min', true], [30, true, false, 'Lido há menos de 1 min', true]]) {
+      const count = await page.evaluate(([seconds, failed]) => {
         const { asked, last } = world, before = asked.length
-        world.another({ last: { ...(window.kept ??= last), fresh } })
+        window.kept ??= last
+        world.another({ last: { ...kept, at: new Date(Date.now() - seconds * 1000).toISOString() }, retry: failed ? new Date(Date.now() + 60_000).toISOString() : null })
         return before
-      }, fresh)
+      }, [seconds, failed])
+      await page.waitForFunction((words) => document.getElementById('when').textContent.startsWith(words), words)
+      assert.match(await text(page), /Recomendação/)
+      assert.equal(/Leitura velha/.test(await text(page)), old, words)
       await page.waitForTimeout(150)
-      assert.equal(await page.evaluate(() => world.asked.length) > count, !fresh)
+      assert.equal(await page.evaluate(() => world.asked.length) > count, asks, words)
+      assert.match(await text(page), /Recomendação/) // and it stays while the new one does not come
+      assert.equal(await page.locator('#retry').isVisible(), failed)
+      await page.evaluate(() => world.held.splice(0).forEach((run) => run()))
+      await page.waitForTimeout(50)
     }
+    await page.close()
+  }
+
+  { // An agent of this work stops: it is read again, with the focus where it was. Another work, and a reading that is new, ask nothing
+    const page = await opened()
+    await page.evaluate(() => { world.context = 'pending' })
+    await page.click('#refresh')
+    await page.locator('button[data-key^="operation"]').focus()
+    const count = () => page.evaluate(() => world.asked.filter((one) => one === 'context').length)
+    const before = await count()
+    const stops = (more = {}) => page.evaluate((more) => world.tell('signal', { epoch: 'e', context: `c${world.generation}`, ...more }), more)
+    await stops()
+    await page.waitForTimeout(100)
+    assert.equal(await count(), before)
+    await page.evaluate(() => { world.last.at = new Date(Date.now() - 90_000).toISOString() })
+    await stops({ context: 'c99' })
+    await page.waitForTimeout(100)
+    assert.equal(await count(), before)
+    await stops()
+    await stops()
+    await page.waitForFunction((before) => world.asked.filter((one) => one === 'context').length === before + 1, before)
+    await page.waitForTimeout(100)
+    assert.equal(await count(), before + 1)
+    assert.match(await focused(page), /^operation op_/)
+    await page.close()
+  }
+
+  { // P2-08: another worker answers, and nothing of the one before is left; and the age, which goes on by itself
+    const page = await opened()
+    assert.match(await text(page, 'when'), /^Lido há menos de 1 min, às /)
+    await page.evaluate(() => {
+      const { request } = orca.plugin
+      orca.plugin.request = async (name, input) => (name === 'view' ? { ...await request(name, input), epoch: 'f', last: null } : Promise.reject(Object.assign(new Error('x'), { code: 'unavailable' })))
+    })
+    await page.click('#refresh')
+    await page.waitForFunction(() => /não terminou \(unavailable\)/.test(document.getElementById('status').textContent))
+    assert.deepEqual([await text(page), await text(page, 'when')], ['', 'Ainda não lido'])
+    await page.close()
+  }
+
+  { // R12-02: a reading of a signal that another panel gave up, or that it failed just before, says so, with nothing kept
+    const page = await opened()
+    for (const [kind, retry, words] of [['stale', 0, 'A consulta foi interrompida'], ['later', 60_000, 'A consulta falhou em outro painel']]) {
+      await page.evaluate(([kind]) => world.another({ last: null, answer: { whoami: { kind } }, retry: null }), [kind])
+      if (retry) await page.evaluate((retry) => {
+        const { request } = orca.plugin
+        orca.plugin.request = async (name, input) => { const found = await request(name, input); if (name === 'ask') world.retry = new Date(Date.now() + retry).toISOString(); return found }
+      }, retry)
+      await page.waitForFunction((words) => document.getElementById('status').textContent.startsWith(words), words)
+      assert.equal(await text(page, 'when'), 'Ainda não lido')
+    }
+    await page.close()
+  }
+
+  { // An operation is opened, and then another workspace of the same work comes in sight: it opens there
+    const page = await opened()
+    await page.evaluate(() => { world.context_id = 'c1'; world.context = 'pending' })
+    await page.click('#refresh')
+    await page.waitForFunction(() => document.querySelector('button[data-key^="operation"]'))
+    await page.evaluate(() => {
+      const { request } = orca.plugin
+      orca.plugin.request = async (name, input) => {
+        if (input?.read === 'operation') await new Promise((resolve) => { window.release = resolve })
+        return request(name, input)
+      }
+    })
+    await page.click('button[data-key^="operation"]')
+    await page.evaluate(() => { window.first = document.querySelector('button[data-key^="operation"]'); world.name = 'outro'; world.generation += 1; world.fire() })
+    await page.waitForFunction(() => !window.first.isConnected)
+    await page.evaluate(() => release())
+    await page.waitForFunction(() => document.querySelector('button[data-key^="operation"]').getAttribute('aria-expanded') === 'true')
+    assert.match(await text(page), /adopted/)
+    await page.close()
+  }
+
+  { // The help says which signals there are
+    const page = await opened()
+    await page.click('summary')
+    assert.match(await text(page, 'signals'), /quando um agente deste trabalho para/)
+    await page.evaluate(() => world.another({ agents: false }))
+    await page.waitForFunction(() => /falta a permissão agent:read/.test(document.getElementById('signals').innerText))
     await page.close()
   }
 
@@ -335,6 +433,16 @@ try {
     assert.match(await text(page, 'about'), /PR #999999, branch me\/topic[^]*Citação: “t”[^]*Worktree/)
     assert.equal(await text(page, 'diagnosis'), '') // of another context
     await picture('trabalho')
+    // What is kept, with its age, while the new one does not come; and after a failure, when it will be asked again.
+    await page.evaluate(() => world.another({ hold: true, last: { ...world.last, at: new Date(Date.now() - 8 * 60_000).toISOString() } }))
+    await page.waitForFunction(() => world.held.length === 1)
+    assert.match(await text(page, 'when'), /^Leitura velha: lido há 8 min/)
+    await picture('guardada')
+    await page.evaluate(() => { world.hold = false; world.context = 'REQUEST_FAILED'; world.held.splice(0).forEach((run) => run()) })
+    await page.evaluate(() => world.another({ last: { ...world.last, at: new Date(Date.now() - 3 * 60_000).toISOString() }, retry: new Date(Date.now() + 2 * 60_000).toISOString() }))
+    await page.waitForFunction(() => /tentará de novo às/.test(document.getElementById('retry').textContent))
+    await page.click('summary')
+    await picture('espera')
     await page.close()
   }
 
@@ -388,21 +496,26 @@ try {
     const page = await opened()
     const without = structuredClone(wrong)
     without.details.checks.find((one) => one.check === 'opa').ok = false
-    for (const [diagnose, asked, says] of [[{ kind: 'timeout' }, 0, '1 a resolver'], [{ kind: 'foreign' }, 0, '1 a resolver'], [{ answer: without }, 0, '2 a resolver'],
-      [{ answer: answers.diagnose }, 1, '1 a resolver'], [{ answer: answers.diagnose }, 1, 'Já há uma consulta']]) {
-      await page.evaluate(([diagnose, busy]) => {
+    for (const [diagnose, asked, says, full] of [[{ kind: 'timeout' }, 0, '1 a resolver'], [{ kind: 'foreign' }, 0, '1 a resolver'], [{ answer: without }, 0, '2 a resolver'],
+      [{ answer: answers.diagnose }, 1, '1 a resolver'], [{ answer: answers.diagnose }, 2, '1 a resolver', true]]) {
+      await page.evaluate(([diagnose, full]) => {
         world.asked.length = 0
-        world.answer = { diagnose: { answer: undefined, place: { program: '/x/sawe', given: '', searched: [], others: [] }, ...diagnose }, ...(busy ? { doctor: { kind: 'busy' } } : {}) }
-      }, [diagnose, says.startsWith('Já')])
+        document.getElementById('status').textContent = ''
+        world.answer = { diagnose: { answer: undefined, place: { program: '/x/sawe', given: '', searched: [], others: [] }, ...diagnose }, ...(full ? { doctor: { kind: 'full' } } : {}) }
+      }, [diagnose, full])
       await page.click('#diagnose')
+      if (full) { // two others are under way in the worker: it waits for its turn, and then it is asked
+        await page.waitForFunction(() => world.asked.includes('doctor'))
+        await page.evaluate(() => { delete world.answer.doctor; world.tell('free', null) })
+      }
       await page.waitForFunction((says) => document.getElementById('status').textContent.includes(says), says, { timeout: 5000 })
       assert.equal(await page.evaluate(() => world.asked.filter((one) => one === 'doctor').length), asked, JSON.stringify(diagnose.kind))
-      if (!says.startsWith('Já')) assert.equal(/O gh e o Orca não foram verificados/.test(await text(page, 'diagnosis')), asked === 0) // P1-19: told, and not counted
+      assert.equal(/O gh e o Orca não foram verificados/.test(await text(page, 'diagnosis')), asked === 0) // P1-19: told, and not counted
     }
     await page.close()
   }
 
-  { // Pressed twice, it looks once; and a view that comes late does not take the focus that is about to be given
+  { // Pressed twice, it asks once; and a view that comes late does not take the focus that is about to be given
     const page = await opened()
     await choosing(page)
     await page.evaluate(() => {
@@ -416,7 +529,7 @@ try {
       document.getElementById('refresh').click()
     })
     await page.waitForTimeout(200)
-    assert.equal(await page.evaluate(() => views), 1)
+    assert.equal(await page.evaluate(() => views), 2) // before it asks, and after
     await page.evaluate(() => {
       const { request } = orca.plugin
       orca.plugin.request = async (name, input) => {

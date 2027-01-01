@@ -53,7 +53,7 @@ class Orca:
         return (self.unload if words[:3] == ("plugin", "dev", "unload") else 0), "1.4.326", "1.4.326"
 
     def request(self, name, given):
-        view = {"epoch": "e", "generation": self.generation, "folders": self.bases, "association": self.association}
+        view = {"epoch": "e", "generation": self.generation, "context": f"c{self.generation}", "folders": self.bases, "association": self.association}
         if name == "environment":
             return {"settings": self.settings, "folders": True, "sawe": True, "workspace": self.workspace}
         if name == "associate":
@@ -61,6 +61,7 @@ class Orca:
             self.association = {"profile": given["profile"], "target": given["target"]}
             return {**view, "association": self.association}
         if name == "ask":
+            assert given["context"] == view["context"]  # without it, the worker has nothing to ask about
             self.asked.append(given["read"])
             if self.marks:
                 (self.folder / "usada").touch()

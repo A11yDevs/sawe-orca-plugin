@@ -1,6 +1,6 @@
 // What to say of each situation, in Portuguese, as blocks of text. Presentation only: no rule of the process is here, a code without a
 // phrase is shown as it came, and what the answer does not say is said to be unknown.
-import { checksOf, codes, failure, KEEPS, unread } from './flow.js'
+import { checksOf, codes, failure, KEEPS, OLD_MS, unread } from './flow.js'
 
 const SAID = {
   // codes of SAWE
@@ -225,6 +225,16 @@ export const known = (one) => Object.hasOwn(SENTENCES, one) || Object.hasOwn(SAI
 export const code = (one) => (Object.hasOwn(SENTENCES, one) ? SENTENCES[one] : Object.hasOwn(SAID, one) ? `${SAID[one]} (${one})` : String(one))
 const source = (one) => (Object.hasOwn(SOURCES, one) ? SOURCES[one] : one)
 export const time = (at) => new Date(at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+/** How long ago it was read, which goes on without asking anything, and whether that is old. */
+export function age(at, now = Date.now()) {
+  const passed = Math.max(0, now - Date.parse(at)), minutes = Math.floor(passed / 60_000), is = passed > OLD_MS
+  const ago = minutes < 1 ? 'há menos de 1 min' : minutes < 60 ? `há ${minutes} min` : minutes < 48 * 60 ? `há ${Math.floor(minutes / 60)} h` : `há ${Math.floor(minutes / 1440)} dias`
+  return { old: is, text: `${is ? 'Leitura velha: lido' : 'Lido'} ${ago}, às ${time(at)}` }
+}
+/** After a failure. `set`: a signal came, and waits for that time. */
+export const waiting = (retry, set) => (set ? `O painel tentará de novo às ${time(retry)}.` : `Depois da falha, o painel só volta a consultar sozinho a partir das ${time(retry)}, se houver um sinal.`) + ' Atualizar tenta na hora.'
+export const signals = (agents) => `O painel consulta ao abrir, ao trocar de workspace${agents ? ', quando um agente deste trabalho para' : ''} e quando você escolhe Atualizar. Ele não consulta em intervalos: um merge feito fora do Orca pode não aparecer até a próxima consulta. Veja sempre há quanto tempo foi lido.${
+  agents ? ' O estado do agente só diz quando consultar, e não prova que algo terminou.' : ' O Orca não avisa o painel quando um agente para: falta a permissão agent:read, ou este Orca não a tem.'}`
 const block = (title, items, more = {}) => ({ title, items: items.map((one) => (typeof one === 'string' ? { text: one } : one)), ...more })
 const from = (one) => (one?.quote?.text ? { quote: String(one.quote.text) } : {})
 
@@ -409,6 +419,7 @@ function work(result, view, doctor) {
     { text: phrase, strong: true },
     ...(now.next == null && now.why ? [`Por quê: ${code(now.why)}`] : []),
     ...(now.why === NO_PR ? ['Se já existe uma PR, troque o trabalho para ela'] : []),
+    ...(now.next_kind === 'terminal' && result.work?.issue?.state === 'OPEN' ? [{ text: `A issue #${result.work.issue.number} continua aberta`, warning: true }] : []),
     ...(none ? [{ text: `Não há journal nesta pasta de estado: ${view.folders.state}. Confira se é a de quem coordena.`, warning: true }] : []),
     ...unread(result).map(([name, one]) => ({ text: `Fonte ${source(name)}: ${code(one.status)}`, warning: true })),
     ...diagnosis(doctor),
@@ -494,6 +505,9 @@ export function blocks(found, view) {
   if (!KEEPS.has(found.id) || !view.last) return [wrong]
   return [wrong, ...old(view)]
 }
+
+/** The reading that is kept, with a mark if it is old or if a later one failed. */
+export const saved = (view, now = Date.now()) => (!view.last ? [] : view.retry || age(view.last.at, now).old ? old(view) : work(view.last.answer.result, view))
 
 export const old = (view) => [
   block(`Leitura velha, das ${time(view.last.at)}`, ['O que segue é da última leitura que deu certo, e pode ter mudado.'], { warning: true }),

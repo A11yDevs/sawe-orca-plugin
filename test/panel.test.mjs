@@ -9,9 +9,9 @@ import { about, blocks, diagnosis, events, report } from '../src/told.js'
 const recorded = (name) => JSON.parse(readFileSync(new URL(`./answers/${name}.json`, import.meta.url), 'utf8'))
 const folders = { config: '/c', state: '/s' }
 const place = { program: '/b/sawe', given: '', searched: ['/b', '/u'], others: [] }
-const seen = (more = {}) => ({ epoch: 'e', generation: 1, workspace: true, name: 'n', remote: false, program: true, place, folders, last: null, association: { profile: 'p', target: 'A/B#1' }, ...more })
+const seen = (more = {}) => ({ epoch: 'e', generation: 1, workspace: true, name: 'n', remote: false, program: true, place, folders, last: null, retry: null, context: 'c1', association: { profile: 'p', target: 'A/B#1' }, ...more })
 const at = '2026-01-01T12:00:00.000Z'
-const good = (answer) => ({ kind: 'answer', epoch: 'e', generation: 1, at, answer })
+const good = (answer) => ({ kind: 'answer', epoch: 'e', generation: 1, context: 'c1', at, answer })
 const known = good({ protocol: 1, status: 'ok', result: { recognized: true, consumer: 'panel' } })
 const checked = good({ status: 'blocked', details: { checks: [{ check: 'opa', ok: true }, { check: 'gh-auth', ok: false }] } })
 /** host.diagnose@1 of SAWE 1.4.0, as it was recorded, with what the test changes: a check by its name, or null to take it away. */
@@ -213,10 +213,11 @@ test('the four answers of the diagnosis', () => {
   assert.match(diagnosis(good({ status: 'denied', reasons: [{ code: 'POLICY_UNAVAILABLE' }] }))[0], /POLICY_UNAVAILABLE/)
 })
 
-test('an answer of another generation, or of another worker, is not shown', async () => {
-  for (const more of [{ generation: 0 }, { epoch: 'other' }, { kind: 'stale' }, { kind: 'cancelled' }]) {
+test('an answer of another context, or of another worker, is not shown', async () => {
+  for (const more of [{ context: 'c2' }, { epoch: 'other' }, { kind: 'stale' }, { kind: 'cancelled' }, { kind: 'later' }]) {
     assert.equal((await page({ context: { ...good(recorded('findings')), ...more } })).id, undefined)
   }
+  assert.equal((await page({ options: { ...options(), generation: 0 } }, seen({ association: null, context: null }))).id, undefined) // P1-07: without a work, of its generation
 })
 
 const e05 = (given) => page({ options: options(given) }, seen({ association: null }))
