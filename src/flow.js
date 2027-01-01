@@ -65,6 +65,10 @@ export function planOf(found) {
   return told && typeof told === 'object' && typeof told.status === 'string' ? told : null
 }
 
+export const NO_JOURNAL = 'there is no journal yet'
+/** The journal was looked for, and there is none: then an empty list of operations says nothing. */
+export const noJournalIn = (result) => result.sources?.journal?.why === NO_JOURNAL
+
 export const unread = (result) => Object.entries(result.sources ?? {}).filter(([, one]) => one.status === 'unavailable' || one.status === 'partial')
 
 /** Which of the three situations of a context that was read. */

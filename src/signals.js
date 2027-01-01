@@ -139,7 +139,10 @@ export function watch({ inSight, look, read, changed = () => {} }) {
     if (!over) await after?.()
     const now = sight(key)
     if (after?.cut && now && !over && halts === before) {
-      if (!mine.back) return begin(key, { ...mine, back: true }, run)
+      if (!mine.back) {
+        owed.delete(key) // it begins after the signals of before, and answers them
+        return begin(key, { ...mine, back: true, again: false }, run)
+      }
       cut.add(key)
       changed()
     }
@@ -168,7 +171,9 @@ export function watch({ inSight, look, read, changed = () => {} }) {
     notLater(key)
     if (over) return
     if (must) wait(key, { must })
+    const before = halts
     await look()
+    if (halts !== before) return // the person stopped it meanwhile
     const one = sight(of)
     if (over || !one?.context || waits.get(one.key)?.quiet != null) return // another place is a signal of its own
     const under = going.get(one.key)

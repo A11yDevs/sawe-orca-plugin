@@ -19,6 +19,17 @@ await new Promise((resolve) => server.once('listening', resolve))
 const answers = Object.fromEntries(['pending', 'findings', 'orca-unread', 'status', 'operation', 'superseded', 'partly-read', 'diagnose', 'describe', 'documents', 'plan', 'documents-plan', 'plan-not-enabled', 'not-superseded', 'reduced', 'operation-left-out', 'operation-unknown', 'documents-operations'].map((name) => [
   name, JSON.parse(readFileSync(new URL(`./answers/${name}.json`, import.meta.url), 'utf8'))]))
 
+// Without one source, and already at another revision; and without GitHub, which knows none.
+answers['orca-unread-later'] = structuredClone(answers['orca-unread'])
+answers['orca-unread-later'].result.snapshot.head = 'd'.repeat(40)
+answers['github-unread'] = JSON.parse(readFileSync(new URL('./answers/github-unread.json', import.meta.url), 'utf8'))
+
+// The same work, by its issue: read whole when it had no PR, and then in part, with one.
+answers['reduced-issue'] = structuredClone(answers.reduced)
+Object.assign(answers['reduced-issue'].result, { work_unit: 'A11yDevs/acessilia#643', work: { ...answers.reduced.result.work, pr: null } })
+answers['reduced-in-part'] = structuredClone(answers.reduced)
+Object.assign(answers['reduced-in-part'].result.sources.orca, { status: 'unavailable' })
+
 for (const one of answers.diagnose.result.checks) delete one.present // as SAWE 1.4.0 answers, with a journal of which nothing is said
 
 /** In the page: an Orca whose worker answers what the test says. `window.held` keeps the queries that were not let go. */
@@ -97,7 +108,10 @@ function orca({ answers, colors }) {
       if (read === 'context') found.stages = 'yes'
       if (world.holdPlan && read === 'plan') await new Promise((resolve) => world.held.push(resolve))
       if (world.hold && read === 'context') await new Promise((resolve) => world.held.push(resolve))
-      if (read === 'context' && found.answer.status === 'ok' && context === contextOf()) world.last = { at: found.at, answer: found.answer, whole: true }
+      if (read === 'context' && found.answer.status === 'ok' && context === contextOf()) { // as the worker keeps it
+        const { kept } = await import('/flow.js')
+        world.last = kept(world.last, found.at, found.answer.result)
+      }
       return found
     },
   }
@@ -284,6 +298,40 @@ try {
     await page.click(button)
     await page.click(button)
     assert.equal(await times(), 2)
+    await page.close()
+  }
+
+  { // P4-09: whether it is of this work is told by the reading in sight, and not by the whole one that the worker keeps
+    const page = await opened(), button = '#told button[data-key="left op_00000000000000000000000000000001"]'
+    await page.evaluate(() => world.another({ context: 'reduced-issue', operation: 'operation-left-out', association: { profile: 'p', target: 'A11yDevs/acessilia#643' } }))
+    await ready(page, /terminada às/)
+    await page.click(button)
+    await ready(page, /não foi aberta: ela é de outro trabalho/)
+    await page.evaluate(() => { world.context = 'reduced-in-part' })
+    await page.click('#refresh')
+    await ready(page, /Consulta terminada às/)
+    assert.equal(await page.evaluate(() => world.last.answer.result.work.pr), null)
+    await page.click(button)
+    await ready(page, /Operação consultada/)
+    await page.close()
+  }
+
+  for (const [context, why] of [['orca-unread-later', /outra leitura: a revisão é outra \(head\)[^]*o trabalho foi lido de novo depois dele/], ['github-unread', /outra leitura: a leitura que está à vista não sabe a revisão[^]*o trabalho foi lido de novo depois dele/]]) {
+    // D-P4-8: the plan is told apart from the reading in sight, and not from the whole one that the worker keeps
+    const page = await opened()
+    await page.click('#plan')
+    await ready(page, /Plano lido/)
+    assert.doesNotMatch(await text(page, 'foreseen'), /outra leitura/)
+    const whole = await page.evaluate(() => world.last.at)
+    await page.evaluate((context) => { world.context = context }, context)
+    await page.click('#refresh')
+    await page.waitForFunction(() => /outra leitura/.test(document.getElementById('foreseen').innerText))
+    assert.match(await text(page, 'foreseen'), why)
+    assert.equal(await page.evaluate(() => world.last.at), whole)
+    await page.click('#plan') // and one that is read after it is still of another revision than the one in sight
+    await ready(page, /Plano lido/)
+    assert.match(await text(page, 'foreseen'), /outra leitura/)
+    assert.doesNotMatch(await text(page, 'foreseen'), /lido de novo depois dele/)
     await page.close()
   }
 
@@ -666,6 +714,67 @@ try {
     await page.click('#read-all')
     await ready(page, /terminada\.$/)
     assert.doesNotMatch(await text(page, 'works'), /interrompida/)
+    await page.close()
+  }
+
+  { // One round at a time, from the first look: pressed twice, or while the list opens, it is not another one. Stopped meanwhile, nothing begins
+    const page = await opened()
+    await page.evaluate(() => {
+      const { request } = orca.plugin
+      world.late = []
+      world.follows({ at: 10 }, { at: 10 }, { at: 10 })
+      orca.plugin.request = async (name, input) => {
+        const found = await request(name, input)
+        if (name === 'followed' && world.slow) await new Promise((resolve) => world.late.push(resolve))
+        return found
+      }
+      const says = document.getElementById('status')
+      world.said = []
+      new MutationObserver(() => world.said.push(says.textContent)).observe(says, { childList: true })
+    })
+    const release = () => page.evaluate(() => { world.slow = false; world.late.splice(0).forEach((run) => run()) })
+    await page.evaluate(() => { world.slow = true; world.hold = true })
+    await page.click('#to-list')
+    await page.waitForFunction(() => world.late.length === 1)
+    await page.click('#read-all', { force: true })
+    await ready(page, /Já há uma consulta/)
+    await release()
+    await ready(page, /Nada a consultar/)
+    assert.equal(await page.evaluate(() => world.read), undefined)
+    await page.evaluate(() => { world.slow = true; world.said = [] })
+    await page.click('#read-all')
+    await page.click('#read-all', { force: true })
+    await release()
+    await page.waitForFunction(() => world.held.length === 2)
+    assert.doesNotMatch((await page.evaluate(() => world.said)).join(), /terminada/)
+    await page.evaluate(() => { world.hold = false; world.held.splice(0).forEach((run) => run()) })
+    await ready(page, /terminada\.$/)
+    assert.equal(await page.evaluate(() => world.read.length), 3)
+    await page.evaluate(() => { world.slow = true; world.read = [] })
+    await page.click('#read-all')
+    assert.equal(await page.getAttribute('#halt', 'aria-disabled'), 'false')
+    await page.click('#halt')
+    await release()
+    await page.waitForTimeout(100)
+    assert.deepEqual(await page.evaluate(() => world.read), [])
+    assert.match(await text(page, 'status'), /^Parado/)
+    assert.equal(await page.getAttribute('#read-all', 'aria-disabled'), 'false')
+    await page.close()
+  }
+
+  { // Taken away after the list was put in another order: the focus goes to the next one on the screen
+    const page = await opened()
+    await page.evaluate(() => world.follows({ at: 10, answer: 'superseded' }, { at: 10, answer: 'superseded' }, { at: 10, answer: 'superseded' }))
+    await page.click('#to-list')
+    await ready(page)
+    await page.evaluate(() => { const { last } = world.works[2]; world.works[2].last = { ...last, answer: { ...last.answer, result: { ...last.answer.result, now: { next: 'merge', next_kind: 'action' } } } }; world.tell('free', null) })
+    await page.waitForFunction(() => /Recomendação/.test(document.getElementById('works').innerText))
+    await page.click('#order')
+    assert.deepEqual(await shown(page), ['A/B#3', 'A/B#1', 'A/B#2'])
+    await page.focus('#works > li:nth-child(1) > button')
+    await page.keyboard.press('Enter')
+    await ready(page, /A\/B#3 saiu de Acompanhados/)
+    assert.match(await focused(page), /work .*#1/)
     await page.close()
   }
 
