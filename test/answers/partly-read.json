@@ -112,6 +112,156 @@
    ],
    "pending_stage": "architectural_review",
    "required_checks": "unknown",
+   "stages": {
+    "actions": [
+     {
+      "action": "request_correction",
+      "admitted": false,
+      "because": [],
+      "capability": "dispatch_developer",
+      "human_only": false,
+      "stage": "corrections",
+      "unmet": [
+       {
+        "expected": true,
+        "fact": "correctable_blocking_findings_present",
+        "found": null
+       },
+       {
+        "expected": false,
+        "fact": "reassessment_required",
+        "found": true
+       }
+      ]
+     },
+     {
+      "action": "request_reassessment",
+      "admitted": true,
+      "because": [],
+      "capability": null,
+      "human_only": false,
+      "stage": "architectural_review",
+      "unmet": []
+     },
+     {
+      "action": "request_revalidation",
+      "admitted": false,
+      "because": [],
+      "capability": null,
+      "human_only": false,
+      "stage": "architectural_review",
+      "unmet": [
+       {
+        "expected": true,
+        "fact": "revalidation_required",
+        "found": false
+       }
+      ]
+     },
+     {
+      "action": "request_consolidation",
+      "admitted": false,
+      "because": [],
+      "capability": null,
+      "human_only": false,
+      "stage": "architectural_review",
+      "unmet": [
+       {
+        "expected": true,
+        "fact": "consolidation_required",
+        "found": false
+       }
+      ]
+     },
+     {
+      "action": "request_additional_review",
+      "admitted": false,
+      "because": [],
+      "capability": null,
+      "human_only": false,
+      "stage": "technical_review",
+      "unmet": [
+       {
+        "expected": true,
+        "fact": "additional_review_required",
+        "found": null
+       },
+       {
+        "expected": true,
+        "fact": "required_reviews_current",
+        "found": false
+       }
+      ]
+     },
+     {
+      "action": "request_merge_decision",
+      "admitted": false,
+      "because": [],
+      "capability": null,
+      "human_only": true,
+      "stage": "maintainer_review",
+      "unmet": [
+       {
+        "expected": true,
+        "fact": "required_checks_passed",
+        "found": null
+       },
+       {
+        "expected": true,
+        "fact": "all_required_findings_resolved",
+        "found": false
+       },
+       {
+        "expected": false,
+        "fact": "correctable_blocking_findings_present",
+        "found": null
+       },
+       {
+        "expected": false,
+        "fact": "reassessment_required",
+        "found": true
+       },
+       {
+        "expected": true,
+        "fact": "required_reviews_current",
+        "found": false
+       },
+       {
+        "expected": false,
+        "fact": "additional_review_required",
+        "found": null
+       },
+       {
+        "expected": true,
+        "fact": "required_stages_reported",
+        "found": false
+       },
+       {
+        "expected": true,
+        "fact": "merge_recommended",
+        "found": null
+       }
+      ]
+     }
+    ],
+    "path": [
+     {
+      "missing": false,
+      "report": "other",
+      "stage": "implementation"
+     },
+     {
+      "missing": false,
+      "report": "other",
+      "stage": "technical_review"
+     },
+     {
+      "missing": true,
+      "report": "none",
+      "stage": "architectural_review"
+     }
+    ]
+   },
    "transition": "request_reassessment"
   },
   "operations": {
@@ -213,7 +363,8 @@
     "quote": {
      "text": "t"
     },
-    "state": "OPEN"
+    "state": "OPEN",
+    "url": "https://github.com/A11yDevs/acessilia/pull/999999"
    }
   },
   "work_unit": "A11yDevs/acessilia#pr999999"

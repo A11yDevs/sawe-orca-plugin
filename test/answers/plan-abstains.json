@@ -1,0 +1,333 @@
+{
+ "capability": "workflow.plan@1",
+ "details": {
+  "actions": [
+   {
+    "capability": "dispatch_developer",
+    "contract": null,
+    "human_only": false,
+    "name": "request_correction",
+    "stage": "corrections"
+   },
+   {
+    "capability": null,
+    "contract": null,
+    "human_only": false,
+    "name": "request_reassessment",
+    "stage": "architectural_review"
+   },
+   {
+    "capability": null,
+    "contract": null,
+    "human_only": false,
+    "name": "request_revalidation",
+    "stage": "architectural_review"
+   },
+   {
+    "capability": null,
+    "contract": null,
+    "human_only": false,
+    "name": "request_consolidation",
+    "stage": "architectural_review"
+   },
+   {
+    "capability": null,
+    "contract": null,
+    "human_only": false,
+    "name": "request_additional_review",
+    "stage": "technical_review"
+   }
+  ],
+  "base": {
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+   "snapshot": {
+    "base": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   }
+  },
+  "blocked_at_snapshot": {},
+  "catalog": {
+   "id": "dev.review-cycle",
+   "version": 1
+  },
+  "comparison": {
+   "propose": {
+    "kind": "waiting",
+    "label": "await_operation",
+    "transition": null
+   },
+   "reasons": [
+    {
+     "code": "plan_not_conclusive",
+     "status": "abstain"
+    }
+   ],
+   "result": "abstain"
+  },
+  "coverage": {
+   "complete": true,
+   "gaps": []
+  },
+  "domain": "software-development",
+  "goal": {
+   "facts": {
+    "consolidation_required": false,
+    "reassessment_required": false,
+    "revalidation_required": false
+   },
+   "name": "owed_reviews_reported"
+  },
+  "limits": {
+   "max_depth": 8,
+   "max_states": 1000
+  },
+  "model": {
+   "domain_sha256": "19d91ea165e2fa6ea57622166c70f6b081874b8d2502653a8a35d4ec769a53c0",
+   "ir": "sawe.planning-ir@1",
+   "problem_sha256": "33f4fa64d4bb4d77c628f2606b8c4261254597d512d7619ec468a2837c382cda"
+  },
+  "observation": {
+   "facts": {
+    "additional_review_required": null,
+    "all_required_findings_resolved": null,
+    "conflicting_operation_pending": true,
+    "consolidation_required": false,
+    "correctable_blocking_findings_present": null,
+    "correction_in_progress": true,
+    "merge_recommended": null,
+    "operation_outcome_unproven": false,
+    "reassessment_required": false,
+    "reconciliation_required": false,
+    "required_checks_passed": true,
+    "required_reviews_current": false,
+    "revalidation_required": false
+   }
+  },
+  "observation_basis": {
+   "domain": "dev",
+   "facts": {
+    "additional_review_required": {
+     "reasons": [
+      {
+       "code": "unknown",
+       "gap": "not established by what was read"
+      }
+     ],
+     "sources": [],
+     "value": null
+    },
+    "administrative_ready": {
+     "sources": [
+      "github.pull",
+      "github.revision"
+     ],
+     "value": true
+    },
+    "all_required_findings_resolved": {
+     "reasons": [
+      {
+       "code": "unknown",
+       "gap": "not established by what was read"
+      }
+     ],
+     "sources": [],
+     "value": null
+    },
+    "conflicting_operation_pending": {
+     "sources": [
+      "github.pull",
+      "github.revision",
+      "journal"
+     ],
+     "value": true
+    },
+    "consolidation_required": {
+     "sources": [
+      "github.publications",
+      "github.pull",
+      "github.revision"
+     ],
+     "value": false
+    },
+    "correctable_blocking_findings_present": {
+     "reasons": [
+      {
+       "code": "unknown",
+       "gap": "not established by what was read"
+      }
+     ],
+     "sources": [],
+     "value": null
+    },
+    "correction_delivery_verified": {
+     "sources": [
+      "github.publications",
+      "github.pull",
+      "github.revision"
+     ],
+     "value": false
+    },
+    "correction_in_progress": {
+     "sources": [
+      "github.pull",
+      "github.revision",
+      "journal"
+     ],
+     "value": true
+    },
+    "merge_recommended": {
+     "reasons": [
+      {
+       "code": "unknown",
+       "gap": "not established by what was read"
+      }
+     ],
+     "sources": [],
+     "value": null
+    },
+    "operation_outcome_unproven": {
+     "sources": [
+      "github.pull",
+      "github.revision",
+      "journal"
+     ],
+     "value": false
+    },
+    "reassessment_required": {
+     "sources": [
+      "github.publications",
+      "github.pull",
+      "github.revision"
+     ],
+     "value": false
+    },
+    "reconciliation_required": {
+     "sources": [
+      "github.publications",
+      "github.pull",
+      "github.revision"
+     ],
+     "value": false
+    },
+    "required_checks_passed": {
+     "sources": [
+      "github.checks",
+      "github.revision"
+     ],
+     "value": true
+    },
+    "required_reviews_current": {
+     "sources": [
+      "github.publications",
+      "github.pull",
+      "github.revision"
+     ],
+     "value": false
+    },
+    "required_stages_reported": {
+     "sources": [
+      "github.publications",
+      "github.pull",
+      "github.revision"
+     ],
+     "value": false
+    },
+    "revalidation_required": {
+     "sources": [
+      "github.publications",
+      "github.pull",
+      "github.revision"
+     ],
+     "value": false
+    }
+   },
+   "operations": [
+    {
+     "attempt": 0,
+     "id": "op_00000000000000000000000000000001",
+     "state": "submitted"
+    }
+   ],
+   "sources": [
+    {
+     "current": true,
+     "id": "github.revision",
+     "kind": "acquisition",
+     "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    {
+     "current": true,
+     "id": "github.pull",
+     "kind": "acquisition",
+     "revision": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+     "current": true,
+     "id": "github.publications",
+     "kind": "acquisition",
+     "revision": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+     "current": true,
+     "id": "github.checks",
+     "kind": "acquisition",
+     "revision": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+     "current": true,
+     "id": "journal",
+     "kind": "journal",
+     "revision": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+   ],
+   "work_unit": "A11yDevs/acessilia#pr999999"
+  },
+  "pddl": {
+   "domain_sha256": "675d50fd2bb035e93b7225f32d0e1b299b4c25f75008c42bf38b8060a2f68b6e",
+   "problem_sha256": "1268b59d47884f28e21240d7f062a40e60eb0547a93ee8a62e44ee203ef7abc6"
+  },
+  "pr": "A11yDevs/acessilia#999999",
+  "profile": "p",
+  "reasons": [
+   {
+    "code": "operation_pending",
+    "operation": "op_00000000000000000000000000000001",
+    "state": "submitted"
+   },
+   {
+    "code": "guard_unproven",
+    "expected": false,
+    "fact": "conflicting_operation_pending",
+    "observed": true
+   },
+   {
+    "code": "guard_unproven",
+    "expected": false,
+    "fact": "correction_in_progress",
+    "observed": true
+   }
+  ],
+  "shadow": true,
+  "snapshot": {
+   "base": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "status": "abstain",
+  "steps": [],
+  "work_unit": "A11yDevs/acessilia#pr999999"
+ },
+ "detailsType": "workflow.plan.details@1",
+ "protocol": 1,
+ "reasons": [
+  {
+   "code": "operation_pending"
+  },
+  {
+   "code": "guard_unproven"
+  },
+  {
+   "code": "guard_unproven"
+  }
+ ],
+ "status": "unknown"
+}

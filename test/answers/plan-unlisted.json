@@ -1,0 +1,9 @@
+{
+ "capability": "workflow.plan@1",
+ "error": {
+  "code": "UNKNOWN_CAPABILITY",
+  "message": "No such capability here"
+ },
+ "protocol": 1,
+ "status": "error"
+}

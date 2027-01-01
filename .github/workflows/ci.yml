@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: A11yDevs/sawe
-          ref: 68082610d55ff639a01c2dc261ba6b219172235a
+          ref: 5b1c9d5fcfba95d992a7e72520ad864837c022bb
           path: sawe
       - uses: actions/setup-node@v4
         with:

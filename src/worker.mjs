@@ -1,9 +1,9 @@
 // The worker of the plugin: it takes what the panel asks to `sawe`, and says of which context each answer is. It only reads.
 import { createHash, randomUUID } from 'node:crypto'
-import { failure, kept, reading, RECENT_MS, waits } from './flow.js'
+import { failure, kept, reading, RECENT_MS, refusesStages, supportOf, waits } from './flow.js'
 import { brief, FOLLOWED } from './list.js'
 import { MOST, offers, pending } from './offers.js'
-import { ask, bases, checkProfile, checkTarget, DIAGNOSE, Invalid, locate, tools } from './sawe.mjs'
+import { ask, bases, checkProfile, checkTarget, CONTEXT, DESCRIBE, DIAGNOSE, Invalid, locate, tools } from './sawe.mjs'
 
 // What the panel may ask for, with which field of its own and which value. It never says a command, a profile or the name of a capability.
 const READS = {
@@ -11,7 +11,9 @@ const READS = {
   whoami: { name: 'host.whoami@1', value: () => ({}) },
   doctor: { name: 'host.doctor@1', value: () => ({}) },
   status: { name: 'workflow.status@1', value: () => ({}) },
-  context: { name: 'workflow.context@1', field: 'target', value: ({ target }) => ({ target: checkTarget(target), compact: true }) },
+  describe: { name: DESCRIBE, value: () => ({ capability: CONTEXT }) },
+  context: { name: CONTEXT, field: 'target', value: ({ target, stages }) => ({ target: checkTarget(target), compact: true, ...(stages ? { stages } : {}) }) },
+  plan: { name: 'workflow.plan@1', field: 'target', value: ({ target }) => ({ target: checkTarget(target) }) },
   operation: { name: 'workflow.operation@1', field: 'operation', value: ({ operation }) => ({ operation: checkTarget(operation) }) },
 }
 // What is kept, and how many processes there are at a time, for all the panels together.
@@ -36,6 +38,7 @@ export default function activate(orca) {
   let environment = null, there = null, names = 0, follows = [], sight = null // the works that the person follows, and the one of the workspace
   const contexts = new Map() // the one used longest ago first. In memory only: a reading may quote a private repository
   const running = new Set()
+  const support = new Map() // by profile, whether this `sawe` takes `stages`: `yes`, `no`, or `refused`, if it said so and then did not take them
 
   const next = () => {
     generation += 1
@@ -49,6 +52,7 @@ export default function activate(orca) {
   }
   const forget = () => {
     contexts.clear()
+    support.clear()
     stop()
   }
   orca.settings.onDidChange(forget)
@@ -125,7 +129,10 @@ export default function activate(orca) {
   orca.panels.handle('view', async (input) => {
     const { opening } = only(input, ['opening'])
     const now = await here()
-    if (opening === true) stop()
+    if (opening === true) {
+      support.clear()
+      stop()
+    }
     return view(now)
   })
 
@@ -207,6 +214,7 @@ export default function activate(orca) {
   const note = (one, read, told) => {
     const good = failure(told) === null, { result } = told.answer ?? {}, before = one.last
     if (read === 'context') one.last = kept(before, told.at, good ? result : null, told.began)
+    if (one.last !== before) one.last.stages = told.stages
     const serves = { whoami: good && result.recognized === true, status: good && Array.isArray(result.pending), context: one.last !== before }[read]
     const { now } = good && read === 'context' ? result : {}
     // Of the last thing that was asked: why the reading that is kept is not of now, or why there is none.
@@ -216,27 +224,38 @@ export default function activate(orca) {
   }
 
   orca.panels.handle('ask', async (input, { signal } = {}) => {
+    // Only a person asks for a plan, and never a signal. One that fails says nothing of the work, and is not counted.
     // The work is the one of the context: the panel tells only which operation of it. `seen`, only of a signal: the last reading that it knows.
-    const given = only(input, ['epoch', 'generation', 'context', 'read', 'seen', ...(input?.read === 'operation' ? ['operation'] : [])])
+    const given = only(input, ['epoch', 'generation', 'context', 'read', ...(input?.read === 'plan' ? [] : ['seen']), ...(input?.read === 'operation' ? ['operation'] : [])])
     if (!Object.hasOwn(READS, given.read)) throw new Invalid('invalid request')
     const { program, path, folders, place } = await here(), { read } = given, { name, value } = READS[read]
     const one = given.context == null ? null : [...contexts.values()].find(({ id }) => id === given.context)
     if (given.epoch !== epoch || one === undefined || (!one && given.generation !== generation)) return { kind: 'stale' }
     // The diagnosis is of this machine, and serves whatever is in focus.
-    const run = (until) => ask({ program, path, folders, name, value: value({ target: one?.target, operation: given.operation }), signal: until, ...(name === DIAGNOSE ? {} : { profile: one.profile }) })
+    const taken = one && support.get(one.profile), stages = taken === 'yes'
+    const run = async (until) => ({ ...await ask({ program, path, folders, name, value: value({ target: one?.target, operation: given.operation, stages }), signal: until, ...(name === DIAGNOSE ? {} : { profile: one.profile }) }),
+      ...(read === 'context' ? { stages: { yes: 'yes', no: 'no', refused: 'no' }[taken] ?? 'unknown' } : {}) })
     const at = { key: one?.id ?? `g${generation}`, until: one ? asked.signal : chosen.signal, signal, context: one?.id }
     if (name === DIAGNOSE) return alone(at, async (until) => ({ place, ...await run(until) }))
     if (!one) throw new Invalid('nothing to ask about')
+    if (read === 'describe') {
+      if (['yes', 'no'].includes(taken)) return { kind: 'known', epoch, generation, context: one.id }
+      return alone(at, run, (told) => (supportOf(told) === 'unknown' ? support.delete(one.profile) : support.set(one.profile, supportOf(told))))
+    }
     const counts = ['whoami', 'status', 'context'].includes(read)
     if (counts && given.seen !== undefined) {
       // Another panel got the same signal, and has already read it, or failed to.
       const { last, retry } = one
       if (read === 'context' && last && last.at !== given.seen && Date.now() - Date.parse(last.at) <= RECENT_MS) {
-        return { kind: 'answer', epoch, generation, context: one.id, at: last.at, answer: { status: 'ok', ...last.answer } }
+        return { kind: 'answer', epoch, generation, context: one.id, at: last.at, stages: last.stages, answer: { status: 'ok', ...last.answer } }
       }
       if (Date.parse(retry ?? '') > Date.now()) return { kind: 'later' }
     }
-    return alone(at, run, counts ? (told) => note(one, read, told) : undefined)
+    return alone(at, run, counts ? (told) => {
+      // It is asked again at once without them, and that one counts.
+      if (stages && read === 'context' && refusesStages(told)) support.set(one.profile, 'refused')
+      else note(one, read, told)
+    } : undefined)
   })
 
   /** The works that the other workspaces of this machine already have. Their associations are only read. */

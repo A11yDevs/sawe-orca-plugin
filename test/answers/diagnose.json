@@ -31,9 +31,11 @@
    {
     "check": "journal",
     "ok": true,
-    "path": "/teste/state/journal.db"
+    "path": "/teste/state/journal.db",
+    "present": false
    }
-  ]
+  ],
+  "version": "1.4.0"
  },
  "resultType": "host.diagnose.output@1",
  "status": "ok"

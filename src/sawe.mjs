@@ -6,10 +6,11 @@ import { delimiter, dirname, isAbsolute, join } from 'node:path'
 
 export const CONSUMER = 'panel'
 export const DIAGNOSE = 'host.diagnose@1' // the only one that needs no profile, and it is never given one
+export const DESCRIBE = 'reflect.describe@1', CONTEXT = 'workflow.context@1' // the first one is asked only about the second
 // Queries only. What records is not here, and the option that lets something be recorded is never passed.
 export const QUERIES = Object.freeze([
   DIAGNOSE,
-  'host.whoami@1', 'host.doctor@1', 'workflow.context@1', 'workflow.status@1', 'workflow.operation@1'])
+  DESCRIBE, 'host.whoami@1', 'host.doctor@1', CONTEXT, 'workflow.status@1', 'workflow.operation@1', 'workflow.plan@1'])
 export const LIMITS = Object.freeze({ timeoutMs: 110_000, bytes: 900 * 1024 }) // Orca waits up to 120 s and takes up to 1 MiB
 const USUAL = ['/opt/homebrew/bin', '/usr/local/bin', '~/.local/bin'] // the last one: where the installer of sawe links it if it cannot use the others
 const PROFILE = /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/
@@ -109,6 +110,7 @@ function contract(name, text) {
 export function ask({ program, path, folders, profile, name, value = {}, env = process.env, timeoutMs = LIMITS.timeoutMs, bytes = LIMITS.bytes, signal }) {
   if (!QUERIES.includes(name)) throw new Invalid('unknown query')
   if (name === DIAGNOSE && profile !== undefined) throw new Invalid('this query takes no profile')
+  if (name === DESCRIBE && JSON.stringify(value) !== JSON.stringify({ capability: CONTEXT })) throw new Invalid('this query is only about the context')
   const args = [...(name === DIAGNOSE ? [] : ['--profile', checkProfile(profile)]), '--consumer', CONSUMER, name, JSON.stringify(value)]
   const began = Date.now()
   return new Promise((resolve) => {

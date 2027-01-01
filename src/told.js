@@ -1,6 +1,6 @@
 // What to say of each situation, in Portuguese, as blocks of text. Presentation only: no rule of the process is here, a code without a
 // phrase is shown as it came, and what the answer does not say is said to be unknown.
-import { checksOf, codes, failure, KEEPS, OLD_MS, unread } from './flow.js'
+import { checksOf, codes, failure, KEEPS, OLD_MS, planOf, unread } from './flow.js'
 import { coverage, groupOf, isNothing, stateOf } from './list.js'
 
 const SAID = {
@@ -19,6 +19,7 @@ const SAID = {
   'E-03': 'a sawe não respondeu a tempo',
   'E-04': 'a sawe respondeu algo que não é do contrato',
   invalid_params: 'o nome não serve',
+  invalid: 'veio fora da forma do contrato',
   // next steps
   await_operation: 'aguardar a operação em andamento',
   technical_review: 'revisão técnica',
@@ -221,6 +222,83 @@ const SENTENCES = {
 }
 const SOURCES = { github: 'GitHub', journal: 'journal', orca: 'Orca', acp_validator: 'validador dos pareceres' }
 
+// The names of a domain: only the words are here. Apart from the codes above, because a domain may give any name to a stage of its own.
+const NAMES = {
+  stage: {
+    implementation: 'implementação', technical_review: 'revisão técnica', architectural_review: 'revisão arquitetural', reassessment: 'reavaliação',
+    corrections: 'correções', validation: 'validação', maintainer_review: 'revisão do mantenedor', merge: 'merge',
+  },
+  action: {
+    request_correction: 'pedir uma correção', request_reassessment: 'pedir a reavaliação', request_revalidation: 'pedir a revalidação',
+    request_consolidation: 'pedir a consolidação', request_additional_review: 'pedir mais uma revisão', request_merge_decision: 'pedir a decisão de merge',
+  },
+  // Each one can be answered by yes or by no.
+  fact: {
+    additional_review_required: 'um parecer pediu mais uma revisão',
+    administrative_ready: 'a PR está administrativamente pronta',
+    all_required_findings_resolved: 'os achados que impedem o merge estão resolvidos',
+    conflicting_operation_pending: 'há outra operação pendente neste trabalho',
+    consolidation_required: 'falta um parecer que considere todos os outros',
+    correctable_blocking_findings_present: 'há achados que impedem o merge e podem ser corrigidos',
+    correction_in_progress: 'há uma correção em andamento',
+    merge_recommended: 'um parecer vigente recomenda o merge',
+    operation_outcome_unproven: 'uma operação terminou sem prova do efeito',
+    reassessment_required: 'falta reavaliar uma correção',
+    reconciliation_required: 'há uma contradição a resolver',
+    required_checks_passed: 'as checagens obrigatórias passaram',
+    required_reviews_current: 'as revisões exigidas são da revisão atual',
+    required_stages_reported: 'as etapas exigidas têm relato',
+    revalidation_required: 'falta revalidar na revisão atual',
+  },
+  reason: {
+    operation_in_progress: 'uma operação já está fazendo isso',
+    operation_overlap_unknown: 'não se sabe se uma operação já está fazendo isso',
+    operation_not_accepted: 'a conformidade de uma operação não foi aceita',
+  },
+  goal: {
+    owed_reviews_reported: 'as revisões devidas têm parecer',
+    correction_awaiting_reassessment: 'uma correção espera a reavaliação',
+  },
+  status: {
+    plan_found: 'o modelo achou um caminho',
+    goal_satisfied: 'o objetivo já está atendido, e nenhum passo é previsto',
+    search_limit: 'a busca parou no limite, e não se sabe se há um caminho',
+    unsolvable_in_model: 'o modelo não acha caminho até o objetivo',
+    abstain: 'não se sabe o bastante para prever',
+    invalid_model: 'o catálogo de planejamento do perfil é inválido. Ele precisa ser corrigido',
+  },
+  // why there is no plan
+  plan: {
+    limit_reached: 'limite da busca', exhausted: 'todos os caminhos do modelo foram olhados', unknown_requirement: 'um requisito é desconhecido',
+    not_allowed_at_snapshot: 'não é admitida nesta leitura', guard_unproven: 'uma condição de qualquer plano não foi provada', observation_incomplete: 'a leitura não foi completa',
+    terminal: 'o trabalho acabou', snapshot_unknown: 'não se sabe a revisão atual', no_transition_applies: 'nenhuma ação se aplica', overlap_unknown: 'não se sabe se uma operação já faz isso',
+    snapshot_changed: 'o trabalho mudou durante a leitura', snapshot_mismatch: 'as leituras são de revisões diferentes',
+    source_stale: 'uma fonte mudou durante a leitura', freshness_unknown: 'não se sabe se uma fonte mudou durante a leitura', sources_disagree: 'as fontes se contradizem',
+    operation_uncertain: 'não se sabe como ficou uma operação', operation_pending: 'uma operação ainda não terminou',
+    execution_identity_conflict: 'a execução vista não é a registrada', execution_identity_unknown: 'não se sabe qual é a execução', execution_incomplete: 'a execução não foi lida inteira',
+    execution_unobserved: 'a execução não foi vista', executions_disagree: 'as fontes se contradizem sobre a execução', execution_running: 'uma execução está em andamento',
+    execution_unknown: 'não se sabe como está a execução', reconciliation_required: 'há uma contradição a resolver',
+    // what is wrong in the catalog, or in what it was given
+    limit: 'limite fora do permitido', type: 'valor do tipo errado', unknown_key: 'chave que não existe', missing: 'falta um campo', fact_name: 'nome que não serve',
+    schema_version: 'versão do formato que não se conhece', transition_invalid: 'transição inválida', name_collision: 'dois nomes viram o mesmo',
+    unknown_transition: 'transição que o domínio não declara', duplicate_action: 'ação repetida', capability_mismatch: 'capacidade diferente da declarada',
+    unknown_capability: 'capacidade que o domínio não declara', unknown_contract: 'contrato que não existe', contract_capability: 'contrato de outra capacidade',
+    effect_value: 'efeito com valor que não serve', goal_name: 'nome de objetivo que não serve', goal_empty: 'objetivo sem nenhum fato', unknown_goal: 'objetivo que não existe',
+    fact_value: 'fato com valor que não serve', effect_on_bound_fact: 'efeito sobre um fato que nenhum plano muda', unknown_fact: 'fato que a leitura não diz',
+    duplicate_source: 'fonte repetida', source_kind: 'tipo de fonte que não existe', operation_state: 'estado de operação que não serve', coverage_incoherent: 'a leitura se contradiz sobre o que falta',
+    origin: 'origem de um fato que não serve', unknown_source: 'fonte que não está na leitura', source_out_of_scope: 'fonte de outro trabalho', source_unrevised: 'fonte sem revisão',
+    revision_mismatch: 'fonte de outra revisão', gap_missing: 'falta dizer por que um fato é desconhecido', fact_unsourced: 'fato sem fonte', contradiction: 'a leitura se contradiz',
+    worker_status: 'estado de worker que não existe', result_status: 'estado de resultado que não existe',
+    ir_form: 'modelo fora da forma', ir_version: 'versão do modelo que não se conhece', symbol_mismatch: 'símbolo que não é o do nome', symbol_not_bijective: 'dois nomes com o mesmo símbolo',
+    parameters_unsupported: 'ação com parâmetros', undeclared_fact: 'fato que o modelo não declara', domain_mismatch: 'modelo de outro domínio', init_not_exclusive: 'fato verdadeiro e falso',
+    undeclared_action: 'ação que o modelo não declara',
+  },
+}
+/** Whether there is a phrase for a name of a domain. The CI asks it for each one that SAWE declares. */
+export const translated = (kind, name) => Object.hasOwn(NAMES[kind], name)
+/** The phrase, if there is one, and always the name. Nothing is decided by it. */
+const word = (kind, name) => (translated(kind, name) ? `${NAMES[kind][name]} (${name})` : String(name))
+
 /** Whether there is a phrase for a code. The CI asks it for each one that SAWE declares. */
 export const known = (one) => Object.hasOwn(SENTENCES, one) || Object.hasOwn(SAID, one)
 export const code = (one) => (Object.hasOwn(SENTENCES, one) ? SENTENCES[one] : Object.hasOwn(SAID, one) ? `${SAID[one]} (${one})` : String(one))
@@ -416,7 +494,7 @@ export function about(result) {
   ]
 }
 
-function work(result, view, doctor) {
+function work(result, view, { doctor, stages, at } = {}) {
   const now = result.now ?? {}, { journal } = result.sources ?? {}
   const none = journal?.why === NO_JOURNAL, named = names(result)
   const next = block('Próximo passo', [
@@ -434,8 +512,120 @@ function work(result, view, doctor) {
   const impediments = holds
     ? block(`Impedimentos (${holds.length})`, holds.length ? holds.map(([one, needs]) => `${code(one)}. Precisa de: ${NEEDS[needs] ?? needs}`) : ['Nenhum'])
     : block('Impedimentos', ['A resposta não diz se há impedimentos'])
-  return [next, impediments, findings(result.findings, Object.hasOwn(now.impediments ?? {}, 'findings_unknown'), named), operations(result.operations, none, view, result.reduced?.operations), unknown(result)]
+  return [next, impediments, findings(result.findings, Object.hasOwn(now.impediments ?? {}, 'findings_unknown'), named), operations(result.operations, none, view, result.reduced?.operations),
+    ...flow(result, stages, at), unknown(result)]
 }
+
+const YES = (one) => (one === true ? '“sim”' : one === false ? '“não”' : null)
+/** A fact that is in the way. What is not known is never told as the contrary. */
+const needs = (fact, expected, found) => `${word('fact', fact)}: precisa ser ${YES(expected) ?? 'algo que a resposta não diz'}, e ${YES(found) ? `é ${YES(found)}` : 'não se sabe'}`
+/** Of which revision a reading is, by the names that it came with. */
+function revision(snapshot) {
+  const told = Object.entries(snapshot ?? {}).filter(([, one]) => one === null || typeof one === 'string')
+  return told.length ? `Revisão: ${told.map(([name, one]) => `${name} ${one === null ? 'não informada' : /^[0-9a-f]{40,}$/.test(one) ? one.slice(0, 12) : one}`).join(', ')}` : 'Revisão: a resposta não a diz'
+}
+
+const REPORT = {
+  current: 'há relato verificado da revisão atual', other: 'só há relato de outra revisão', none: 'não há relato',
+  unknown: 'não se sabe se há relato, ou de que revisão ele é',
+}
+const isList = (one) => Array.isArray(one) && one.every((other) => other !== null && typeof other === 'object')
+/** Whether the stages have the form of the contract. The panel draws nothing of what it does not understand. */
+const isFlow = (one) => one !== null && typeof one === 'object' && (one.path === null || isList(one.path)) && isList(one.actions)
+  && one.actions.every(({ unmet, because }) => isList(unmet) && isList(because))
+
+/** The stages and the actions, in the order in which they came. No name decides anything: they may be of any domain. `support`: whether `sawe` takes `stages`. */
+function flow(result, support, at) {
+  const now = result.now ?? {}, over = now.next_kind === 'terminal', none = (...items) => [block('Fluxo do trabalho', items)]
+  if (!Object.hasOwn(now, 'stages')) {
+    return none(support === 'yes' ? 'Este domínio não informa as etapas' : support === 'no' ? 'Esta sawe não informa as etapas. O resto do painel não depende disso'
+      : 'Não deu para saber se esta sawe informa as etapas, e elas não foram pedidas')
+  }
+  const { stages } = now
+  const wrong = stages === null ? (result.gaps ?? []).some((one) => one.what === 'stages' && one.why === 'invalid') : !isFlow(stages)
+  if (wrong) return none({ text: 'As etapas vieram fora da forma do contrato, e não são mostradas', warning: true })
+  if (stages === null) {
+    const missing = [...unread(result).map(([one, { status }]) => `Fonte ${source(one)}: ${code(status)}`),
+      ...(now.next == null && now.why ? [code(now.why)] : []), ...(result.snapshot?.known === false ? ['não se sabe a revisão atual do trabalho'] : [])]
+    return none('Falta uma leitura para dizer as etapas', ...(missing.length ? missing.map((one) => `O que falta: ${one}`) : ['A resposta não diz qual']))
+  }
+  const read = [...(at ? [`Leitura das ${time(at)}`] : []), revision(result.snapshot)].join('. ')
+  const path = stages.path === null ? ['Este domínio, ou este perfil, não declara uma ordem de relatos'] : stages.path.length ? stages.path.map(({ stage, report, missing }) => ({
+    text: `${word('stage', stage)}: ${Object.hasOwn(REPORT, report) ? REPORT[report] : code(report)}`,
+    list: [missing === true ? 'O fluxo ainda espera esta etapa' : missing === false ? 'O fluxo não espera mais esta etapa'
+      : over ? 'Não se diz se falta, porque o trabalho acabou' : 'Não se sabe se o fluxo ainda espera esta etapa'] })) : ['Nenhum relato é preciso neste trabalho']
+  const actions = stages.actions.map((one) => ({
+    text: `${word('action', one.action)}: ${one.admitted === true ? 'admitida agora. Admitida agora não é recomendada nem autorizada' : one.admitted === false ? 'barrada' : 'não se sabe se é admitida'}`,
+    list: [`Etapa: ${word('stage', one.stage)}`, ...(one.capability ? [`Capacidade: ${one.capability}`] : []), ...(one.human_only === true ? ['É de uma pessoa'] : []),
+      ...one.unmet.map(({ fact, expected, found }) => `${YES(found) ? 'Impede' : 'Falta saber'}: ${needs(fact, expected, found)}`),
+      ...one.because.map(({ reason, certain }) => `${certain === true ? 'Impede' : 'Dúvida'}: ${word('reason', reason)}`)] }))
+  return [block('Relatos deste trabalho', [read, ...path]),
+    block('Ações', actions.length ? actions : [over ? 'O trabalho acabou, e não há mais ações' : 'O domínio não declara nenhuma ação'])]
+}
+
+const same = (a, b) => a === b || (a !== null && b !== null && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a) && !Array.isArray(b)
+  ? Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((one) => Object.hasOwn(b, one) && same(a[one], b[one])) : JSON.stringify(a) === JSON.stringify(b))
+/** Why a plan and the context in sight are not of one moment. They are two readings, and nothing of one is told of the other. */
+function apartFrom({ at, plan }, last) {
+  const now = last?.answer.result.snapshot ?? {}, then = plan.snapshot ?? {}
+  const other = Object.keys(then).filter((one) => Object.hasOwn(now, one) && !same(then[one], now[one]))
+  return [...other.map((one) => `a revisão é outra (${one})`), ...(last && Date.parse(last.at) > Date.parse(at) ? ['o trabalho foi lido de novo depois dele'] : [])]
+}
+
+const SETUP = 'Em um perfil de software de uma instalação existente, sawe-setup --planning acrescenta o que falta. Em outro caso, quem decide é a configuração do perfil'
+/** Why there is no plan. It is not an error of the work, and what the answer does not say is not guessed. */
+function unplanned(found) {
+  const wrong = failure(found), told = found.kind === 'answer' ? codes(found.answer) : []
+  if (!told.length) return [`O plano não foi lido: ${code(wrong?.codes[0] ?? wrong?.id ?? 'E-04')}`]
+  if (told.includes('UNKNOWN_CAPABILITY')) {
+    return ['Esta sawe não tem a consulta do plano, ou o perfil não a lista para o painel. O painel não sabe qual dos dois (UNKNOWN_CAPABILITY)', SETUP]
+  }
+  if (told.includes('REQUEST_FAILED')) {
+    return ['A sawe não informou por que não há plano (REQUEST_FAILED). Pode ser que o perfil não planeje, talvez por escolha, que ele peça um catálogo que esta sawe não oferece, ou que uma leitura tenha falhado', SETUP]
+  }
+  if (found.answer.status === 'denied') {
+    return [`A política recusou a consulta do plano: ${told.map((one) => (one === 'UNSUPPORTED_CAPABILITY' ? `ela não conhece esta consulta (${one})` : code(one))).join(', ')}`,
+      told.includes('POLICY_UNAVAILABLE') ? 'O que precisa ser corrigido: o opa nas pastas informadas, ou a política do domínio' : 'O que precisa ser corrigido: a política do domínio, que precisa aceitar workflow.plan@1']
+  }
+  return [`A sawe não deu o plano: ${told.map(code).join(', ')}`]
+}
+
+/** One reason of a plan, with what it is about. */
+function because(one) {
+  if (one.code === 'guard_unproven') return `${word('plan', one.code)}: ${needs(one.fact, one.expected, one.observed)}`
+  const about = [
+    ...(one.fact ? [word('fact', one.fact)] : []), ...(one.action ? [word('action', one.action)] : []),
+    ...(Array.isArray(one.because) ? one.because.map((why) => word('reason', why)) : []), ...(Array.isArray(one.gaps) ? one.gaps.map(String) : []),
+    ...['source', 'operation', 'path'].filter((name) => typeof one[name] === 'string').map((name) => one[name]),
+    ...(one.code === 'limit_reached' ? [`${one.max_depth} passos, ${one.max_states} estados`] : [])]
+  return `${word('plan', one.code)}${about.length ? `: ${about.join(', ')}` : ''}`
+}
+
+/** What a person asked to foresee, apart from what there is: `plan`, the last one that came, and what was `wrong` if a later one did not. `last`: the context in sight. */
+export const foreseen = (given, last, now = Date.now()) => block('', predicted(given ?? {}, last, now)).items
+function predicted({ plan: kept = null, wrong = null }, last, now) {
+  const failed = wrong ? [{ text: `O último pedido de plano, das ${time(wrong.at)}, não deu certo. Isso não é um erro do trabalho`, warning: true }, ...unplanned(wrong)] : []
+  if (!kept) return [...failed, 'O plano só é lido quando você pede, e é uma consulta nova, separada do que está acima']
+  const { plan, at } = kept, other = apartFrom(kept, last), { status } = plan, told = age(at, now), goal = plan.goal?.name
+  const steps = Array.isArray(plan.steps) ? plan.steps : []
+  return [
+    ...failed,
+    { text: `Plano: ${told.text.toLowerCase()}. ${revision(plan.snapshot)}`, old: told.old },
+    ...(other.length || wrong ? [{ text: `Este plano é de outra leitura${other.length ? `: ${other.join('; ')}` : ''}. Leia-o de novo antes de usá-lo`, warning: true, old: true }] : []),
+    { text: `Resultado: ${word('status', status)}`, strong: true },
+    ...(goal ? [`Objetivo: ${word('goal', goal)}`] : []),
+    ...(Array.isArray(plan.reasons) ? plan.reasons : []).map((one) => `Por quê: ${because(one)}`),
+    ...(status === 'plan_found' ? [steps.length ? 'Todo passo é uma previsão, também o primeiro. Só Ações fala de agora' : 'A resposta não traz os passos'] : []),
+    ...steps.map((one, n) => ({
+      text: `Passo previsto ${n + 1}: ${word('action', one.action)}`,
+      list: [`Etapa: ${word('stage', one.stage)}`, `Capacidade: ${one.capability ?? 'nenhuma declarada'}`, ...(one.human_only === true ? ['É de uma pessoa'] : []),
+        one.predicted_only === false ? 'Não depende de outro passo deste plano' : one.predicted_only === true
+          ? `Depende do que só este plano prevê${Array.isArray(one.relies_on_predicted) ? `: ${one.relies_on_predicted.map((fact) => word('fact', fact)).join(', ')}` : ''}`
+          : 'A resposta não diz se depende de outro passo'] })),
+  ]
+}
+/** What is kept of an answer about a plan, after the one of before: a failure takes nothing away. */
+export const planned = (before, found) => (planOf(found) ? { plan: { at: found.at, plan: planOf(found) }, wrong: null } : { plan: before?.plan ?? null, wrong: found })
 
 const many = (one) => (Array.isArray(one) ? one.length : one)
 const REDUCED = { quotes: 'citações', records: 'pareceres substituídos', operations: 'operações terminadas', settled_findings: 'achados resolvidos, sem detalhes' }
@@ -503,19 +693,20 @@ export function blocks(found, view) {
       : found.targets.length ? found.targets.map((one) => ({ button: `Associar ${one}`, choose: { profile: view.association.profile, target: one } }))
         : nothing(found.diagnosis, view, 'deste perfil'))]
   }
-  if (found.result) return work(found.result, view, found.doctor)
+  if (found.result) return work(found.result, view, found)
   const [title, items] = ERRORS[found.id](found, view)
   const wrong = block(title, items, { warning: true })
   if (!KEEPS.has(found.id) || !view.last) return [wrong]
   return [wrong, ...old(view)]
 }
 
+const kept = (view) => work(view.last.answer.result, view, view.last)
 /** The reading that is kept, with a mark if it is old or if a later one failed. */
-export const saved = (view, now = Date.now()) => (!view.last ? [] : view.retry || age(view.last.at, now).old ? old(view) : work(view.last.answer.result, view))
+export const saved = (view, now = Date.now()) => (!view.last ? [] : view.retry || age(view.last.at, now).old ? old(view) : kept(view))
 
 export const old = (view) => [
   block(`Leitura velha, das ${time(view.last.at)}`, ['O que segue é da última leitura que deu certo, e pode ter mudado.'], { warning: true }),
-  ...work(view.last.answer.result, view)]
+  ...kept(view)]
 
 /** The words by which the list is in order, and by which it is filtered. */
 export const GROUP = { person: 'A resolver por uma pessoa', action: 'Recomendação', stage: 'Etapa que falta', waiting: 'Espera', unknown: 'Não se sabe ou não lido', terminal: 'Acabou' }

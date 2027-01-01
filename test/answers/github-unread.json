@@ -39,6 +39,7 @@
   "now": {
    "next": null,
    "next_kind": "unavailable",
+   "stages": null,
    "why_withheld": true
   },
   "operations": {

@@ -15,8 +15,10 @@ const server = createServer((request, response) => {
   response.writeHead(200, { 'content-type': types[name.split('.')[1]] }).end(readFileSync(new URL(name, src)))
 }).listen(0, '127.0.0.1')
 await new Promise((resolve) => server.once('listening', resolve))
-const answers = Object.fromEntries(['pending', 'findings', 'orca-unread', 'status', 'operation', 'superseded', 'partly-read', 'diagnose'].map((name) => [
+const answers = Object.fromEntries(['pending', 'findings', 'orca-unread', 'status', 'operation', 'superseded', 'partly-read', 'diagnose', 'describe', 'documents', 'plan', 'documents-plan', 'plan-not-enabled'].map((name) => [
   name, JSON.parse(readFileSync(new URL(`./answers/${name}.json`, import.meta.url), 'utf8'))]))
+
+for (const one of answers.diagnose.result.checks) delete one.present // as SAWE 1.4.0 answers, with a journal of which nothing is said
 
 /** In the page: an Orca whose worker answers what the test says. `window.held` keeps the queries that were not let go. */
 function orca({ answers, colors }) {
@@ -78,10 +80,12 @@ function orca({ answers, colors }) {
         return one.fails ? { ...found, kind: 'timeout', answer: undefined } : found
       }
       if (world.answer?.[read]) return { ...good({}), context, ...world.answer[read] }
-      const found = good({ whoami: { status: 'ok', result: { recognized: true } }, diagnose: world.options?.diagnosis.answer ?? answers.diagnose, status: answers.status, operation: answers.operation, context: answers[world.context] ?? { status: 'denied', reasons: [{ code: world.context }] },
+      const found = good({ whoami: { status: 'ok', result: { recognized: true } }, diagnose: world.options?.diagnosis.answer ?? answers.diagnose, status: answers.status, operation: answers.operation, describe: answers.describe, plan: answers[world.plan ?? 'plan'], context: answers[world.context] ?? { status: 'denied', reasons: [{ code: world.context }] },
         doctor: { status: 'blocked', details: { checks: [{ check: 'gh-auth', ok: false }] } } }[read])
       found.context = context
       if (read === 'diagnose') found.place = place()
+      if (read === 'context') found.stages = 'yes'
+      if (world.holdPlan && read === 'plan') await new Promise((resolve) => world.held.push(resolve))
       if (world.hold && read === 'context') await new Promise((resolve) => world.held.push(resolve))
       if (read === 'context' && found.answer.status === 'ok' && context === contextOf()) world.last = { at: found.at, answer: found.answer, whole: true }
       return found
@@ -140,6 +144,87 @@ try {
     }
     await page.setViewportSize({ width: 219, height: 900 })
     if (pictures) await page.screenshot({ path: join(pictures, `lista-${theme}.png`), fullPage: true })
+    await page.close()
+  }
+
+  const wide = (page) => page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
+  for (const theme of Object.keys(THEMES)) { // P4-01, P4-13: the stages and the plan of the two domains, in the narrowest that Orca gave and with a zoom of 200%
+    for (const [name, context, plan, words] of [['software', 'findings', 'plan', /pedir a reavaliação \(request_reassessment\): admitida agora\./], ['documentos', 'documents', 'documents-plan', /extract: admitida agora\./]]) {
+      const page = await opened({ theme, width: 219 })
+      await page.evaluate(([context, plan]) => world.another({ context, plan, association: { profile: 'demo', target: 'exemplo/projeto#12' } }), [context, plan])
+      await page.waitForFunction(([source]) => new RegExp(source).test(document.getElementById('told').innerText), [words.source])
+      await ready(page, /terminada às/)
+      assert.match(await text(page), /Relatos deste trabalho\n[^]*Ações\n/)
+      await page.focus('#plan')
+      await page.keyboard.press('Enter')
+      await ready(page, /Plano lido/)
+      assert.equal(await focused(page), 'foreseen-title')
+      assert.match(await text(page, 'foreseen'), /^Previsto, e não feito\n[^]*Passo previsto 1: /)
+      assert.doesNotMatch(await text(page), /Passo previsto/)
+      assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('foreseen')).borderTopStyle), 'dashed')
+      for (const width of [130, 219]) {
+        await page.setViewportSize({ width, height: 900 })
+        assert.equal(await wide(page), false, `no sideways scroll at ${width} px`)
+      }
+      if (pictures) await page.screenshot({ path: join(pictures, `fluxo-${name}-${theme}.png`), fullPage: true })
+      await page.close()
+    }
+  }
+
+  { // P4-04, P4-13: only a click asks for a plan, by the keyboard; it is closed, and the focus goes back. What is read later marks it, and another work never has it
+    const page = await opened(), plans = () => page.evaluate(() => world.asked.filter((one) => one === 'plan').length)
+    await page.click('#refresh')
+    await ready(page, /terminada às/)
+    await page.evaluate(() => world.tell('signal', { epoch: 'e', context: 'c1' }))
+    await page.waitForTimeout(100)
+    assert.equal(await plans(), 0)
+    assert.match(await text(page, 'foreseen'), /só é lido quando você pede[^]*Ver o plano \(faz uma consulta\)$/)
+    assert.equal(await page.isVisible('#close-plan'), false)
+    await page.evaluate(() => { world.holdPlan = true })
+    await page.click('#plan')
+    await page.waitForFunction(() => world.held.length === 1)
+    await page.evaluate(() => document.getElementById('plan').click())
+    assert.match(await text(page, 'status'), /Já há uma consulta/)
+    await page.evaluate(() => { world.holdPlan = false; world.held.pop()() })
+    await ready(page, /Plano lido/)
+    assert.equal(await plans(), 1)
+    assert.doesNotMatch(await text(page, 'foreseen'), /outra leitura/)
+    await page.click('#refresh')
+    await ready(page, /terminada às/)
+    assert.match(await text(page, 'foreseen'), /outra leitura: o trabalho foi lido de novo depois dele[^]*Passo previsto 1/)
+    await page.evaluate(() => world.another({ association: { profile: 'p', target: 'A/B#2' } }))
+    await page.waitForFunction(() => document.getElementById('target').textContent === 'A/B#2' && /terminada às/.test(document.getElementById('status').textContent))
+    assert.doesNotMatch(await text(page, 'foreseen'), /Passo previsto/)
+    await page.evaluate(() => { world.plan = 'plan-not-enabled' })
+    const before = await text(page)
+    await page.click('#plan')
+    await ready(page, /O plano não pôde ser lido/)
+    assert.match(await text(page, 'foreseen'), /não informou por que não há plano/)
+    assert.equal(await text(page), before) // P4-06: the rest of the page is the same
+    assert.equal(await page.isVisible('#retry'), false)
+    await page.focus('#close-plan')
+    await page.keyboard.press('Enter')
+    assert.equal(await focused(page), 'plan')
+    assert.equal(await page.isVisible('#close-plan'), false)
+    assert.equal(await plans(), 2)
+    await page.close()
+  }
+
+  { // A plan that ends when another work is in sight is not shown there, and takes no focus
+    const page = await opened()
+    await page.evaluate(() => { world.holdPlan = true; world.context_id = 'one' ; world.fire() })
+    await page.click('#refresh')
+    await ready(page, /terminada às/)
+    await page.click('#plan')
+    await page.waitForFunction(() => world.held.length === 1)
+    await page.evaluate(() => world.another({ context_id: 'two', association: { profile: 'p', target: 'A/B#2' } }))
+    await page.waitForFunction(() => document.getElementById('target').textContent === 'A/B#2')
+    await page.evaluate(() => world.held.pop()())
+    await page.waitForTimeout(150)
+    assert.doesNotMatch(await text(page, 'foreseen'), /Passo previsto/)
+    assert.notEqual(await focused(page), 'foreseen-title')
+    await page.click('#to-list')
+    assert.equal(await page.isVisible('#foreseen'), false)
     await page.close()
   }
 
@@ -425,8 +510,8 @@ try {
     await page.waitForTimeout(250)
     await page.waitForFunction(() => document.getElementById('told').innerText.includes('Espera:') && /terminada/.test(document.getElementById('status').textContent))
     await page.waitForTimeout(100)
-    assert.deepEqual((await page.evaluate(() => asked.filter(([, one]) => one === 'c2'))).map(([read]) => read), ['whoami', 'context'])
-    assert.deepEqual((await page.evaluate(() => asked.filter(([, one]) => one === 'c1'))).map(([read]) => read), ['whoami', 'context'])
+    assert.deepEqual((await page.evaluate(() => asked.filter(([, one]) => one === 'c2'))).map(([read]) => read), ['whoami', 'describe', 'context'])
+    assert.deepEqual((await page.evaluate(() => asked.filter(([, one]) => one === 'c1'))).map(([read]) => read), ['whoami', 'describe', 'context'])
     assert.match(await text(page), /Espera:/)
     await page.close()
   }

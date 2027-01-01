@@ -68,11 +68,12 @@ test('a timeout and a cancellation end its children too', async () => {
 
 test('only the listed queries, and valid names, reach a process', () => {
   const program = script('never', `touch '${folder}/started'`)
-  for (const more of [{ name: 'workflow.nosuch@1' }, { name: '--mode' }, { profile: '--mode' }, { profile: 'a b' }, { profile: '' }, { profile: undefined }]) {
+  for (const more of [{ name: 'workflow.nosuch@1' }, { name: '--mode' }, { profile: '--mode' }, { profile: 'a b' }, { profile: '' }, { profile: undefined },
+    { name: 'reflect.describe@1' }, { name: 'reflect.describe@1', value: { capability: 'workflow.register@1' } }]) {
     assert.throws(() => ask({ ...base, program, ...more }), { code: 'invalid_params' })
   }
   assert.equal(existsSync(`${folder}/started`), false)
-  assert.equal(QUERIES.length, 6)
+  assert.deepEqual([...QUERIES].sort(), ['host.diagnose@1', 'host.doctor@1', 'host.whoami@1', 'reflect.describe@1', 'workflow.context@1', 'workflow.operation@1', 'workflow.plan@1', 'workflow.status@1'])
 })
 
 test('the PATH has the folder of sawe, the given ones, those of the worker and the usual ones, absolute only', async () => {

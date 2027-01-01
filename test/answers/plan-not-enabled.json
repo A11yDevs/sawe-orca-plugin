@@ -1,0 +1,8 @@
+{
+ "capability": "workflow.plan@1",
+ "error": {
+  "code": "REQUEST_FAILED"
+ },
+ "protocol": 1,
+ "status": "error"
+}

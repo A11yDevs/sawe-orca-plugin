@@ -8,8 +8,8 @@ import { fileURLToPath } from 'node:url'
 import { after, test } from 'node:test'
 import { STATES } from '../src/list.js'
 import { ask, bases, locate, tools } from '../src/sawe.mjs'
-import { situation } from '../src/flow.js'
-import { blocks, events, known } from '../src/told.js'
+import { situation, supportOf } from '../src/flow.js'
+import { blocks, events, known, translated } from '../src/told.js'
 import { about, of, orcaOf } from './orca.mjs'
 
 const { SAWE_REPO: repo, SAWE_PYTHON: python } = process.env
@@ -30,6 +30,10 @@ test('the consumer panel is recognized and reads a context, and nothing is creat
   assert.equal(tools(locate({ sawe: program }).path).opa, true, 'this test needs opa in the PATH')
   const who = await query('host.whoami@1')
   assert.deepEqual([who.answer.result.recognized, who.answer.result.consumer, who.answer.result.assurance], [true, 'panel', 'declared'])
+  assert.equal(supportOf(await query('reflect.describe@1', { capability: 'workflow.context@1' })), 'yes') // although the profile does not list it
+  const { now } = (await query('workflow.context@1', { ...report, stages: true })).answer.result
+  assert.deepEqual([now.stages.path, now.stages.actions.map((one) => one.action)], [null, ['extract', 'validate', 'correct', 'decide_export']])
+  assert.equal((await query('workflow.plan@1', { target: 'report' })).answer.error.code, 'UNKNOWN_CAPABILITY')
   const { answer } = await query('workflow.context@1', report)
   assert.deepEqual([answer.status, answer.result.now], ['ok', { next: 'extract', next_kind: 'action' }])
   const [next] = blocks({ id: 'E-13', result: answer.result }, { folders: { state } })
@@ -75,6 +79,11 @@ test('P1-11: every reason and every kind of event that SAWE declares has a phras
   assert.ok(declared.reasons.length > 90 && declared.events.length > 15)
   assert.deepEqual(STATES, declared.states)
   assert.deepEqual([...declared.reasons, ...declared.events].filter((one) => !known(one)), [])
+  for (const [kind, names] of Object.entries(declared.names)) {
+    assert.ok(names.length > 1, kind)
+    assert.deepEqual(names.filter((one) => !translated(kind, one)), [], kind) // P4-08
+  }
+  assert.ok(declared.names.plan.length > 60)
   assert.match(events({ kind: 'answer', answer: { status: 'ok', result: { state: 'x', events: [{ at: 1, kind: 'novo' }] } } })[1], /: novo$/) // a new one is shown as it came
 })
 
@@ -95,7 +104,7 @@ test('P1-02 and P1-05: the options of a real installation, with a profile that i
   cpSync(one, join(profiles, 'acessilia-observe.json'))
   const alone = await page()
   assert.match(alone.text, /Usar o perfil acessilia-observe/)
-  assert.match(alone.text, /Nenhuma operação pendente registrada[^]*não diz se o journal existe/) // the SAWE of the CI has no `present`
+  assert.match(alone.text, /Não há journal em \S+journal\.db\. Confira/)
   assert.equal(existsSync(join(home, 'state')), false)
   writeFileSync(join(profiles, 'quebrado.json'), '{')
   const other = JSON.parse(readFileSync(one, 'utf8'))
