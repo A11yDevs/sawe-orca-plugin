@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { situation } from '../src/flow.js'
+import { blocks } from '../src/told.js'
 import { about, of, orcaOf } from './orca.mjs'
 import { clock, machine, panel } from './session.mjs'
 
@@ -97,6 +98,15 @@ test('P4-02: a program that changed meanwhile and refuses the stages is asked on
     assert.ok(Date.parse((await next.orca.view({})).retry) > Date.now())
   }
   assert.equal((await orca.view({})).context, view.context)
+})
+
+test('R14-01: two panels with the same signal say the same of a domain that does not tell its stages, and only one of them asks', async () => {
+  const { view, asked, read } = await desk()
+  for (const query of [[DESCRIBE, WITH], []]) {
+    const found = await read(view, { seen: null })
+    assert.deepEqual(blocks(found, view).find((one) => one.title === 'Fluxo do trabalho').items, [{ text: 'Este domínio não informa as etapas' }])
+    assert.deepEqual(asked(), query)
+  }
 })
 
 test('P4-04 and P4-06: a plan is one query, of the work of the context; one that fails is no failure of the work, and the next one does not wait', async () => {

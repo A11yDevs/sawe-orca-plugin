@@ -210,6 +210,26 @@ try {
     await page.close()
   }
 
+  { // R14-02: closing the plan while it is read again throws away what is on its way, and one that is asked for later is shown
+    const page = await opened(), close = '#close-plan'
+    await page.click('#plan')
+    await ready(page, /Plano lido/)
+    await page.evaluate(() => { world.holdPlan = true })
+    await page.click('#plan')
+    await page.waitForFunction(() => world.held.length === 1)
+    await page.click(close)
+    await page.evaluate(() => { world.holdPlan = false; world.held.pop()() })
+    await page.waitForFunction(() => document.getElementById('plan').getAttribute('aria-disabled') === 'false')
+    await page.waitForTimeout(100)
+    assert.doesNotMatch(await text(page, 'foreseen'), /Passo previsto/)
+    assert.deepEqual([await focused(page), await text(page, 'status'), await page.isVisible(close)], ['plan', 'Plano fechado.', false])
+    await page.click('#plan')
+    await ready(page, /Plano lido/)
+    assert.match(await text(page, 'foreseen'), /Passo previsto 1/)
+    assert.equal(await focused(page), 'foreseen-title')
+    await page.close()
+  }
+
   { // A plan that ends when another work is in sight is not shown there, and takes no focus
     const page = await opened()
     await page.evaluate(() => { world.holdPlan = true; world.context_id = 'one' ; world.fire() })

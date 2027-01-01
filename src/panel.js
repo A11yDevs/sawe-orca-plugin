@@ -553,12 +553,15 @@ at('diagnose').addEventListener('click', async () => {
 at('plan').addEventListener('click', async () => {
   if (!view?.context) return
   if (busy()) return say(ALREADY)
-  const mine = view
+  const mine = view, again = plans.has(keyOf(mine))
+  let closed = false // the person closed it meanwhile: what was on its way is thrown away too
   await apart('Consultando o plano…', async (query) => {
     const found = await query('plan')
-    if (isOf(found, mine)) plans.set(keyOf(mine), planned(plans.get(keyOf(mine)), found)) // also if the person is somewhere else by now
+    closed = again && !plans.has(keyOf(mine))
+    if (!closed && isOf(found, mine)) plans.set(keyOf(mine), planned(plans.get(keyOf(mine)), found)) // also if the person is somewhere else by now
     return found
   }, () => {
+    if (closed) return
     const { wrong } = plans.get(keyOf(mine)), here = document.activeElement === at('plan')
     drawPlan()
     if (here) at('foreseen-title').focus()
