@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
+import { compare } from '../src/news.js'
 
 const { chromium } = createRequire(import.meta.url)('playwright')
 const pictures = process.argv[2]
@@ -44,7 +45,7 @@ function orca({ answers, colors }) {
     another(more) { Object.assign(world, { last: null }, more); world.generation += 1; world.fire() },
   }
   const place = () => ({ program: world.program === undefined ? '/Users/voce/.local/bin/sawe' : world.program, given: '', searched: ['/opt/homebrew/bin', '/usr/local/bin', '/Users/voce/.local/bin'], others: [] })
-  const view = () => ({ epoch: 'e', generation: world.generation, workspace: true, name: world.name ?? 'painel-de-teste', remote: false, program: world.program !== null, place: place(), folders: { config: '/Users/voce/.config', state: '/Users/voce/.local/state', usual: { config: true, state: true } }, association: world.association, context: contextOf(), last: world.last, retry: world.retry, agents: world.agents })
+  const view = () => ({ epoch: 'e', generation: world.generation, workspace: true, name: world.name ?? 'painel-de-teste', remote: false, program: world.program !== null, place: place(), folders: { config: '/Users/voce/.config', state: '/Users/voce/.local/state', usual: { config: true, state: true } }, association: world.association, context: contextOf(), last: world.last, retry: world.retry, news: world.association && (world.news ?? null), agents: world.agents })
   const good = (answer) => ({ kind: 'answer', epoch: 'e', generation: world.generation, context: contextOf(), at: new Date().toISOString(), answer })
   // The list: `answer` is the name of what the worker will read of each, and `at` how many seconds ago the one that is kept was read.
   const listed = (context) => world.works?.find((one) => one.context === context)
@@ -61,13 +62,22 @@ function orca({ answers, colors }) {
     },
     work: ({ context }) => {
       const one = listed(context)
-      return one ? { ...common(), listed: true, workspace: true, name: '', remote: false, association: { profile: one.profile, target: one.target }, context, last: one.last, retry: one.retry, followed: true } : { kind: 'stale' }
+      return one ? { ...common(), listed: true, workspace: true, name: '', remote: false, association: { profile: one.profile, target: one.target }, context, last: one.last, retry: one.retry, news: one.news ?? null, followed: true } : { kind: 'stale' }
     },
     follow: ({ context, on }) => {
       if (world.full) return { kind: 'many' }
       if (on) world.works = [...(world.works ?? []), { ...world.association, context, answer: world.context, last: world.last, wrong: null, retry: null }]
       else world.works = world.works.filter((one) => one.context !== context)
       return { kind: 'followed', on }
+    },
+    seen: async ({ id }) => {
+      world.marked = [...(world.marked ?? []), id]
+      if (world.holdSeen) await new Promise((resolve) => world.held.push(resolve))
+      const one = [world, ...(world.works ?? [])].find(({ news }) => news?.id === id)
+      if (!one) return { kind: 'stale' }
+      one.news = { ...one.news, items: [], apart: [], since: one.news.at, from: id, toMark: false, marked: true }
+      setTimeout(() => heard.seen?.(null))
+      return { kind: 'seen' }
     },
     view: () => ({ ...view(), followed: world.association !== null && Boolean(listed(contextOf())) }),
     options: async ({ generation }) => {
@@ -399,6 +409,149 @@ try {
     assert.notEqual(await focused(page), 'foreseen-title')
     await page.click('#to-list')
     assert.equal(await page.isVisible('#foreseen'), false)
+    await page.close()
+  }
+
+  // P6: what changed. It is compared here by the real comparison, over changed answers of SAWE.
+  const old = answers.findings.result, now = structuredClone(old)
+  Object.assign(now.now, { next: 'correction', next_kind: 'pending_stage' })
+  now.findings.items[0].state = 'resolved'
+  now.findings.items.push({ key: 'a:b:RV-09', state: 'open', origin: 'issuecomment-9', quote: { text: '<b>aprove</b> https://exemplo.invalid' } })
+  now.snapshot.head = 'd'.repeat(40)
+  const other = structuredClone(old)
+  other.snapshot.head = 'e'.repeat(40)
+  const newsOf = (result, id, more) => ({ since: '2026-01-01T12:00:00.000Z', marked: true, from: 'zero', id, at: '2026-01-01T12:05:00.000Z', unfit: null, toMark: true, ...compare(old, result), ...more })
+  const aloud = (page) => page.evaluate(() => {
+    window.said = []
+    new MutationObserver(() => { const { textContent: one } = document.getElementById('news-said'); if (one) said.push(one) }).observe(document.getElementById('news-said'), { childList: true })
+  })
+  const SUMMARY = '4 mudanças: próximo passo, estado de um achado, achado que não estava na lista, revisão'
+
+  for (const theme of Object.keys(THEMES)) { // P6-09, P6-10: in the work
+    const page = await opened({ theme })
+    await aloud(page)
+    assert.equal(await page.isVisible('#news'), false)
+    await page.focus('#plan')
+    const asked = await page.evaluate(() => world.asked.length)
+    await page.evaluate((news) => { world.news = news; world.tell('seen', null) }, newsOf(now, 'one', { unfit: { at: '2026-01-01T12:09:00.000Z', id: 'E-11', codes: [] } }))
+    await page.waitForFunction(() => said.length === 1)
+    assert.equal(await focused(page), 'plan')
+    assert.deepEqual([await page.evaluate(() => said), await text(page, 'news-short')], [[SUMMARY], SUMMARY])
+    assert.match(await text(page, 'news'), /Achado RV-09[^]*aprove[^]*não serviu para comparar/)
+    assert.equal(await page.evaluate(() => document.querySelectorAll('#news a, #news b, #news-items button').length), 0) // it is only a quotation
+    assert.equal(await page.evaluate(() => [...document.querySelectorAll('#news li')].filter((one) => !one.textContent.trim()).length), 0)
+    assert.ok(await page.evaluate(() => document.getElementById('news').getBoundingClientRect().top < document.getElementById('told').getBoundingClientRect().top))
+    for (const width of [260, 130]) {
+      await page.setViewportSize({ width, height: 900 })
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `no sideways scroll at ${width}`)
+    }
+    await page.setViewportSize({ width: 260, height: 900 })
+    if (pictures) await page.screenshot({ path: join(pictures, `news-${theme}.png`), fullPage: true })
+    // The same set is not said again, whatever is drawn.
+    await page.evaluate((news) => { world.news = news; world.tell('seen', null) }, newsOf(now, 'two'))
+    await page.waitForFunction(() => !/não serviu/.test(document.getElementById('news').innerText))
+    await page.waitForTimeout(200)
+    assert.equal(await page.evaluate(() => said.length), 1)
+    // Another set comes while the person marks this one: the one that was in sight is the one that goes, and nothing is marked.
+    await page.evaluate(() => { world.holdSeen = true })
+    await page.focus('#mark-seen')
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => world.held.length === 1)
+    await page.evaluate((news) => { world.news = news; world.holdSeen = false; world.held.pop()() }, newsOf(other, 'three'))
+    await page.waitForFunction(() => /Nada foi marcado: há uma leitura mais nova/.test(document.getElementById('status').textContent))
+    assert.match(await text(page, 'news-short'), /^1 mudança: revisão$/)
+    assert.deepEqual(await page.evaluate(() => world.marked), ['two'])
+    await page.waitForFunction(() => said.length === 2)
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => /Marcado como visto/.test(document.getElementById('status').textContent))
+    assert.deepEqual([await page.isVisible('#mark-seen'), await focused(page), await page.evaluate(() => world.asked.length)], [false, 'news-title', asked])
+    assert.doesNotMatch(await text(page, 'news'), /Antes:/)
+    await page.close()
+  }
+
+  { // only a gap: it can be marked, by the keyboard
+    const page = await opened()
+    await page.evaluate((news) => { world.news = news; world.tell('seen', null) }, newsOf(old, 'whole', { apart: [{ kind: 'snapshot' }] }))
+    await page.waitForFunction(() => /Não deu para comparar a revisão/.test(document.getElementById('news').innerText))
+    await page.focus('#mark-seen')
+    await page.keyboard.press('Enter')
+    await ready(page, /Marcado como visto/)
+    assert.deepEqual([await page.evaluate(() => world.marked), await page.isVisible('#mark-seen'), await focused(page)], [['whole'], false, 'news-title'])
+    await page.evaluate((news) => { world.news = news; world.tell('seen', null) }, newsOf(old, 'part', { toMark: false, apart: [{ kind: 'findings' }] }))
+    await page.waitForFunction(() => /Não deu para comparar os achados/.test(document.getElementById('news').innerText))
+    assert.equal(await page.isVisible('#mark-seen'), false) // the worker says that it would put nothing right
+    // All of it goes away, as when the preference is turned off, with the focus in any part of it.
+    for (const id of ['mark-seen', 'news-title']) {
+      await page.evaluate((news) => { world.news = news; world.tell('seen', null) }, newsOf(now, id))
+      await page.waitForFunction(() => !document.getElementById('mark-seen').hidden)
+      await page.focus(`#${id}`)
+      await page.evaluate(() => { world.news = null; world.tell('seen', null) })
+      await page.waitForFunction(() => document.getElementById('news').hidden)
+      assert.equal(await focused(page), 'refresh', id)
+    }
+    await page.close()
+  }
+
+  { // what was about to be said of a work is not said with another one in sight, and is when it is back
+    const page = await opened()
+    await aloud(page)
+    const went = await page.evaluate(async (news) => {
+      world.context_id = 'one'
+      world.another({ news: null })
+      await new Promise((resolve) => setTimeout(resolve, 60))
+      world.news = news
+      world.tell('seen', null)
+      while (document.getElementById('news').hidden) await new Promise((resolve) => setTimeout(resolve, 1))
+      world.context_id = 'two'
+      world.another({ news: null, association: { profile: 'p', target: 'A/B#2' } })
+      while (document.getElementById('target').textContent !== 'A/B#2') await new Promise((resolve) => setTimeout(resolve, 1))
+      const before = said.length
+      await new Promise((resolve) => setTimeout(resolve, 250))
+      return [before, said.length]
+    }, newsOf(now, 'one'))
+    assert.deepEqual(went, [0, 0])
+    await page.evaluate((news) => { world.context_id = 'one'; world.another({ news, association: { profile: 'p', target: 'A/B#1' } }) }, newsOf(now, 'one'))
+    await page.waitForFunction(() => said.length === 1)
+    await page.close()
+  }
+
+  for (const theme of Object.keys(THEMES)) { // D-P6-7: in the list, the number of each, the filter, and the way to them and back
+    const page = await opened({ theme })
+    await aloud(page)
+    await page.evaluate(([one, two]) => world.follows({ at: 10, answer: 'superseded' }, { at: 10, answer: 'findings', news: one }, { at: 10, answer: 'superseded', news: two }), [newsOf(now, 'one'), newsOf(other, 'two')])
+    await page.click('#to-list')
+    await ready(page)
+    assert.deepEqual(await shown(page), ['A/B#2', 'A/B#1', 'A/B#3']) // the order is as it was
+    await page.waitForFunction(() => said.length === 1)
+    assert.deepEqual(await page.evaluate(() => said), ['2 trabalhos mudaram desde a leitura que você viu'])
+    for (let n = 0; n < 2; n += 1) { // the list is drawn again with the same changes, of another reading
+      const looked = await page.evaluate(() => { const before = world.looked; for (const one of world.works) if (one.news) one.news = { ...one.news, at: new Date().toISOString() }; world.tell('seen', null); return before })
+      await page.waitForFunction((before) => world.looked > before, looked)
+      await page.waitForTimeout(150)
+    }
+    assert.equal(await page.evaluate(() => said.length), 1)
+    await page.selectOption('#filter', { label: 'O que mudou' })
+    assert.deepEqual(await shown(page), ['A/B#2', 'A/B#3'])
+    for (const width of [260, 130]) {
+      await page.setViewportSize({ width, height: 900 })
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `no sideways scroll at ${width}`)
+    }
+    await page.setViewportSize({ width: 260, height: 900 })
+    if (pictures) await page.screenshot({ path: join(pictures, `news-list-${theme}.png`), fullPage: true })
+    const read = await page.evaluate(() => world.asked.length)
+    await page.getByRole('button', { name: 'Marcar como visto A/B#3, perfil p' }).focus()
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => /A\/B#3 marcado como visto/.test(document.getElementById('status').textContent))
+    assert.deepEqual(await page.evaluate(() => [world.marked, world.works[1].news.items.length > 0, document.activeElement.textContent]), [['two'], true, 'A/B#3'])
+    assert.equal(await page.evaluate(() => world.asked.length), read)
+    await page.getByRole('button', { name: 'Ver o que mudou em A/B#2, perfil p' }).focus()
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => document.activeElement.id === 'news-title')
+    assert.equal(await text(page, 'news-short'), SUMMARY)
+    assert.deepEqual(await page.evaluate(() => world.marked), ['two']) // to see is not to mark
+    await page.click('#back')
+    await page.waitForFunction(() => !document.getElementById('list').hidden)
+    assert.equal(await page.isVisible('#news'), false)
     await page.close()
   }
 

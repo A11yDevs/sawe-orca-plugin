@@ -1,7 +1,8 @@
 // The worker of the plugin: it takes what the panel asks to `sawe`, and says of which context each answer is. It only reads.
 import { createHash, randomUUID } from 'node:crypto'
 import { failure, kept, reading, RECENT_MS, refusesStages, supportOf, waits } from './flow.js'
-import { brief, FOLLOWED } from './list.js'
+import { brief, FOLLOWED, groupOf } from './list.js'
+import { compare, isFit, isToMark } from './news.js'
 import { MOST, offers, pending } from './offers.js'
 import { checked } from './out.js'
 import { ask, bases, checkProfile, checkTarget, CONTEXT, DESCRIBE, DIAGNOSE, Invalid, locate, tools, usual } from './sawe.mjs'
@@ -37,6 +38,7 @@ export default function activate(orca) {
   const epoch = randomUUID()
   let generation = 0, chosen = new AbortController(), asked = new AbortController() // of a generation, and of everything
   let environment = null, there = null, names = 0, follows = [], sight = null // the works that the person follows, and the one of the workspace
+  let notices = true, readings = 0 // whether what changed is told, and how many readings there were to compare
   const contexts = new Map() // the one used longest ago first. In memory only: a reading may quote a private repository
   const running = new Set()
   const support = new Map() // by profile, whether this `sawe` takes `stages`: `yes`, `no`, or `refused`, if it said so and then did not take them
@@ -61,7 +63,7 @@ export default function activate(orca) {
   /** The context of an association. Its name says nothing, and is never given to another one. */
   const contextOf = ({ profile, target }) => {
     const key = JSON.stringify([profile, target])
-    const one = contexts.get(key) ?? { id: `c${names += 1}`, profile, target, last: null, failures: 0, retry: null, wrong: null }
+    const one = contexts.get(key) ?? { id: `c${names += 1}`, profile, target, last: null, failures: 0, retry: null, wrong: null, seen: null, fit: null, unfit: null }
     contexts.delete(key)
     contexts.set(key, one)
     return one
@@ -91,11 +93,11 @@ export default function activate(orca) {
   const located = async () => {
     const { settings } = await orca.host.call('settings.get', {})
     const told = Object.fromEntries(['sawe', 'folders', 'config', 'state'].map((key) => [key, text(settings[key])]))
-    return { told, ...locate(told) }
+    return { told, notices: settings.news !== false, ...locate(told) }
   }
 
   const look = async () => {
-    const { told, program, path, place } = await located()
+    const { told, notices: on, program, path, place } = await located()
     const folders = bases(told) // null, if one is relative: the panel says so
     const focused = await orca.host.call('workspace.readContext', {}), id = focused?.workspaceId ?? null
     let remote = null, folder = '', association = null, slot = null, name = text(focused?.displayName)
@@ -108,10 +110,11 @@ export default function activate(orca) {
       slot = slotOf(id)
       association = (await orca.host.call('storage.get', { key: slot })).value ?? null
     }
-    const installed = JSON.stringify([told, program]), is = JSON.stringify([id, remote, folder, association])
+    const installed = JSON.stringify([told, program, on]), is = JSON.stringify([id, remote, folder, association])
     if (installed !== environment) forget()
     else if (is !== there) next()
     environment = installed
+    notices = on
     there = is
     follows = await followed()
     const context = sight = id !== null && remote === false && folders && association ? contextOf(association) : null
@@ -125,7 +128,13 @@ export default function activate(orca) {
   const common = (now) => ({ epoch, generation, program: now.program !== null, place: now.place, folders: now.folders && { ...now.folders, usual: usual(now.folders) }, agents })
   const view = (now) => ({
     ...common(now), workspace: now.id !== null, name: now.name, remote: now.remote, association: now.association, context: now.context?.id ?? null,
-    last: now.context?.last ?? null, retry: now.context?.retry ?? null, followed: now.context ? isFollowed(now.context) : false })
+    last: now.context?.last ?? null, retry: now.context?.retry ?? null, news: newsOf(now.context), followed: now.context ? isFollowed(now.context) : false })
+  /** What changed in a work since the reading that the person has seen, and until which one. Null if nothing is compared. */
+  const newsOf = (one) => {
+    if (!one?.seen) return null
+    const found = compare(one.seen.result, one.fit.result, (result) => groupOf({ brief: brief(result) }) === 'person')
+    return { since: one.seen.at, marked: one.seen.marked === true, from: one.seen.id, id: one.fit.id, at: one.fit.at, unfit: one.unfit, toMark: isToMark(found, one.fit.result), ...found }
+  }
   const current = (given) => given.epoch === epoch && given.generation === generation
   const post = (event, value = null) => orca.panels.post?.(event, value)
 
@@ -146,7 +155,7 @@ export default function activate(orca) {
     const now = await here(), works = now.folders ? follows.map(contextOf) : []
     return { ...common(now), count: follows.length, works: works.map((one) => ({
       context: one.id, profile: one.profile, target: one.target, brief: one.last && brief(one.last.answer.result),
-      last: one.last && { at: one.last.at, began: one.last.began, whole: one.last.whole }, retry: one.retry, wrong: one.wrong })) }
+      last: one.last && { at: one.last.at, began: one.last.began, whole: one.last.whole }, retry: one.retry, wrong: one.wrong, news: newsOf(one) })) }
   })
 
   /** One work of the list, whole: a view like the one of a workspace, and of none. */
@@ -154,7 +163,18 @@ export default function activate(orca) {
     const given = only(input, ['epoch', 'context']), now = await here(), one = [...contexts.values()].find(({ id }) => id === given.context)
     if (given.epoch !== epoch || !one || !now.folders) return { kind: 'stale' }
     return { ...common(now), listed: true, workspace: true, name: '', remote: false, association: { profile: one.profile, target: one.target }, context: one.id,
-      last: one.last, retry: one.retry, followed: isFollowed(one) }
+      last: one.last, retry: one.retry, news: newsOf(one), followed: isFollowed(one) }
+  })
+
+  /** The person has seen what changed until one reading, and that one is what the next are compared to. If there is a newer one, nothing is marked. */
+  orca.panels.handle('seen', async (input) => {
+    const given = only(input, ['id'])
+    await here()
+    const one = typeof given.id === 'string' && [...contexts.values()].find(({ fit }) => fit?.id === given.id)
+    if (!one) return { kind: 'stale' }
+    one.seen = { ...one.fit, marked: true }
+    post('seen')
+    return { kind: 'seen' }
   })
 
   /** Puts a work in the list, or takes it away. The page tells only which context: the worker knows of which work it is. */
@@ -225,6 +245,12 @@ export default function activate(orca) {
     one.wrong = serves ? (read === 'whoami' ? one.wrong : null) : failure(told) ?? (read === 'whoami' ? { id: 'E-06', codes: [String(result.why ?? 'unknown')] } : { id: now ? reading(result) : 'E-04', codes: [] })
     one.failures = serves ? (read === 'whoami' ? one.failures : 0) : one.failures + 1
     one.retry = one.failures ? (serves ? one.retry : waits(one.failures)) : null
+    if (!notices) return
+    if (read === 'context' && good && isFit(result)) {
+      one.fit = { id: `${epoch} ${one.id} ${readings += 1}`, at: told.at, result } // two may end at the same time of the clock
+      one.seen ??= one.fit
+      one.unfit = null
+    } else if (read === 'context' || (read === 'whoami' && !serves)) one.unfit = { at: told.at, ...(good && read === 'context' ? { id: now?.next_kind === 'unavailable' ? 'E-11' : 'E-04', codes: [] } : one.wrong) }
   }
 
   orca.panels.handle('ask', async (input, { signal } = {}) => {

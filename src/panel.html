@@ -29,6 +29,13 @@
   </p>
 </header>
 <p id="status" role="status"></p>
+<p id="news-said" class="aloud" role="status"></p>
+<section id="news" aria-labelledby="news-title" hidden>
+  <h2 id="news-title" tabindex="-1">O que mudou</h2>
+  <p id="news-short"></p>
+  <ul id="news-items"></ul>
+  <button type="button" id="mark-seen">Marcar como visto</button>
+</section>
 <section id="list" aria-label="Acompanhados" hidden>
   <p id="coverage"></p>
   <div id="list-wrong"></div>
@@ -62,6 +69,7 @@
   <summary>Ajuda</summary>
   <p>O painel só lê. Ele mostra o que a sawe deste computador sabe do trabalho que você associou a este workspace.</p>
   <p id="signals"></p>
+  <p>O que mudou compara a leitura que você marcou como vista com a mais nova que serve para isso. Abrir, atualizar ou trocar de workspace não marca nada. A comparação fica só na memória, não faz consulta, e pode ser desligada em Settings &gt; Plugins &gt; SAWE.</p>
   <p>Acompanhados reúne até 12 trabalhos que você escolhe, qualquer que seja o workspace. Abrir a lista lê os que não foram lidos e os velhos, dois por vez. A ordem é só de apresentação, pelo próximo passo que o SAWE respondeu, e só muda quando você abre a lista ou escolhe Ordenar de novo.</p>
   <p>Com mais de uma janela do Orca, o painel pode mostrar o workspace de outra janela. Vale o nome mostrado: confira-o antes de associar um trabalho.</p>
   <p>O agente que coordena deve chamar host.whoami@1 ao começar, para saber se a sawe o reconhece. O painel não vê as permissões que a plataforma dá a esse agente: se ela negar um comando, isso não aparece aqui.</p>

@@ -67,6 +67,8 @@ const SAID = {
   // findings
   open: 'aberto',
   awaiting_reassessment: 'corrigido, falta reavaliar',
+  resolved: 'resolvido',
+  not_blocking: 'não bloqueia',
   unknown: 'desconhecido',
   // operations
   intended: 'intenção registrada',
@@ -899,11 +901,12 @@ export const old = (view) => [
 export const GROUP = { person: 'A resolver por uma pessoa', action: 'Recomendação', stage: 'Etapa que falta', waiting: 'Espera', unknown: 'Não se sabe ou não lido', terminal: 'Acabou' }
 const WRONG = { 'E-06': 'o perfil não reconhece o painel', 'E-11': 'uma fonte necessária não foi lida', 'E-12': 'uma fonte não foi lida, e a leitura inteira de antes continua aqui' }
 const number = (one) => one ?? 'não se sabe'
+const whyWrong = (wrong) => (wrong ? [...(WRONG[wrong.id] ? [WRONG[wrong.id]] : []), ...wrong.codes.map(code), ...(WRONG[wrong.id] || wrong.codes.length ? [] : [code(wrong.id)])] : [])
 
 /** One work of the list, in short. `later`: a signal waits for the time in which it may be asked again. */
 export function inShort(one, { reading = false, later = null, cut = false } = {}, now = Date.now()) {
   const { brief, last, wrong, retry } = one, group = groupOf(one)
-  const codes = wrong ? [...(WRONG[wrong.id] ? [WRONG[wrong.id]] : []), ...wrong.codes.map(code), ...(WRONG[wrong.id] || wrong.codes.length ? [] : [code(wrong.id)])] : []
+  const codes = whyWrong(wrong)
   return [
     ...(group === 'person' ? [{ text: GROUP.person, strong: true }] : []),
     { text: brief ? step(brief.next, brief.kind) : 'Ainda não lido', strong: true },
@@ -921,6 +924,51 @@ export function inShort(one, { reading = false, later = null, cut = false } = {}
     ...(reading ? [{ text: 'Consultando, ou esperando a vez…' }] : []),
   ]
 }
+
+// What changed. In the summary, which is also read aloud, there is only which kinds of change there are.
+const CHANGED = { over: 'fim do trabalho', next: 'próximo passo', decision: 'decisão', finding: 'estado de um achado', listed: 'achado que não estava na lista', operation: 'estado gravado de uma operação', snapshot: 'revisão' }
+const COUNTED = (count) => (count === 1 ? '1 mudança' : `${count} mudanças`)
+// A recorded state says neither that it worked nor that it is over.
+const recorded = (state) => (state === 'worker_completed' ? `falta a prova do efeito (${state})` : code(state))
+const whose = ({ key, origin }) => `${name(key)}${origin ? `, de ${origin}` : ''}`
+const when = (at, now) => (new Date(at).toDateString() === new Date(now).toDateString() ? time(at) : new Date(at).toLocaleString('pt-BR'))
+const stepped = ({ next, kind }) => step(next, kind)
+const WORDS = {
+  over: (one) => `${one.after.kind === 'terminal' ? 'O trabalho acabou' : 'O trabalho não está mais acabado'}. Antes: ${stepped(one.before)}. Agora: ${stepped(one.after)}`,
+  next: (one) => `O próximo passo é outro. Antes: ${stepped(one.before)}. Agora: ${stepped(one.after)}${one.person ? '. Há algo a resolver por uma pessoa' : ''}`,
+  decision: (one) => `Decisão ${code(one.decision)}${one.finding ? `, ${name(one.finding)}` : ''}. Antes: ${one.before ? 'podia' : 'não podia'} ser tomada (ready: ${one.before}). Agora: ${one.after ? 'pode' : 'não pode'} ser tomada (ready: ${one.after})`,
+  finding: (one) => `Achado ${whose(one)}. Antes: ${code(one.before)}. Agora: ${code(one.after)}`,
+  listed: (one) => `Achado ${whose(one)}. Antes: não estava na lista. Agora: ${code(one.after)}`,
+  operation: (one) => `Estado gravado de ${one.id}. Antes: ${recorded(one.before)}. Agora: ${recorded(one.after)}`,
+  snapshot: (one) => `A revisão é outra. ${Object.keys(one.after).map((part) => `${part === 'head' ? 'HEAD' : part}, antes: ${short(one.before[part])}, agora: ${short(one.after[part])}`).join('. ')}`,
+}
+const ONE = { decision: (one) => `a decisão ${code(one.decision)}${one.finding ? `, ${name(one.finding)}` : ''}`, finding: (one) => `o achado ${whose(one)}`, operation: (one) => `o estado gravado de ${one.id}` }
+const APART = {
+  twice: (one) => `${ONE[one.of](one)}, porque em uma das leituras há mais de um item com o mesmo nome`,
+  decision: (one) => `se a decisão ${code(one.decision)}${one.finding ? `, ${name(one.finding)},` : ''} pode ser tomada, porque em uma das leituras não se sabe`,
+  findings: () => 'os achados, porque uma das leituras não os trouxe por inteiro',
+  finding: (one) => `${ONE.finding(one)}, porque em uma das leituras falta o estado dele`,
+  listed: (one) => `se ${one.count === 1 ? '1 achado é novo' : `${one.count} achados são novos`}, porque a lista de antes não era completa`,
+  operations: () => 'as operações, porque em uma das leituras o journal não foi lido, ou elas não vieram',
+  operation: (one) => `${ONE.operation(one)}, porque ele falta em uma das leituras`,
+  snapshot: () => 'a revisão, porque em uma das leituras ela não é conhecida',
+}
+/** What is told of a comparison: in short, and item by item. Null if there is none. */
+export function changes(news, now = Date.now()) {
+  if (!news) return null
+  const { items, apart, unfit } = news, one = news.from === news.id // a reading is not compared with itself
+  return {
+    summary: items.length ? `${COUNTED(items.length)}: ${[...new Set(items.map(({ kind }) => CHANGED[kind]))].join(', ')}` : one ? 'Ainda não há outra leitura para comparar' : 'Nenhuma mudança no que foi comparado',
+    items: block('', [
+      ...items.map((one) => ({ text: WORDS[one.kind](one), ...(one.quote ? { quote: one.quote } : {}) })),
+      `Compara com a leitura das ${when(news.since, now)}, ${news.marked ? 'que você marcou como vista' : 'a primeira que serviu desde que o painel começou a guardar este trabalho'}`,
+      ...(one ? [] : [`Até a leitura das ${when(news.at, now)}`]),
+      ...(one ? [] : apart).map((one) => `Não deu para comparar ${APART[one.kind](one)}`),
+      ...(unfit ? [{ text: `A leitura das ${when(unfit.at, now)} não serviu para comparar: ${whyWrong(unfit).join(', ')}`, warning: true }] : [])]).items }
+}
+/** What one work of the list says of it. */
+export const changed = (news) => (news?.items.length ? `${COUNTED(news.items.length)} desde a leitura das ${when(news.since, Date.now())}` : '')
+export const changedIn = (count) => `${count === 1 ? '1 trabalho mudou' : `${count} trabalhos mudaram`} desde a leitura que você viu`
 
 /** How much of the list is of now, before anything else. */
 export function covered(works, now = Date.now()) {

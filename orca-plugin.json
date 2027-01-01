@@ -46,6 +46,13 @@
         "type": "string",
         "maxLength": 1024,
         "placeholder": "/Users/voce/.local/state"
+      },
+      {
+        "key": "news",
+        "title": "Avisar o que mudou",
+        "description": "Mostra, no painel, o que mudou em um trabalho desde a leitura que você marcou como vista. Não faz nenhuma consulta a mais. Desligado, nada é comparado.",
+        "type": "boolean",
+        "default": true
       }
     ]
   },
