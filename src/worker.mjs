@@ -1,6 +1,6 @@
 // The worker of the plugin: it takes what the panel asks to `sawe`, and says of which context each answer is. It only reads.
 import { createHash, randomUUID } from 'node:crypto'
-import { kept } from './flow.js'
+import { failure, kept, RECENT_MS, waits } from './flow.js'
 import { MOST, offers, pending } from './offers.js'
 import { ask, bases, checkProfile, checkTarget, DIAGNOSE, Invalid, locate, tools } from './sawe.mjs'
 
@@ -13,6 +13,9 @@ const READS = {
   context: { name: 'workflow.context@1', field: 'target', value: ({ target }) => ({ target: checkTarget(target), compact: true }) },
   operation: { name: 'workflow.operation@1', field: 'operation', value: ({ operation }) => ({ operation: checkTarget(operation) }) },
 }
+// What is kept, and how many processes there are at a time, for all the panels together.
+const KEPT = 12, QUERIES = 2
+const ENDED = ['done', 'blocked', 'waiting'] // the states in which an agent stopped. Any other says nothing
 const slotOf = (id) => `workspace.${createHash('sha256').update(id).digest('hex')}`
 const isHere = (one) => !one.hostId || one.hostId === 'local' // null, of a row, is of this machine
 const text = (value) => (typeof value === 'string' ? value : '')
@@ -24,21 +27,42 @@ function only(input, fields) {
 }
 
 export default function activate(orca) {
-  // A generation is one context in which queries are asked. It only grows, and the epoch changes with the worker, whose memory is lost.
+  // A generation is one place in which something is chosen: a workspace, with what it is associated with. It only grows, and the epoch changes
+  // with the worker, whose memory is lost. A context is a profile and a work, whatever the workspace, and what is read is of it.
   const epoch = randomUUID()
-  let generation = 0, control = new AbortController()
-  let context = null, last = null, running = null // `last` is the last good reading, in memory only: it may quote a private repository
+  let generation = 0, chosen = new AbortController(), asked = new AbortController() // of a generation, and of everything
+  let environment = null, there = null, names = 0
+  const contexts = new Map() // the one used longest ago first. In memory only: a reading may quote a private repository
+  const running = new Set()
 
   const next = () => {
     generation += 1
-    control.abort()
-    control = new AbortController()
+    chosen.abort()
+    chosen = new AbortController()
   }
-  const another = () => {
-    last = null
+  const stop = () => {
+    asked.abort()
+    asked = new AbortController()
     next()
   }
-  orca.settings.onDidChange(another)
+  const forget = () => {
+    contexts.clear()
+    stop()
+  }
+  orca.settings.onDidChange(forget)
+
+  /** The context of an association. Its name says nothing, and is never given to another one. */
+  const contextOf = ({ profile, target }) => {
+    const key = JSON.stringify([profile, target])
+    const one = contexts.get(key) ?? { id: `c${names += 1}`, profile, target, last: null, failures: 0, retry: null }
+    contexts.delete(key)
+    contexts.set(key, one)
+    for (const [other, { id }] of contexts) {
+      if (contexts.size <= KEPT) break
+      if (!running.has(id)) contexts.delete(other)
+    }
+    return one
+  }
 
   const located = async () => {
     const { settings } = await orca.host.call('settings.get', {})
@@ -60,12 +84,13 @@ export default function activate(orca) {
       slot = slotOf(id)
       association = (await orca.host.call('storage.get', { key: slot })).value ?? null
     }
-    const is = JSON.stringify([told, program, id, remote, folder, association])
-    if (is !== context) {
-      context = is
-      another()
-    }
-    return { id, name, slot, program, path, place, folders, remote, folder, association, generation }
+    const installed = JSON.stringify([told, program]), is = JSON.stringify([id, remote, folder, association])
+    if (installed !== environment) forget()
+    else if (is !== there) next()
+    environment = installed
+    there = is
+    const context = id !== null && remote === false && folders && association ? contextOf(association) : null
+    return { id, name, slot, program, path, place, folders, remote, folder, association, context, generation }
   }
   // One at a time: an older look that ends later would bring the older context back.
   let queue = Promise.resolve()
@@ -73,14 +98,15 @@ export default function activate(orca) {
 
   const view = (now) => ({
     epoch, generation, workspace: now.id !== null, name: now.name, remote: now.remote, program: now.program !== null, place: now.place, folders: now.folders,
-    association: now.association, last })
+    association: now.association, context: now.context?.id ?? null, last: now.context?.last ?? null, retry: now.context?.retry ?? null, agents })
   const current = (given) => given.epoch === epoch && given.generation === generation
+  const post = (event, value = null) => orca.panels.post?.(event, value)
 
   /** Where the panel is. One that opens is of another generation: whatever the one that closed had asked is not for it. */
   orca.panels.handle('view', async (input) => {
     const { opening } = only(input, ['opening'])
     const now = await here()
-    if (opening === true) next()
+    if (opening === true) stop()
     return view(now)
   })
 
@@ -98,37 +124,58 @@ export default function activate(orca) {
     return view(await here())
   })
 
-  /** One thing at a time in each context, and nothing of it if the context is another when it ends, also with nobody to tell. */
-  const alone = async (signal, run, keep = () => {}) => {
-    if (running === generation) return { kind: 'busy' }
-    const mine = running = generation
+  /**
+   * One process at a time for each context, and no more than two in all. `until` is of whatever it is bound to: if that is over when it ends,
+   * also with nobody to tell, nothing of it is given or kept. `keep` is told of what ended well.
+   */
+  const alone = async ({ key, until, signal, context = null }, run, keep = () => {}) => {
+    if (running.has(key)) return { kind: 'busy' }
+    if (running.size >= QUERIES) return { kind: 'full' }
+    running.add(key)
     try {
-      const found = await run(AbortSignal.any([control.signal, ...(signal ? [signal] : [])]))
+      const found = await run(AbortSignal.any([until, ...(signal ? [signal] : [])]))
       await here()
-      if (generation !== mine) return { kind: 'stale' }
-      const told = { epoch, generation, at: new Date().toISOString(), ...found }
-      keep(told)
-      return told
+      if (until.aborted) return { kind: 'stale' }
+      if (signal?.aborted) return { kind: 'cancelled' }
+      const told = { at: new Date().toISOString(), ...found }
+      if (found.kind !== 'cancelled') keep(told)
+      return { epoch, generation, context, ...told }
     } finally {
-      if (running === mine) running = null
+      running.delete(key)
+      post('free') // whoever was told `busy` or `full` may ask again
     }
+  }
+  /** What a context keeps of an answer. Only a reading that serves ends the wait; a failure makes it longer. */
+  const note = (one, read, told) => {
+    const good = failure(told) === null, { result } = told.answer ?? {}, before = one.last
+    if (read === 'context') one.last = kept(before, told.at, good ? result : null)
+    const serves = { whoami: good && result.recognized === true, status: good && Array.isArray(result.pending), context: one.last !== before }[read]
+    one.failures = serves ? (read === 'whoami' ? one.failures : 0) : one.failures + 1
+    one.retry = one.failures ? (serves ? one.retry : waits(one.failures)) : null
   }
 
   orca.panels.handle('ask', async (input, { signal } = {}) => {
-    // The work is the one of the association: the panel tells only which operation of it.
-    const given = only(input, ['epoch', 'generation', 'read', ...(input?.read === 'operation' ? ['operation'] : [])])
+    // The work is the one of the context: the panel tells only which operation of it. `seen`, only of a signal: the last reading that it knows.
+    const given = only(input, ['epoch', 'generation', 'context', 'read', 'seen', ...(input?.read === 'operation' ? ['operation'] : [])])
     if (!Object.hasOwn(READS, given.read)) throw new Invalid('invalid request')
-    const now = await here()
-    if (!current(given)) return { kind: 'stale' }
-    const { name, value } = READS[given.read], { program, path, folders, place } = now
+    const { program, path, folders, place } = await here(), { read } = given, { name, value } = READS[read]
+    const one = given.context == null ? null : [...contexts.values()].find(({ id }) => id === given.context)
+    if (given.epoch !== epoch || one === undefined || (!one && given.generation !== generation)) return { kind: 'stale' }
     // The diagnosis is of this machine, and serves whatever is in focus.
-    if (name === DIAGNOSE) return alone(signal, async (until) => ({ place, ...await ask({ program, path, folders, name, value: value(), signal: until }) }))
-    if (now.id === null || now.remote !== false || !folders || !now.association) throw new Invalid('nothing to ask about')
-    const asked = value({ target: now.association.target, operation: given.operation })
-    return alone(signal, (until) => ask({ program, path, folders, profile: now.association.profile, name, value: asked, signal: until }), (told) => {
-      const good = told.answer?.status === 'ok'
-      if (given.read === 'context' || (given.read === 'whoami' && !good)) last = kept(last, told.at, good ? told.answer.result : null)
-    })
+    const run = (until) => ask({ program, path, folders, name, value: value({ target: one?.target, operation: given.operation }), signal: until, ...(name === DIAGNOSE ? {} : { profile: one.profile }) })
+    const at = { key: one?.id ?? `g${generation}`, until: one ? asked.signal : chosen.signal, signal, context: one?.id }
+    if (name === DIAGNOSE) return alone(at, async (until) => ({ place, ...await run(until) }))
+    if (!one) throw new Invalid('nothing to ask about')
+    const counts = ['whoami', 'status', 'context'].includes(read)
+    if (counts && given.seen !== undefined) {
+      // Another panel got the same signal, and has already read it, or failed to.
+      const { last, retry } = one
+      if (read === 'context' && last && last.at !== given.seen && Date.now() - Date.parse(last.at) <= RECENT_MS) {
+        return { kind: 'answer', epoch, generation, context: one.id, at: last.at, answer: { status: 'ok', ...last.answer } }
+      }
+      if (Date.parse(retry ?? '') > Date.now()) return { kind: 'later' }
+    }
+    return alone(at, run, counts ? (told) => note(one, read, told) : undefined)
   })
 
   /** The works that the other workspaces of this machine already have. Their associations are only read. */
@@ -153,7 +200,7 @@ export default function activate(orca) {
     const given = only(input, ['epoch', 'generation']), now = await here()
     if (!current(given)) return { kind: 'stale' }
     if (now.id === null || now.remote !== false || !now.folders || now.association) throw new Invalid('nothing to choose')
-    return alone(signal, async (until) => {
+    return alone({ key: `g${generation}`, until: chosen.signal, signal }, async (until) => {
       const { associated, more } = await elsewhere(now.id, until)
       if (until.aborted) return { kind: 'cancelled' }
       const { diagnosis, profiles } = await pending(async (name, profile, timeoutMs) => {
@@ -168,6 +215,25 @@ export default function activate(orca) {
       return { kind: 'options', place: now.place, diagnosis, profiles, more, options: offers(associated, profiles) }
     })
   })
+
+  // An agent that stops says when to ask, and nothing else: of what Orca tells, only the workspace and the state are read.
+  const stopped = async ({ workspaceListId, workspaceId, state }) => {
+    if (!ENDED.includes(state)) return
+    const id = workspaceListId ?? workspaceId, { context } = await here()
+    if (typeof id !== 'string' || !context?.target) return
+    const row = (await orca.host.call('workspace.list', {})).workspaces.find((one) => one.id === id)
+    if (!row || !isHere(row)) return
+    const { value } = await orca.host.call('storage.get', { key: slotOf(id) })
+    // Only who shows that work asks. With the panel closed, nobody does.
+    if (value?.profile === context.profile && value.target === context.target) post('signal', { epoch, context: context.id })
+  }
+  let agents = false // whether that signal comes: without the permission, or in an Orca that does not have it, the panel works without it
+  if (orca.grantedCapabilities?.includes('agent:read')) {
+    try {
+      orca.events.on('agent.status.changed', (told) => stopped(told ?? {}).catch(() => {}))
+      agents = true
+    } catch {} // this Orca has no such event
+  }
 
   // To measure an installation (tools/measure.py): names, yes and no, and versions. No value of a variable, and no path.
   orca.panels.handle('environment', async () => {

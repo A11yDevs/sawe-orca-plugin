@@ -2,6 +2,14 @@
 // It knows neither the page nor Orca: `ask` is given, and answers what the worker does.
 
 export const OLD_MS = 5 * 60_000
+/** A signal asks again only if the reading that is kept is older than this. */
+export const RECENT_MS = 60_000
+const WAITS = [1, 2, 4, 8, 15] // minutes, after each failure in a row
+
+/** Whether a signal asks for a reading, `last` being the one that is kept. */
+export const due = (last, now = Date.now()) => !last || now - Date.parse(last.at) > RECENT_MS
+/** Until when signals wait, after that many failures in a row. */
+export const waits = (failures, now = Date.now()) => new Date(now + WAITS[Math.min(failures, WAITS.length) - 1] * 60_000).toISOString()
 
 const FAILED = { absent: 'E-02', timeout: 'E-03', foreign: 'E-04' }
 const CODES = { POLICY_UNAVAILABLE: 'E-08', REQUEST_FAILED: 'E-09' }
@@ -48,22 +56,27 @@ export const reading = (result) => (result.now?.next_kind === 'unavailable' ? 'E
 
 /**
  * The reading that is kept once another one ends: `result` is null if it failed. A whole one gives its place only to a whole one, and
- * one without GitHub is never kept. `fresh`: it is whole and the newest, and a page that opens may show it without asking again.
+ * one without GitHub is never kept. If the other one does not serve, it is `last` itself.
  */
 export function kept(last, at, result) {
   const id = result && reading(result)
-  if (id === 'E-13' || (id === 'E-12' && !last?.whole)) return { at, answer: { result }, whole: id === 'E-13', fresh: id === 'E-13' }
-  return last && { ...last, fresh: false }
+  if (id === 'E-13' || (id === 'E-12' && !last?.whole)) return { at, answer: { result }, whole: id === 'E-13' }
+  return last
 }
 
-/** The situation, or null if the context changed meanwhile: then nothing of it may be shown. */
+/** What is asked and shown in one place: a profile and a work, or a workspace that has none. */
+export const keyOf = ({ epoch, context, generation }) => `${epoch} ${context ?? generation}`
+/** Whether an answer is of this view: of its context, whatever the workspace is now; or, without one, of its generation. */
+export const isOf = (found, view) => found.epoch === view.epoch && (view.context ? found.context === view.context : found.generation === view.generation)
+
+/** The situation, or null if nobody can tell it any more: then nothing of it may be shown. */
 export async function situation(view, ask) {
   const known = before(view)
   if (known && known.id !== 'E-05') return known
   let stale = false
   const query = async (read) => {
     const found = await ask(read)
-    if (['stale', 'cancelled', 'busy'].includes(found.kind) || found.epoch !== view.epoch || found.generation !== view.generation) stale = true
+    if (['stale', 'cancelled', 'later'].includes(found.kind) || !isOf(found, view)) stale = true
     return found
   }
   if (known) {

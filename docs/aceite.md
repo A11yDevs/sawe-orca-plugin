@@ -96,7 +96,7 @@ orca plugin dev unload {plugin}
 orca plugin install A11yDevs/sawe-orca-plugin@{commit}
 ```
 
-3. O Orca mostra o que o plugin pede: ler workspaces, e guardar as próprias preferências e associações. Se ele imprimir um comando com --approve, copie-o e rode-o para aprovar.
+3. O Orca mostra o que o plugin pede: ler workspaces, saber quando um agente muda de estado (agent:read), e guardar as próprias preferências e associações. Se ele imprimir um comando com --approve, copie-o e rode-o para aprovar.
 
 **Pergunta:** O SAWE aparece em Settings > Plugins, no Orca?
 

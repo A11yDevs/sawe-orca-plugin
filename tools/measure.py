@@ -100,8 +100,8 @@ def reading(read: str) -> dict[str, Any]:
     found: dict[str, Any] = {}
     for _ in range(20):
         now = asked("view", {})
-        found = asked("ask", {"epoch": now.get("epoch"), "generation": now.get("generation"), "read": read})
-        if found.get("kind") not in ("stale", "busy", "cancelled"):
+        found = asked("ask", {"epoch": now.get("epoch"), "generation": now.get("generation"), "context": now.get("context"), "read": read})
+        if found.get("kind") not in ("stale", "busy", "full", "cancelled"):
             break
         time.sleep(1)
     return found

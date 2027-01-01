@@ -9,7 +9,7 @@ import { after, test } from 'node:test'
 import { ask, bases, locate, tools } from '../src/sawe.mjs'
 import { situation } from '../src/flow.js'
 import { blocks, events, known } from '../src/told.js'
-import { of, orcaOf } from './orca.mjs'
+import { about, of, orcaOf } from './orca.mjs'
 
 const { SAWE_REPO: repo, SAWE_PYTHON: python } = process.env
 const skip = repo && python ? false : 'SAWE_REPO and SAWE_PYTHON were not given'
@@ -82,7 +82,7 @@ test('P1-02 and P1-05: the options of a real installation, with a profile that i
   const orca = orcaOf({ sawe: join(dirname(python), 'sawe'), config: join(home, 'config'), state: join(home, 'state') })
   const page = async () => {
     const view = await orca.view({})
-    const found = await situation(view, (read) => (read === 'options' ? orca.options(of(view)) : orca.ask({ ...of(view), read })))
+    const found = await situation(view, (read) => (read === 'options' ? orca.options(of(view)) : orca.ask({ ...about(view), read })))
     return { found, text: blocks(found, view).flatMap((part) => part.items.flatMap((item) => [item.button, item.text, item.quote])).filter(Boolean).join('\n') }
   }
   assert.match((await page()).text, /Não há configuração em/)
