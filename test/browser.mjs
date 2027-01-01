@@ -16,7 +16,7 @@ const server = createServer((request, response) => {
   response.writeHead(200, { 'content-type': types[name.split('.')[1]] }).end(readFileSync(new URL(name, src)))
 }).listen(0, '127.0.0.1')
 await new Promise((resolve) => server.once('listening', resolve))
-const answers = Object.fromEntries(['pending', 'findings', 'orca-unread', 'status', 'operation', 'superseded', 'partly-read', 'diagnose', 'describe', 'documents', 'plan', 'documents-plan', 'plan-not-enabled', 'not-superseded', 'reduced', 'operation-left-out', 'operation-unknown', 'documents-operations'].map((name) => [
+const answers = Object.fromEntries(['pending', 'findings', 'orca-unread', 'status', 'operation', 'superseded', 'partly-read', 'diagnose', 'describe', 'documents', 'plan', 'documents-plan', 'plan-not-enabled', 'not-superseded', 'reduced', 'operation-left-out', 'operation-unknown', 'documents-operations', 'issue-without-pr'].map((name) => [
   name, JSON.parse(readFileSync(new URL(`./answers/${name}.json`, import.meta.url), 'utf8'))]))
 
 // Without one source, and already at another revision; and without GitHub, which knows none.
@@ -29,6 +29,10 @@ answers['reduced-issue'] = structuredClone(answers.reduced)
 Object.assign(answers['reduced-issue'].result, { work_unit: 'A11yDevs/acessilia#643', work: { ...answers.reduced.result.work, pr: null } })
 answers['reduced-in-part'] = structuredClone(answers.reduced)
 Object.assign(answers['reduced-in-part'].result.sources.orca, { status: 'unavailable' })
+
+// The same work, with another PR.
+answers['another-pr'] = structuredClone(answers.findings)
+answers['another-pr'].result.work.pr.number = 7
 
 for (const one of answers.diagnose.result.checks) delete one.present // as SAWE 1.4.0 answers, with a journal of which nothing is said
 
@@ -100,10 +104,17 @@ function orca({ answers, colors }) {
         setTimeout(() => heard.free?.(null))
         return one.fails ? { ...found, kind: 'timeout', answer: undefined } : found
       }
+      let pr
+      if (read === 'plan') { // as the worker chooses it
+        const { planFor } = await import('/flow.js'), plan = planFor(one ? one.target : world.association.target, (one ?? world).last?.answer.result)
+        if (plan.why) return { ...good(), answer: undefined, context, kind: 'unasked', why: plan.why }
+        pr = plan.pr ?? null
+      }
       if (world.answer?.[read]) return { ...good({}), context, ...world.answer[read] }
       const found = good({ whoami: { status: 'ok', result: { recognized: true } }, diagnose: world.options?.diagnosis.answer ?? answers.diagnose, status: answers.status, operation: answers[world.operation ?? 'operation'], describe: answers.describe, plan: answers[world.plan ?? 'plan'], context: answers[world.context] ?? { status: 'denied', reasons: [{ code: world.context }] },
         doctor: { status: 'blocked', details: { checks: [{ check: 'gh-auth', ok: false }] } } }[read])
       found.context = context
+      if (read === 'plan') found.pr = pr
       if (read === 'diagnose') found.place = place()
       if (read === 'context') found.stages = 'yes'
       if (world.holdPlan && read === 'plan') await new Promise((resolve) => world.held.push(resolve))
@@ -371,6 +382,53 @@ try {
     assert.equal(await focused(page), 'plan')
     assert.equal(await page.isVisible('#close-plan'), false)
     assert.equal(await plans(), 2)
+    await page.close()
+  }
+
+  { // P4-17: in a work that is an issue, the plan is of its PR, and says so; without a PR nothing is asked. With the keyboard, and with a zoom of 200%
+    const page = await opened({ width: 130 }), asks = async (words) => { await page.focus('#plan'); await page.keyboard.press('Enter'); await ready(page, words) }
+    const fits = async () => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    await page.evaluate(() => world.another({ context: 'issue-without-pr', association: { profile: 'p', target: 'A11yDevs/acessilia#643' } }))
+    await ready(page, /terminada às/)
+    await asks(/O plano não foi pedido/)
+    assert.equal(await focused(page), 'foreseen-title')
+    assert.match(await text(page, 'foreseen'), /Ainda não há uma PR conhecida para este trabalho[^]*Nada foi consultado/)
+    await fits()
+    await page.evaluate(() => { world.context = 'findings' })
+    await page.click('#refresh')
+    await ready(page, /terminada às/)
+    await asks(/Plano lido/)
+    assert.match(await text(page, 'foreseen'), /Plano da PR #999999: /)
+    assert.doesNotMatch(await text(page, 'foreseen'), /outra leitura|Nada foi consultado/)
+    await fits()
+    await page.evaluate(() => { world.context = 'another-pr' })
+    await page.click('#refresh')
+    await page.waitForFunction(() => /a PR do trabalho agora é a #7/.test(document.getElementById('foreseen').innerText))
+    await asks(/Plano lido/)
+    assert.match(await text(page, 'foreseen'), /Plano da PR #7: /)
+    await page.close()
+  }
+
+  { // P4-17: what was never read has the button too, which says that it must be read before
+    const page = await opened()
+    await page.evaluate(() => world.another({ context: 'REQUEST_FAILED', association: { profile: 'p', target: 'A/B#3' } }))
+    await ready(page, /sem o contexto/)
+    await page.click('#plan')
+    await ready(page, /O plano não foi pedido/)
+    assert.match(await text(page, 'foreseen'), /ainda não foi lido[^]*Nada foi consultado/)
+    await page.close()
+  }
+
+  { // P2-13: the three counts, in the list
+    const page = await opened({ width: 130 })
+    await page.evaluate(() => world.follows({ at: 10, answer: 'superseded' }, { at: 10, answer: 'not-superseded' }, { at: 10, answer: 'pending' }))
+    await page.focus('#to-list')
+    await page.keyboard.press('Enter')
+    await ready(page)
+    const told = await page.locator('#works > li').allInnerTexts()
+    const counts = [0, 1, 2].map((n) => told.find((one) => one.includes(`A/B#${n + 1}`)).match(/andamento: (\d)\. De resultado incerto: (\d)\. Terminadas sem prova do efeito: (\d)/).slice(1).join())
+    assert.deepEqual(counts, ['0,0,0', '0,0,1', '1,0,0'])
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
     await page.close()
   }
 

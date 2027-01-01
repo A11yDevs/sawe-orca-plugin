@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { planOf, refusesStages, situation, supportOf } from '../src/flow.js'
+import { planFor, planOf, refusesStages, situation, supportOf } from '../src/flow.js'
 import { blocks, foreseen, planned, saved } from '../src/told.js'
 
 const recorded = (name) => JSON.parse(readFileSync(new URL(`./answers/${name}.json`, import.meta.url), 'utf8'))
@@ -198,6 +198,44 @@ test('P4-05: a plan of another revision, or older than the context, is told as o
   const old = foreseen(kept, { at, answer }, now + 6 * 60_000)
   assert.ok(old[0].old && /leitura velha/.test(old[0].text))
   assert.match(text(flowOf(answer.result)), /^Leitura das \S+\. Revisão: .*head c{12}/m) // and the context has its own
+})
+
+test('P4-17: of which work a plan is asked, from the last reading', () => {
+  const issue = 'A11yDevs/acessilia#643', { result } = recorded('findings'), none = recorded('issue-without-pr').result
+  const withPr = (pr) => ({ ...result, work: { ...result.work, pr } })
+  assert.deepEqual(planFor(issue, result), { target: 'A11yDevs/acessilia#999999', pr: 999999 })
+  assert.deepEqual(planFor('A11yDevs/acessilia#999999', result), { target: 'A11yDevs/acessilia#999999', pr: 999999 })
+  assert.deepEqual(planFor(issue, null), { why: 'unread' })
+  assert.deepEqual(planFor(issue, none), { why: 'none' })
+  // SAWE knows PRs that may be the one, and does not say which is.
+  assert.deepEqual(planFor(issue, { ...none, work: { ...none.work, candidates: [{ pr: 7, basis: 'mentions' }] } }), { why: 'candidates' })
+  for (const status of ['partial', 'unavailable', 'not_consulted']) assert.deepEqual(planFor(issue, { ...none, sources: { ...none.sources, github: { status } } }), { why: 'unknown' }, status)
+  for (const number of [0, -1, 1.5, '7', '7; x', null, undefined, NaN, 2 ** 60, {}]) assert.deepEqual(planFor(issue, withPr({ number })), { why: 'unknown' }, String(number))
+  assert.deepEqual(planFor(issue, withPr('7')), { why: 'unknown' })
+  // Another domain, and a work that is no number of a repository: as it was associated.
+  const { result: documents } = recorded('documents')
+  assert.deepEqual(planFor('pasta/relatorio.pdf', documents), { target: 'pasta/relatorio.pdf' })
+  assert.deepEqual(planFor('lote#12', documents), { target: 'lote#12' })
+  for (const given of [null, result]) assert.deepEqual(planFor('lote#12a', given), { target: 'lote#12a' })
+})
+
+test('P4-17: the plan says of which PR it is, and one of another PR is of another reading', () => {
+  const answer = recorded('findings'), kept = planned(undefined, { ...good(recorded('plan')), pr: 999999 })
+  const told = (pr, more = {}) => lines(foreseen(kept, { at, answer: { ...answer, result: { ...answer.result, ...more, work: { ...answer.result.work, pr } } } }, now))
+  assert.match(told({ number: 999999 }), /^Plano da PR #999999: lido há menos de 1 min/m)
+  assert.doesNotMatch(told({ number: 999999 }), /outra leitura/)
+  assert.match(told({ number: 7 }), /outra leitura: a PR do trabalho agora é a #7\. /)
+  assert.match(told(null), /outra leitura: o trabalho não tem mais uma PR conhecida nesta leitura\. /)
+  // Who did not read GitHub knows nothing of the PR.
+  assert.doesNotMatch(told(null, { sources: { ...answer.result.sources, github: { status: 'unavailable' } } }), /não tem mais uma PR/)
+  const words = Object.entries({ unread: /ainda não foi lido\. Escolha Atualizar antes/, none: /Ainda não há uma PR conhecida/, candidates: /só conhece candidatas/, unknown: /não diz qual é a PR/ })
+  for (const [why, phrase] of words) {
+    const found = lines(foreseen(planned(undefined, { kind: 'unasked', why, at }), null, now))
+    assert.match(found, phrase)
+    assert.match(found, /Nada foi consultado/)
+    assert.doesNotMatch(found, /não deu certo/)
+  }
+  assert.match(lines(foreseen(planned(kept, { kind: 'unasked', why: 'none', at }), null, now)), /Nada foi consultado[^]*Plano da PR #999999[^]*Este plano é de outra leitura[^]*Passo previsto 1/)
 })
 
 test('P4-06: why there is no plan, each in its own words, and the rest of the page is the same', () => {

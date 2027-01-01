@@ -116,7 +116,7 @@ async function mark(id, text) {
 
 /** Apart from what there is: its own section, which another reading does not draw again. Only the words change, and the focus stays. */
 function drawPlan() {
-  const is = view?.context && view.last, one = is ? plans.get(keyOf(view)) : undefined
+  const is = view?.context && view.association?.target, one = is ? plans.get(keyOf(view)) : undefined
   const items = is ? foreseen(one, shown) : [], told = JSON.stringify(items)
   at('foreseen').hidden = !is
   at('close-plan').hidden = !one
@@ -738,7 +738,7 @@ at('plan').addEventListener('click', async () => {
     const { wrong } = plans.get(keyOf(mine)), here = document.activeElement === at('plan')
     drawPlan()
     if (here) at('foreseen-title').focus()
-    say(wrong ? 'O plano não pôde ser lido.' : 'Plano lido.')
+    say(wrong?.kind === 'unasked' ? 'O plano não foi pedido.' : wrong ? 'O plano não pôde ser lido.' : 'Plano lido.')
   })
 })
 at('mark-seen').addEventListener('click', () => mark(marking, 'Marcado como visto.'))

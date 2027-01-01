@@ -156,6 +156,25 @@ test('P4-10: the worker gives the page no address that the panel does not open, 
   for (const one of [undefined, { status: 'denied' }, { result: null }, { result: { work: null } }, { result: { work: { pr: null }, now: {} } }]) assert.deepEqual(checked(one), one)
 })
 
+test('P4-17: the command of the plan names the PR, by the reading that the worker keeps, or says why there is none', () => {
+  const { result } = recorded('findings'), association = { profile: 'p', target: 'A11yDevs/acessilia#643' }
+  const command = (shown, more = {}) => {
+    const all = under(part(shown, 'Para copiar', { association, ...more }).items)
+    return all.find((one) => /^Comando do plano/.test(one.copy?.label ?? one.text))
+  }
+  const { copy } = command(result)
+  assert.equal(copy.label, 'Comando do plano da PR #999999')
+  assert.ok(copy.text.includes('"A11yDevs/acessilia#999999"') && !copy.text.includes('#643'))
+  // The one in sight has no PR, and the worker keeps one that has: the button and the command are of the same.
+  const none = recorded('issue-without-pr').result
+  assert.deepEqual(command(none, { last: { at, answer: { result } } }), command(result))
+  assert.match(command(none).text, /^Comando do plano: não é oferecido\. Ainda não há uma PR conhecida/)
+  assert.match(command(result, { last: null }).text, /não é oferecido\. .*ainda não foi lido/)
+  const documents = command(recorded('documents').result, { association: { profile: 'p', target: 'lote#12' } })
+  assert.equal(documents.copy.label, 'Comando do plano')
+  assert.ok(documents.copy.text.includes('"lote#12"'))
+})
+
 test('P4-11: what a shell reads of the command is what was given, or there is no command', () => {
   const program = join(folder, 'bin'), log = join(folder, 'read')
   execFileSync('mkdir', ['-p', program])

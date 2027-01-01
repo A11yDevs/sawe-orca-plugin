@@ -1,6 +1,6 @@
 // The worker of the plugin: it takes what the panel asks to `sawe`, and says of which context each answer is. It only reads.
 import { createHash, randomUUID } from 'node:crypto'
-import { failure, kept, reading, RECENT_MS, refusesStages, supportOf, waits } from './flow.js'
+import { failure, kept, planFor, reading, RECENT_MS, refusesStages, supportOf, waits } from './flow.js'
 import { brief, FOLLOWED, groupOf } from './list.js'
 import { compare, isFit, isToMark } from './news.js'
 import { MOST, offers, pending } from './offers.js'
@@ -262,9 +262,12 @@ export default function activate(orca) {
     const one = given.context == null ? null : [...contexts.values()].find(({ id }) => id === given.context)
     if (given.epoch !== epoch || one === undefined || (!one && given.generation !== generation)) return { kind: 'stale' }
     // The diagnosis is of this machine, and serves whatever is in focus.
+    const plan = read === 'plan' && one ? planFor(one.target, one.last?.answer.result) : null
+    if (plan?.why) return { kind: 'unasked', why: plan.why, epoch, generation, context: one.id, at: new Date().toISOString() }
     const taken = one && support.get(one.profile), stages = taken === 'yes'
     const run = async (until) => {
-      const found = await ask({ program, path, folders, name, value: value({ target: one?.target, operation: given.operation, stages }), signal: until, ...(name === DIAGNOSE ? {} : { profile: one.profile }) })
+      const found = await ask({ program, path, folders, name, value: value({ target: plan ? plan.target : one?.target, operation: given.operation, stages }), signal: until, ...(name === DIAGNOSE ? {} : { profile: one.profile }) })
+      if (plan) return { ...found, pr: plan.pr ?? null }
       return read !== 'context' ? found : { ...found, ...(found.answer ? { answer: checked(found.answer) } : {}), stages: { yes: 'yes', no: 'no', refused: 'no' }[taken] ?? 'unknown' }
     }
     const at = { key: one?.id ?? `g${generation}`, until: one ? asked.signal : chosen.signal, signal, context: one?.id }

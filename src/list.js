@@ -4,8 +4,8 @@ import { noJournalIn, OLD_MS, unread } from './flow.js'
 
 export const FOLLOWED = 12
 
-/** The states of an operation, as SAWE has them: of one that is in neither, nobody can tell if it is under way. */
-export const STATES = { going: ['intended', 'submitted', 'worker_completed', 'uncertain'], ended: ['committed', 'failed', 'not_committed', 'abandoned'] }
+/** The states of an operation, as SAWE has them: of one that is in none, nobody can tell if it is under way. Only `going` may be running (D-P2-16). */
+export const STATES = { going: ['intended', 'submitted'], uncertain: ['uncertain'], unproven: ['worker_completed'], ended: ['committed', 'failed', 'not_committed', 'abandoned'] }
 
 const count = (one) => (Array.isArray(one) ? one.length : null)
 
@@ -13,12 +13,14 @@ const count = (one) => (Array.isArray(one) ? one.length : null)
 export function brief(result) {
   const now = result.now ?? {}, { operations } = result
   const journal = !noJournalIn(result)
-  const known = journal && Array.isArray(operations?.items) && ['recorded', 'none_recorded'].includes(operations.status) && operations.items.every((one) => [...STATES.going, ...STATES.ended].includes(one.recorded_state))
+  const known = journal && Array.isArray(operations?.items) && ['recorded', 'none_recorded'].includes(operations.status) && operations.items.every((one) => Object.values(STATES).flat().includes(one.recorded_state))
+  // The proof of the one that superseded it serves for it: it is not pending.
+  const left = (state) => (known ? operations.items.filter((one) => STATES[state].includes(one.recorded_state) && !(typeof one.superseded_by === 'string' && one.superseded_by)).length : null)
   const text = (one) => (one == null ? null : String(one))
   return {
     next: text(now.next), kind: text(now.next_kind), why: text(now.why),
     impediments: now.impediments ? Object.keys(now.impediments).length : null,
-    operations: known ? operations.items.filter((one) => STATES.going.includes(one.recorded_state)).length : null,
+    operations: left('going'), uncertain: left('uncertain'), unproven: left('unproven'),
     decisions: count(result.decisions) === null ? null : result.decisions.map((one) => String(one.decision)),
     journal, unread: unread(result).map(([name, one]) => [name, String(one.status)]),
     issue: now.next_kind === 'terminal' && result.work?.issue?.state === 'OPEN' ? text(result.work.issue.number) : null,
@@ -51,7 +53,7 @@ export function coverage(works, now = Date.now()) {
 /** Only if all of them were read, whole and now, and each one ended with nothing left. What the answer does not say is not nothing. */
 export function isNothing(works, now = Date.now()) {
   const { all, now: read, part } = coverage(works, now)
-  return all > 0 && read === all && !part && works.every(({ brief: told }) => told.kind === 'terminal' && told.impediments === 0 && told.decisions?.length === 0 && told.operations === 0 && !told.issue)
+  return all > 0 && read === all && !part && works.every(({ brief: told }) => told.kind === 'terminal' && told.impediments === 0 && told.decisions?.length === 0 && [told.operations, told.uncertain, told.unproven].every((one) => one === 0) && !told.issue)
 }
 
 /** What opening the list reads: those that were never read, and then the old ones, and those of which an agent stopped. */

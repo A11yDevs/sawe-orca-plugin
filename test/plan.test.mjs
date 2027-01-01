@@ -127,6 +127,34 @@ test('P4-04 and P4-06: a plan is one query, of the work of the context; one that
   assert.equal(orca.storage.size, 1) // the association, and nothing that was read
 })
 
+test('P4-17: SAWE gets the number of the PR of the last reading, and is asked nothing if there is none', async () => {
+  const recorded = (name) => JSON.parse(readFileSync(new URL(`./answers/${name}.json`, import.meta.url), 'utf8')).result
+  const { orca, view, asked, read, says } = await desk() // the work is A/B#1, here an issue
+  const reads = async (answer) => { says('workflow.context@1', answer); await read(); asked() }
+  const plan = async () => { const found = await orca.ask({ ...about(view), read: 'plan' }); return [found.kind, found.why ?? found.pr, asked()] }
+  const query = (number) => [`workflow.plan@1 {"target":"A/B#${number}"}`]
+  assert.deepEqual(await plan(), ['unasked', 'unread', []])
+  await reads(error('REQUEST_FAILED')) // it is still not known
+  assert.deepEqual(await plan(), ['unasked', 'unread', []])
+  await reads(ok(recorded('issue-without-pr')))
+  assert.deepEqual(await plan(), ['unasked', 'none', []])
+  const answer = recorded('findings')
+  await reads(ok(answer))
+  assert.deepEqual(await plan(), ['answer', 999999, query(999999)])
+  await reads(error('REQUEST_FAILED')) // it does not take away what is known
+  assert.deepEqual(await plan(), ['answer', 999999, query(999999)])
+  const another = structuredClone(answer) // the same answer, with another PR
+  another.work.pr.number = 7
+  await reads(ok(another))
+  assert.deepEqual(await plan(), ['answer', 7, query(7)])
+  another.work.pr.number = '7","x":"'
+  await reads(ok(another))
+  assert.deepEqual(await plan(), ['unasked', 'unknown', []])
+  await reads(ok(recorded('documents')))
+  assert.deepEqual(await plan(), ['answer', null, query(1)])
+  assert.equal((await orca.view({})).association.target, 'A/B#1')
+})
+
 test('P4-04: opening, another workspace, an agent that stops and the list ask for no plan; a click asks for one', async () => {
   clock.start()
   const sawe = machine()

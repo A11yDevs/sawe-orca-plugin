@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, mock, test } from 'node:test'
-import { brief, coverage, groupOf, GROUPS, isNothing, ordered, stateOf, toRead } from '../src/list.js'
+import { brief, coverage, groupOf, GROUPS, isNothing, ordered, stateOf, STATES, toRead } from '../src/list.js'
 import { watch } from '../src/signals.js'
 import { covered, GROUP, inShort } from '../src/told.js'
 import { of, orcaOf } from './orca.mjs'
@@ -445,7 +445,7 @@ test('a work of the list is read whole by its context, in any workspace, and one
 
 const T = Date.parse('2026-01-01T12:00:00Z')
 const item = (kind, more = {}, last = {}) => ({ profile: 'p', target: `A/B#${kind}`, retry: null, wrong: null, last: { at: new Date(T).toISOString(), began: '', whole: true, ...last },
-  brief: { next: 'merged', kind, why: null, impediments: 0, operations: 0, decisions: [], journal: true, unread: [], issue: null, ...more } })
+  brief: { next: 'merged', kind, why: null, impediments: 0, operations: 0, uncertain: 0, unproven: 0, decisions: [], journal: true, unread: [], issue: null, ...more } })
 const unread = { profile: 'p', target: 'A/B#0', brief: null, last: null, wrong: null, retry: null }
 
 test('P2-06: nothing is said to be pending only if all were read, whole and now, and ended with nothing left', () => {
@@ -453,7 +453,7 @@ test('P2-06: nothing is said to be pending only if all were read, whole and now,
   assert.match(covered([done, done], T), /Lidos agora 2 de 2\. Velhos: 0\. Não lidos: 0\. Nada pendente no que o SAWE leu destes 2 trabalhos\.$/)
   for (const [name, one, now] of [['unread', unread], ['old', item('terminal', {}, { at: new Date(T - 6 * MINUTE).toISOString() })], ['failed after', { ...done, wrong: { id: 'E-03', codes: [] } }],
     ['partial', item('terminal', {}, { whole: false })], ['a recommendation', item('action')], ['a decision', item('terminal', { decisions: ['cleanup'] })], ['decisions not told', item('terminal', { decisions: null })],
-    ['an operation', item('terminal', { operations: 1 })], ['operations unknown', item('terminal', { operations: null })], ['an impediment', item('terminal', { impediments: 1 })], ['impediments not told', item('terminal', { impediments: null })], ['an open issue', item('terminal', { issue: '3' })], ['time went by', done, T + 6 * MINUTE]]) {
+    ['an operation', item('terminal', { operations: 1 })], ['an uncertain one', item('terminal', { uncertain: 1 })], ['one without a proof', item('terminal', { unproven: 1 })], ['operations unknown', item('terminal', { operations: null })], ['an impediment', item('terminal', { impediments: 1 })], ['impediments not told', item('terminal', { impediments: null })], ['an open issue', item('terminal', { issue: '3' })], ['time went by', done, T + 6 * MINUTE]]) {
     assert.doesNotMatch(covered([done, one], now ?? T), /pendente/i, name)
     assert.equal(isNothing([done, one], now ?? T), false, name)
   }
@@ -482,6 +482,26 @@ test('toRead: the unread before the old, and those of which an agent stopped aft
   assert.deepEqual(toRead([now, old, unread], () => true, T), [unread, old, now])
 })
 
+test('P2-13: an operation counts as what its state says, and one that was superseded as nothing', () => {
+  const { result } = recorded('superseded'), counts = (one) => { const { operations, uncertain, unproven } = brief(one); return [operations, uncertain, unproven] }
+  assert.deepEqual(result.operations.items.map((one) => [one.recorded_state, Boolean(one.superseded_by)]), [['worker_completed', true], ['committed', false]])
+  assert.deepEqual(counts(result), [0, 0, 0])
+  assert.deepEqual(counts(recorded('not-superseded').result), [0, 0, 1])
+  // The recorded answer, with the operation that was not superseded in each state.
+  const [superseded, one] = result.operations.items, of = (...states) => ({ ...result, operations: { ...result.operations, items: [superseded, ...states.map((state) => ({ ...one, recorded_state: state }))] } })
+  const expected = { intended: [1, 0, 0], submitted: [1, 0, 0], uncertain: [0, 1, 0], worker_completed: [0, 0, 1], committed: [0, 0, 0], failed: [0, 0, 0], not_committed: [0, 0, 0], abandoned: [0, 0, 0] }
+  assert.deepEqual(Object.keys(expected).sort(), Object.values(STATES).flat().sort())
+  for (const [state, numbers] of Object.entries(expected)) assert.deepEqual(counts(of(state)), numbers, state)
+  const all = of(...Object.keys(expected))
+  assert.deepEqual(counts(all), [2, 1, 1])
+  assert.match(words({ ...item('action'), brief: brief(all) }, {}, T), /Operações em andamento: 2\. De resultado incerto: 1\. Terminadas sem prova do efeito: 1\./)
+  assert.deepEqual(counts(of('submitted', 'novo')), [null, null, null])
+  for (const not of [null, '', undefined]) assert.deepEqual(counts({ ...result, operations: { ...result.operations, items: [{ ...superseded, superseded_by: not }] } }), [0, 0, 1])
+  // Only what is left of the operations keeps a work that ended from having nothing pending.
+  const ended = (state) => covered([{ ...item('terminal'), brief: { ...item('terminal').brief, ...Object.fromEntries(Object.entries(brief(of(state))).filter(([name]) => ['operations', 'uncertain', 'unproven'].includes(name))) } }], T)
+  for (const state of [...Object.keys(expected), 'novo']) assert.equal(/Nada pendente/.test(ended(state)), STATES.ended.includes(state), state)
+})
+
 test('D-P2-9: of the answers of SAWE, what is told and what is not known', () => {
   const findings = brief(recorded('findings').result)
   assert.deepEqual([findings.kind, findings.operations, findings.decisions, findings.unread], ['action', null, ['follow_up'], []]) // that installation has no journal
@@ -499,7 +519,7 @@ test('D-P2-9: of the answers of SAWE, what is told and what is not known', () =>
   assert.equal(isNothing([{ ...item('terminal'), brief: apart }], T), false)
   const told = words({ ...item('terminal'), brief: none }, {}, T)
   assert.match(told, /A issue #7 continua aberta/)
-  assert.match(told, /Impedimentos: não se sabe\. Operações em andamento: não se sabe\. Decisões de uma pessoa: não se sabe\./)
+  assert.match(told, /Impedimentos: não se sabe\. Decisões de uma pessoa: não se sabe\.\nOperações em andamento: não se sabe\. De resultado incerto: não se sabe\. Terminadas sem prova do efeito: não se sabe\./)
   assert.equal(JSON.stringify(brief({ now: { next: 'x'.repeat(3) }, findings: { items: ['segredo'] } })).includes('segredo'), false)
 })
 

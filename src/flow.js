@@ -65,6 +65,21 @@ export function planOf(found) {
   return told && typeof told === 'object' && typeof told.status === 'string' ? told : null
 }
 
+/**
+ * Of which work a plan is asked, from the last reading that is kept of it: SAWE plans only a PR (D-P4-20), and only the number is another.
+ * `{ target, pr }`; without `pr` if the domain has none, and then the work goes as it is. `{ why }` if nothing can be asked, and nothing is guessed.
+ */
+export function planFor(target, result) {
+  const repository = /^(.*#)\d+$/s.exec(target)?.[1], { work } = result ?? {}
+  if (repository === undefined) return { target }
+  if (!result) return { why: 'unread' }
+  if (!work || typeof work !== 'object' || !Object.hasOwn(work, 'pr')) return { target }
+  // Who did not read all of GitHub does not know that there is no PR.
+  if (work.pr === null) return { why: result.sources?.github?.status !== 'read' ? 'unknown' : work.candidates?.length ? 'candidates' : 'none' }
+  const number = work.pr?.number
+  return Number.isSafeInteger(number) && number > 0 ? { target: `${repository}${number}`, pr: number } : { why: 'unknown' }
+}
+
 export const NO_JOURNAL = 'there is no journal yet'
 /** The journal was looked for, and there is none: then an empty list of operations says nothing. */
 export const noJournalIn = (result) => result.sources?.journal?.why === NO_JOURNAL

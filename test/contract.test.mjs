@@ -81,7 +81,8 @@ test('the journal read is the one of the given state folder', { skip }, async ()
 test('P1-11: every reason and every kind of event that SAWE declares has a phrase', { skip }, () => {
   const declared = JSON.parse(execFileSync(python, [fileURLToPath(new URL('./declared.py', import.meta.url)), repo], { encoding: 'utf8' }))
   assert.ok(declared.reasons.length > 90 && declared.events.length > 15)
-  assert.deepEqual(STATES, declared.states)
+  const { ended, ...active } = STATES // the panel tells apart what SAWE only says that has not ended
+  assert.deepEqual([Object.values(active).flat().sort(), [...ended].sort()], [[...declared.states.going].sort(), [...declared.states.ended].sort()])
   assert.deepEqual([...declared.reasons, ...declared.events].filter((one) => !known(one)), [])
   for (const [kind, names] of Object.entries(declared.names)) {
     assert.ok(names.length > 1, kind)
