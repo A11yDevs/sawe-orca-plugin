@@ -48,36 +48,7 @@ The plugin runs `sawe` in a process with your account's privileges. This is not 
 
 ## Acceptance of 0.2.0
 
-The script of the maintainer, in Portuguese. It was not run yet. It runs once, before 0.2.0, and only with an authorization of its own.
-
-<details>
-<summary>Roteiro de aceite da 0.2.0 no Orca</summary>
-
-Só lê, e nada é despachado para ele. Anote **sim**, **não** ou **não testado** em cada passo. O repositório é público: no relato não entram caminhos, contas, títulos nem conteúdo do journal. Anote também o commit do plugin, a versão do Orca e a da SAWE.
-
-**Antes:** faça I1 a I4, N1 a N5 e 1 a 13 de [docs/aceite.md](docs/aceite.md), com `python3 tools/accept.py`. O N1 a N5 é o que a 0.2.0 mudou na entrada; volte às preferências de uso no fim dele.
-
-1. **Permissão.** Ao instalar ou atualizar, o Orca pede `agent:read`, e a Ajuda do painel diz que ele consulta quando um agente para?
-2. **Ida e volta.** Com dois workspaces associados e já lidos, vá de um ao outro e volte. A última leitura aparece na hora, com a idade, e nada de um aparece no outro?
-3. **Agente em `done`.** Com um agente que já ia trabalhar em um workspace associado, e a leitura com mais de um minuto, espere ele terminar. O painel consulta uma vez, uns 2 segundos depois, e nenhum texto diz que o trabalho terminou por causa disso?
-4. **Agente em `blocked`.** O mesmo, quando um agente parar em um bloqueio. Anote se o Orca mostrou esse estado. Se ele não ocorrer, é "não testado".
-5. **Agente em `waiting`.** O mesmo, quando um agente parar à espera de uma resposta ou de uma permissão.
-6. **Operação real no lugar dela.** Só se já houver uma operação em andamento, registrada pelo coordenador. Abra o workspace em que ela roda, sem trabalho associado (se houver, anote-o e escolha Trocar perfil). O painel oferece essa operação em "Trabalho pendente neste lugar"? Compare, sem copiar para o relato, o caminho do worktree que `workflow.context@1` mostra em `resources` com o do workspace no Orca: são iguais? No fim, associe de novo o trabalho de antes. Sem operação em andamento, é "não testado", e o caso real da 1.5 confere.
-7. **Acompanhados.** Escolha Acompanhar em pelo menos três trabalhos e abra a lista. Ela diz primeiro quantos foram lidos agora, quantos são velhos e quantos não foram lidos, e a soma é o total? Anote também quantos trabalhos estão em "A resolver por uma pessoa" só por causa de um achado que não bloqueia (`follow_up`).
-8. **Parar e voltar.** Escolha Atualizar todos e, em seguida, Parar. Nada novo começa? Abra um trabalho da lista e volte: o foco está no mesmo item, e a ordem é a mesma?
-9. **Falha.** Com a rede desligada, escolha Atualizar todos. Cada trabalho continua na lista, com a leitura de antes marcada como velha, o motivo e a hora da nova tentativa? Em nenhum lugar aparece "Nada pendente"? Religue a rede e escolha Atualizar todos.
-10. **Duas janelas.** Com duas janelas do Orca, Acompanhados mostra os mesmos trabalhos nas duas?
-11. **Worker parado.** Deixe o painel aberto e sem uso por 10 minutos, e volte a ele. A última leitura continua, ou ele diz "Ainda não lido" e lê de novo? As duas respostas servem; anote qual.
-12. **Acesso.** Percorra a lista só com o teclado, e depois com o VoiceOver, no painel mais estreito, com zoom de 200% e nos dois temas. O foco está sempre à vista, e nada exige rolar para os lados?
-13. **Fluxo.** Com uma SAWE que informa as etapas, compare Relatos deste trabalho e Ações com o que `workflow.context@1` responde com `stages`: a ordem e os nomes são os mesmos? O próximo passo continua sendo só um, no alto?
-14. **Plano.** Abra o painel, troque de workspace e abra Acompanhados: nenhum plano é pedido? Escolha Ver o plano, e ele aparece separado, com a hora e a revisão? Escolha Atualizar: ele fica marcado como de outra leitura? Se o perfil não planeja, anote a frase que aparece.
-15. **Detalhes.** Abra os detalhes de uma operação e de uma publicação, com o teclado. O foco vai para o que abriu e volta ao fechar? O que o worker alegou aparece como alegação, separado da entrega?
-16. **Abrir.** Escolha Abrir o endereço da PR. O site aparece antes, o Orca pede confirmação, e abre a PR certa? Recuse uma vez: o painel diz que não abriu?
-17. **Copiar.** Copie a referência do trabalho e o comando do contexto, e cole em um editor de texto. São iguais ao que o painel mostra, e sem nenhum título? Rode o comando no terminal só se quiser: ele só consulta.
-18. **O que mudou.** Num trabalho em que algo vá mudar, escolha Atualizar antes e depois. O painel mostra o antes e o depois, e isso continua ao trocar de workspace e voltar? Escolha Marcar como visto: some só nesse trabalho? Com o VoiceOver, o resumo é lido uma vez, sem mover o foco?
-19. **Avisos desligados.** Desligue Avisar o que mudou em Settings > Plugins > SAWE. "O que mudou" some, e o resto funciona? Ligue de novo: a comparação recomeça da leitura seguinte?
-
-</details>
+The script of the maintainer, in Portuguese, is in [docs/aceite.md](docs/aceite.md). It was not run yet for 0.2.0. It runs first beside the SAWE in use, in a folder of its own, and only with an authorization of its own.
 
 ## Development
 

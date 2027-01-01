@@ -52,7 +52,7 @@ class Stopped(Exception):
 
 
 def steps() -> list[dict[str, str]]:
-    """Os passos, do próprio documento: o script não tem outro roteiro. I1 a I4 são os de instalar; N1 a N5, o que a 0.2.0 traz; 1 a 13, as outras conferências."""
+    """Os passos, do próprio documento: o script não tem outro roteiro. I1 a I4 são os de instalar; N1 a N5 e P1 a P19, o que a 0.2.0 traz; 1 a 14, as outras conferências."""
     found = []
     for part in re.split(r"^### ", SCRIPT.read_text(encoding="utf-8"), flags=re.M)[1:]:
         title, body = part.split("\n## ")[0].split("\n", 1)
@@ -276,8 +276,8 @@ def helped(number: str, profile: str, target: str) -> list[str]:
     if number == "7":
         return ["Se este terminal é do Orca, ele fecha junto. Abra outro e rode:", f"    {again()}", f"    cd {shlex.quote(str(FOLDER))}", "    python3 tools/accept.py",
                 "O script volta a esta pergunta."]
-    if number == "13":
-        measure.said("Tecle Enter quando desligar o plugin.")
+    if number in ("13", "14"):
+        measure.said(f"Tecle Enter quando {'desligar' if number == '13' else 'remover'} o plugin.")
         found = query(profile, "workflow.status@1", {})
         counts = (found.get("result") or {}).get("journal") or {}
         return [f"A CLI respondeu: {codes(found)}. Operações deste perfil: {', '.join(f'{n} {state}' for state, n in sorted(counts.items())) or 'nenhuma'}."]
@@ -383,7 +383,7 @@ def run(state: dict[str, Any], script: list[dict[str, str]]) -> None:
     for one in pending:
         name = one["name"]
         of = len([x for x in script if x["name"][0] == name[0] or (name + x["name"]).isdigit()])
-        kind = f"{'Instalar, passo' if name.startswith('I') else 'O que a 0.2.0 traz, passo'} {name[1:]} de {of}" if not name.isdigit() else f"Conferência {name} de {of}"
+        kind = f"{'Instalar, passo' if name.startswith('I') else 'O que a 0.2.0 traz no uso, passo' if name.startswith('P') else 'O que a 0.2.0 traz, passo'} {name[1:]} de {of}" if not name.isdigit() else f"Conferência {name} de {of}"
         if name == "N1":  # quem parar aqui já pode ter trocado as preferências
             state["testing"] = True
             save(state)
@@ -426,7 +426,7 @@ def run(state: dict[str, Any], script: list[dict[str, str]]) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--refazer", metavar="N", nargs="+", help="perguntar de novo: 1 a 13, N1 a N5 para o que a 0.2.0 traz, ou I1 a I4 para os passos de instalar")
+    parser.add_argument("--refazer", metavar="N", nargs="+", help="perguntar de novo: 1 a 14, N1 a N5 e P1 a P19 para o que a 0.2.0 traz, ou I1 a I4 para os passos de instalar")
     parser.add_argument("--relatorio", action="store_true", help="só mostrar o relatório")
     parser.add_argument("--recomecar", action="store_true", help="apagar as respostas e começar")
     args = parser.parse_args()
