@@ -72,7 +72,7 @@ class Orca:
 
 
 class Probe(unittest.TestCase):
-    def run_it(self, *questions, wrong=(), sleep=None, **answers):
+    def run_it(self, *questions, wrong=(), sleep=None, code=0, **answers):
         orca = Orca(*wrong)
         self.addCleanup(orca.close)
         person = Person(orca, **answers)
@@ -86,7 +86,7 @@ class Probe(unittest.TestCase):
               mock.patch.object(prova.measure, "yes", person.yes), mock.patch.object(prova.time, "sleep", sleep or slept),
               mock.patch.object(prova.shutil, "which", lambda name: "/orca"), mock.patch.dict(prova.os.environ, clear=True),
               mock.patch.object(sys, "argv", ["prova.py", "--testar", *questions])):
-            self.assertEqual(prova.main(), 0)
+            self.assertEqual(prova.main(), code)
         self.orca, self.person, self.all = orca, person, out.getvalue()
         self.report = self.all.split("=== Relatório")[1]
         return {one: re.search(rf"^{one}, .*: (sim|não|não testado)$", self.report, re.M)[1] for one in prova.QUESTIONS}
@@ -110,7 +110,7 @@ class Probe(unittest.TestCase):
 
     def test_each_no_is_told_from_a_yes(self):
         for question, wrong, answers in (
-                ("OR-1", "no-events", {}), ("OR-2", "no-agent", {}), ("OR-3", "paths", {}), ("OR-4", "opens-alone", {}), ("OR-4", "", {"pediu a sua confirmação": False}),
+                ("OR-1", "no-events", {}), ("OR-2", "no-agent", {}), ("OR-2", "no-state", {}), ("OR-2", "two-agents", {}), ("OR-3", "paths", {}), ("OR-4", "opens-alone", {}), ("OR-4", "", {"pediu a sua confirmação": False}),
                 ("OR-5", "no-copy", {}), ("OR-5", "", {"colado": "outro texto"}), ("OR-6", "all-stop", {}), ("OR-7", "", {"notificação apareceu": False}),
                 ("OR-8", "stale", {}), ("OR-9", "one-focus", {"Cada um mostra": False}), ("OR-9", "one-focus", {})):
             with self.subTest(question, wrong=wrong, **answers):
@@ -124,6 +124,32 @@ class Probe(unittest.TestCase):
                                   ("OR-6", {"fechado o tempo todo": False}), ("OR-5", {"trocar? Continuar": False, "Continuar?": False})):
             with self.subTest(question):
                 self.assertEqual(self.run_it(question, **answers)[question], "não testado")
+
+    def test_what_orca_asks_beyond_the_expected_is_never_approved(self):
+        for wrong, why in (("asks-more", "permissões diferentes das previstas"), ("asks-unsaid", "não deu para conferir"), ("approved-more", "permissões diferentes das previstas")):
+            with self.subTest(wrong):
+                self.assertEqual(set(self.run_it("OR-3", wrong=[wrong]).values()), {"não testado"})
+                self.assertIn(why, self.report)
+                self.assertFalse([words for words in self.orca.calls if "--approve" in words or words[2:3] == ("request",)])
+                self.assertEqual(self.orca.does("world")["loaded"], 0)
+
+    def test_only_the_error_of_the_restart_counts(self):
+        self.assertEqual(self.run_it("OR-8", wrong=["refused"])["OR-8"], "não testado")
+        self.assertIn("motivo: o pedido do painel não chegou ao worker", self.report)
+        self.assertFalse([words for words in self.orca.calls if words[1:2] == ("restart",)])
+        self.assertEqual(self.run_it("OR-8", wrong=["other-error"])["OR-8"], "não testado")
+        self.assertIn("o painel recebeu: action_failed", self.report)
+
+    def test_without_the_item_in_sight_nobody_waits(self):
+        for seen in (False, None):
+            self.assertEqual(self.run_it("OR-6", **{"Apareceu Prova SAWE": seen})["OR-6"], "não testado")
+            self.assertIn("motivo: o item não foi visto", self.report)
+            self.assertNotIn("Esperando até", self.all)
+
+    def test_a_plugin_that_stays_is_an_error(self):
+        self.run_it("OR-3", wrong=["stays"], code=1)
+        self.assertIn("retirado do Orca: não", self.report)
+        self.assertIn("ATENÇÃO", self.report)
 
     def test_a_worker_that_takes_long_to_start_again(self):
         self.assertEqual(self.run_it("OR-8", wrong=["slow-start"])["OR-8"], "sim")

@@ -8,7 +8,7 @@ const invalid = () => Object.assign(new Error('invalid request'), { code: 'inval
 
 export default function activate(orca) {
   const epoch = randomUUID() // another one means another process
-  const events = [], told = [], panels = new Map(), letters = new Map(), contexts = new Map()
+  const events = [], told = [], running = new Set(), panels = new Map(), letters = new Map(), contexts = new Map()
   const name = (map, prefix, key) => {
     if (!map.has(key)) map.set(key, `${prefix}${map.size + 1}`)
     return map.get(key)
@@ -19,14 +19,19 @@ export default function activate(orca) {
 
   const record = (event, id, more = {}) => events.push({ event, id: id ?? null, ...more })
   if (may('workspace:read')) {
-    orca.events.on('workspace.changed', ({ context }) => record('changed', context?.workspaceId))
+    let last = null // a terminal that opens is told too: the same context twice is another thing
+    orca.events.on('workspace.changed', ({ context }) => {
+      const now = JSON.stringify(context)
+      record('changed', context?.workspaceId, { same: now === last })
+      last = now
+    })
     orca.events.on('workspace.created', (one) => record('created', one.workspaceListId ?? one.workspaceId))
     orca.events.on('workspace.removed', (one) => record('removed', one.workspaceListId ?? one.workspaceId))
   }
-  if (may('agent:read')) orca.events.on('agent.status.changed', (one) => record('agent', one.workspaceListId ?? one.workspaceId, { state: one.state }))
+  if (may('agent:read')) orca.events.on('agent.status.changed', (one) => record('agent', one.workspaceListId ?? one.workspaceId, { state: one.state ?? null, agent: name(letters, 'A', `agent ${one.paneKey}`) }))
 
   const handlers = {
-    who: () => ({ epoch, api: orca.api, platform: process.platform }),
+    who: () => ({ epoch, running: [...running], api: orca.api, platform: process.platform }),
     events: async ({ since = 0 }) => {
       const listed = events.length > since ? await ids() : new Set()
       return { epoch, count: events.length, events: events.slice(since).map(({ id, ...one }) => ({ ...one, workspace: workspace(id), listed: listed.has(id) })) }
@@ -44,9 +49,9 @@ export default function activate(orca) {
     },
     panels: () => ({ panels: [...panels.values()] }),
     told: () => ({ told }),
-    notify: async ({ seconds }) => {
+    notify: async ({ seconds, number }) => {
       await wait(seconds * 1000)
-      const { delivered } = await orca.host.call('notifications.show', { title: 'Teste do SAWE', body: 'Só um teste. Pode fechar.' })
+      const { delivered } = await orca.host.call('notifications.show', { title: `Teste ${number} de 2 do SAWE`, body: 'Só um teste. Pode fechar.' })
       return { delivered }
     },
     item: async () => {
@@ -54,8 +59,10 @@ export default function activate(orca) {
       return {}
     },
     // From here on, only the page asks.
-    slow: async () => {
+    slow: async ({ token }) => {
+      running.add(token)
       await wait(20_000)
+      running.delete(token)
       return { epoch }
     },
     here: ({ event, context }, panel) => {

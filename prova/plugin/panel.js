@@ -58,12 +58,12 @@ at('copy').addEventListener('click', async () => {
   await tell('copy', { copied })
 })
 
-orca.plugin.on('slow', async () => {
+orca.plugin.on('slow', async (token) => {
   let outcome
   try {
-    outcome = { epoch: (await orca.plugin.request('slow', {}, { timeoutMs: 60_000 })).epoch, code: null }
+    outcome = { token, epoch: (await orca.plugin.request('slow', { token }, { timeoutMs: 60_000 })).epoch, code: null }
   } catch (error) {
-    outcome = { epoch: null, code: code(error) }
+    outcome = { token, epoch: null, code: code(error) }
   }
   // To the worker that there is now, which may be another, and may still be starting.
   for (let turn = 0; turn < 20; turn += 1) {

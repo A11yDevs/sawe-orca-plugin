@@ -14,7 +14,7 @@ python3 prova/prova.py --testar             # todas as perguntas
 python3 prova/prova.py --testar OR-1 OR-3   # só essas, e só as permissões delas
 ```
 
-O script pergunta antes de carregar e antes de cada pergunta, que pode ser pulada. O Orca mostra o que cada plugin pede e espera a sua aprovação.
+O script pergunta antes de carregar e antes de cada pergunta, que pode ser pulada. O Orca mostra o que cada plugin pede e espera a sua aprovação. Se ele pedir algo diferente da tabela, ou se não der para conferir, o script para e diz.
 
 | Pergunta | O que você faz | Permissão pedida | O que fica diferente |
 | --- | --- | --- | --- |
@@ -38,15 +38,17 @@ O relatório tem sim, não ou não testado, contagens, códigos e versões. Leia
 
 ## Retirar
 
-O script retira os plugins no fim, também se for interrompido com Ctrl-C, e apaga a pasta temporária. Se ele não conseguir, diz quais ficaram: retire-os em Settings > Plugins > Development folders, ou com `orca plugin dev unload local.sawe-prova`, `local.sawe-prova-com-item` e `local.sawe-prova-sem-item`. O Orca pode continuar lembrando que você os aprovou, sem que nada rode.
+O script retira os plugins no fim, também se for interrompido com Ctrl-C, e apaga a pasta temporária. Se ele não conseguir, termina com erro e diz quais ficaram: retire-os em Settings > Plugins > Development folders, ou com `orca plugin dev unload local.sawe-prova`, `local.sawe-prova-com-item` e `local.sawe-prova-sem-item`. O Orca pode continuar lembrando que você os aprovou, sem que nada rode.
 
 ## Como ler as respostas
 
 - **Não testado** nunca vale como não. O motivo vem ao lado.
-- **OR-1:** um terminal que abre ou fecha também gera aviso. Os avisos repetidos do mesmo workspace são contados à parte e não reprovam.
-- **OR-6:** a resposta é a do plugin com o item. A do que não tem item vem ao lado. Se os dois continuarem vivos, o resultado é não testado: não se sabe se foi o item que manteve o worker.
-- **OR-8:** se o painel não conseguir contar o que recebeu, o resultado é não testado, porque ele pode ter recebido o erro.
+- **OR-1:** um terminal que abre ou fecha também gera aviso. Os avisos do mesmo workspace são contados à parte, separando os iguais ao anterior, e não reprovam.
+- **OR-2:** só contam os estados que o Orca documenta, e a mudança tem de ser do mesmo agente.
+- **OR-6:** se o item não for visto na barra, a espera nem começa, e o resultado é não testado. A resposta é a do plugin com o item. A do que não tem item vem ao lado. Se os dois continuarem vivos, o resultado é não testado: não se sabe se foi o item que manteve o worker.
+- **OR-8:** se o painel não conseguir contar o que recebeu, o resultado é não testado, porque ele pode ter recebido o erro. O reinício só acontece com o pedido já no worker, e só `unavailable`, o erro que o Orca documenta para um worker que parou, vale como sim.
 - **OR-7:** se as duas notificações aparecerem, fica provado só que a API não errou nesses dois casos. Se ela avisa quando *não* entrega não é testado.
+- **OR-9:** a resposta é a dos eventos e do que você viu. O que o painel lê ao perguntar vem em outra linha, porque pode ser diferente.
 - **Outra máquina:** a OR-3 diz quantos workspaces de outra máquina havia. Com zero, esse caso não foi testado.
 
 ## O que o código do Orca faz esperar

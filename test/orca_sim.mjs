@@ -101,8 +101,11 @@ function page(plugin, window) {
     plugin: {
       on: (name, run) => { (mine.posts[name] ??= []).push(run) },
       request: async (name, input) => {
+        if (name === 'slow' && wrong.has('refused')) throw failure('invalid_params') // it never gets to the worker
+        if (name === 'slow' && wrong.has('other-error')) return request(plugin, name, input, mine.id).catch(() => { throw failure('action_failed') })
         if (name === 'slow' && wrong.has('stale')) { // the answer of the old worker comes after it is gone
           const { epoch } = await request(plugin, 'who', {}, mine.id), old = plugin.worker
+          request(plugin, name, input, mine.id).catch(() => {})
           while (plugin.worker === old) await settle()
           return { epoch }
         }
@@ -136,11 +139,18 @@ async function cli(words) {
     const plugin = { folder: words[3], manifest, kinds: manifest.capabilities.map((one) => one.kind), pages: [], worker: null, approved: false }
     const print = `ap1-${createHash('sha256').update(JSON.stringify(manifest)).digest('hex').slice(0, 12)}`
     plugins.set(words[3], plugin)
-    if (flag(words, '--approve') !== print) return { code: 1, out: `To approve, run: orca plugin dev load ${words[3]} --approve ${print}` }
+    const extra = (kind) => (wrong.has(kind) ? [{ kind: 'terminal:send', description: 'x' }] : [])
+    const row = (kind) => ({ pluginKey: `local.${manifest.id}`, execution: 'trusted-worker', capabilities: [...manifest.capabilities, ...extra(kind)] })
+    if (flag(words, '--approve') !== print && !wrong.has('approved-more')) {
+      const { pluginKey, ...grants } = row('asks-more')
+      const error = { code: 'approval_required', message: `Approving grants access to ${words[3]}`, data: { pluginKey, approvalFingerprint: print, ...(wrong.has('asks-unsaid') ? {} : { grants }) } }
+      return { code: 1, out: JSON.stringify({ ok: false, error }) }
+    }
     plugin.approved = true
     if (manifest.contributes.statusBarItems) await worker(plugin)
-    return { code: 0, out: 'Loaded' }
+    return ok({ pluginKey: `local.${manifest.id}`, plugin: row('approved-more') })
   }
+  if (what === 'plugin dev unload' && wrong.has('stays')) return { code: 1, out: '' }
   if (what === 'plugin dev unload') return plugins.delete(words[3]) ? { code: 0, out: '' } : { code: 1, out: '' }
   if (what === 'plugin dev request') {
     try {
@@ -174,7 +184,8 @@ const person = {
     await emit('workspace.removed', row(spaces.pop()))
   },
   async agent() {
-    for (const state of wrong.has('no-agent') ? ['done'] : ['working', 'done']) await emit('agent.status.changed', { ...row(spaces[world.focus]), paneKey: 'p', title: 'titulo-secreto', state })
+    const states = wrong.has('no-agent') ? ['done'] : wrong.has('no-state') ? ['working', undefined] : ['working', 'done']
+    for (const [index, state] of states.entries()) await emit('agent.status.changed', { ...row(spaces[world.focus]), paneKey: wrong.has('two-agents') ? `p${index}` : 'p', title: 'titulo-secreto', state })
   },
   async window(index) {
     world.windows[1] = index

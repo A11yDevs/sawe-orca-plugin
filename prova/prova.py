@@ -53,6 +53,7 @@ NEEDS = {"OR-1": {"workspace:read"}, "OR-2": {"workspace:read", "agent:read"}, "
          "OR-9": {"workspace:read"}}
 EVENTS = {"workspace:read": ("workspace.changed", "workspace.created", "workspace.removed"), "agent:read": ("agent.status.changed",)}
 IDLE = 10 * 60
+STATES = {"working", "blocked", "waiting", "done"}  # os que o Orca documenta
 CODE = re.compile(r"[a-z][a-z_-]{0,39}")
 SAID = {True: "sim", False: "não", None: "não testado"}
 Parts = dict[str, Any]
@@ -98,21 +99,47 @@ class Plugin:
         self.folder, self.key = root / given["id"], f"local.{given['id']}"
         shutil.copytree(HERE / "plugin", self.folder)
         (self.folder / "orca-plugin.json").write_text(json.dumps(given, indent=2) + "\n", encoding="utf-8")
+        self.needs = {need["kind"] for need in given["capabilities"]}
         self.touched, self.epoch = False, None
 
     def load(self) -> None:
         if measure.orca("plugin", "validate", str(self.folder))[0] != 0:
             raise Stop("o Orca recusou o manifesto")
         self.touched = True  # desde aqui há o que retirar, também se faltar a aprovação
-        done, _, text = measure.orca("plugin", "dev", "load", str(self.folder))
-        if done != 0:
-            print(text.replace(str(self.folder), "PASTA"))
-            mark = re.search(r"--approve[ =]([\w:.+/=-]+)", text)
-            if mark is None or not measure.yes("O Orca mostrou acima o que este plugin de teste pede. Aprovar?"):
-                raise Stop("sem aprovação" if mark else "o Orca não carregou o plugin")
-            done = measure.orca("plugin", "dev", "load", str(self.folder), "--approve", mark[1])[0]
-        if done != 0:
+        loaded, found = self._load()
+        if not loaded:
+            error = found.get("error") if isinstance(found.get("error"), dict) else {}
+            asked = error.get("data") if isinstance(error.get("data"), dict) else {}
+            mark = asked.get("approvalFingerprint")
+            if error.get("code") != "approval_required" or not isinstance(mark, str) or not re.fullmatch(r"[\w:.+/=-]+", mark):
+                raise Stop("o Orca não carregou o plugin")
+            self._expected(asked, asked.get("grants"))
+            print(str(error.get("message")).replace(str(self.folder), "PASTA"))
+            if not measure.yes("O Orca mostrou acima o que este plugin de teste pede. Aprovar?"):
+                raise Stop("sem aprovação")
+            loaded, found = self._load("--approve", mark)
+        if not loaded:
             raise Stop("o Orca não carregou o plugin")
+        plugin = (found.get("result") or {}).get("plugin")  # também se uma aprovação de antes dispensou a pergunta
+        self._expected(plugin, plugin)
+
+    def _load(self, *more: str) -> tuple[bool, dict[str, Any]]:
+        done, text, _ = measure.orca("plugin", "dev", "load", str(self.folder), *more, "--json")
+        try:
+            found = json.loads(text)
+        except ValueError:
+            found = None
+        return done == 0, found if isinstance(found, dict) else {}
+
+    def _expected(self, plugin: Any, grants: Any) -> None:
+        """O roteiro manda parar se o Orca pedir o que não está previsto. O que não se consegue ler também para."""
+        try:
+            kinds = {one["kind"] for one in grants["capabilities"]}
+            same = (plugin["pluginKey"], grants["execution"]) == (self.key, "trusted-worker") and not grants.get("replacements")
+        except (AttributeError, KeyError, TypeError):
+            raise Stop("não deu para conferir as permissões que o Orca pede") from None
+        if kinds != self.needs or not same:
+            raise Stop("o Orca pede permissões diferentes das previstas")
 
     def unload(self) -> bool:
         return measure.orca("plugin", "dev", "unload", str(self.folder))[0] == 0
@@ -186,13 +213,14 @@ def step(plugin: Plugin, text: str, *kinds: str) -> list[dict[str, Any]]:
 def or1(plugin: Plugin) -> Parts:
     print("Você vai trocar entre dois workspaces, A e B, clicando neles na barra lateral. Escolha quais.")
     measure.said("Comece com o workspace B em foco e tecle Enter.")
-    seen, right, repeated = [plugin.ask("focus")["workspace"]], [], 0
+    seen, right, repeated, equal = [plugin.ask("focus")["workspace"]], [], 0, 0
     for name in "ABA":
         found = step(plugin, f"Vá para o workspace {name}.", "changed")
         now = plugin.ask("focus")["workspace"]
         # Um terminal que abre ou fecha também avisa: conta a mudança de foco, e o resto é dito como repetição.
         moves = [one for one, before in zip(found, [seen[-1], *(one["workspace"] for one in found)]) if one["workspace"] != before]
         repeated += len(found) - len(moves)
+        equal += sum(one["same"] for one in found)
         right.append(len(moves) == 1 and moves[0]["workspace"] == now and moves[0]["listed"])
         seen.append(now)
     parts: Parts = {}
@@ -201,7 +229,8 @@ def or1(plugin: Plugin) -> Parts:
         parts["motivo"] = "o foco lido não foi B, A, B, A"
     else:
         parts["trocas"] = all(right)
-    parts |= {"trocas com um só evento e o id certo": f"{sum(right)} de 3", "avisos repetidos do mesmo workspace": repeated}
+    parts |= {"trocas com um só evento e o id certo": f"{sum(right)} de 3", "avisos do mesmo workspace, com terminais ou nome diferentes": repeated - equal,
+              "avisos do mesmo workspace, iguais ao anterior": equal}
     if measure.yes("Criar e depois remover um workspace de teste, em um projeto Git? Isso cria e apaga uma branch e uma worktree."):
         made = step(plugin, "Crie pelo Orca um workspace novo, só para este teste.", "created")
         gone = step(plugin, "Remova pelo Orca esse mesmo workspace, e nenhum outro.", "removed")
@@ -218,10 +247,15 @@ def or2(plugin: Plugin) -> Parts:
     focus = plugin.ask("focus")["workspace"]
     found = step(plugin, "Peça ao agente algo curto, como: responda só oi. Isso usa um pouco do seu plano. Espere ele terminar.", "agent")
     mine = [one for one in found if one["workspace"] == focus is not None and one["listed"]]
-    states = [code(one.get("state")) for one in mine]
-    if not found and not measure.yes("O agente respondeu?"):
+    known = [one for one in mine if one.get("state") in STATES]
+    states: dict[str, set[str]] = {}
+    for one in known:
+        states.setdefault(one["agent"], set()).add(one["state"])
+    changed = any(len(each) > 1 for each in states.values())  # no mesmo agente: dois agentes parados não são uma mudança
+    if not changed and not measure.yes("O agente respondeu?"):
         raise Stop("o agente não mudou de estado")
-    return {"resposta": len(set(states)) > 1, "eventos desse workspace": len(mine), "eventos ao todo": len(found), "estados": sorted(set(states))}
+    return {"resposta": changed, "eventos desse workspace": len(mine), "deles, sem um estado conhecido": len(mine) - len(known),
+            "agentes": len(states), "eventos ao todo": len(found), "estados": sorted({one["state"] for one in known})}
 
 
 def or3(plugin: Plugin) -> Parts:
@@ -292,10 +326,10 @@ def or7(plugin: Plugin) -> Parts:
     print("Vão aparecer duas notificações de teste. Se o Orca do seu celular estiver pareado, elas podem chegar lá também.")
     parts: Parts = {}
     agree = []
-    for name, where in (("com o Orca em foco", "clique no Orca e deixe-o na frente"), ("fora de foco", "deixe outro aplicativo na frente")):
+    for number, (name, where) in enumerate((("com o Orca em foco", "clique no Orca e deixe-o na frente"), ("fora de foco", "deixe outro aplicativo na frente")), 1):
         measure.said(f"Tecle Enter e, em 8 segundos, {where}.")
-        delivered = plugin.ask("notify", seconds=8)["delivered"]
-        seen = measure.yes("A notificação apareceu, na tela ou na Central de Notificações?", skips=True)
+        delivered = plugin.ask("notify", seconds=8, number=number)["delivered"]
+        seen = measure.yes(f"A notificação apareceu, com o título Teste {number} de 2 do SAWE, na tela ou na Central de Notificações?", skips=True)
         agree.append(None if seen is None else delivered == seen)
         parts |= {f"{name}, a API disse que entregou": delivered, f"{name}, apareceu": seen}
     return {"resposta": verdict(*agree), **parts}
@@ -303,17 +337,27 @@ def or7(plugin: Plugin) -> Parts:
 
 def or8(plugin: Plugin) -> Parts:
     plugin.ready()
-    before = plugin.ask("who")["epoch"]
-    plugin.ask("post", event="slow")
-    time.sleep(2)
+    before, token = plugin.ask("who")["epoch"], secrets.token_hex(4)
+    plugin.ask("post", event="slow", value=token)
+    for _ in range(10):  # só vale reiniciar um worker que já está com este pedido
+        now = plugin.ask("who")
+        if now["epoch"] == before and token in now["running"]:
+            break
+        time.sleep(0.5)
+    else:
+        raise Stop("o pedido do painel não chegou ao worker")
     if measure.orca("plugin", "restart", "--plugin", plugin.key)[0] != 0:
         raise Stop("o Orca não reiniciou o worker")
-    found = plugin.waited("slow", 0, 45)
+    found = plugin.waited("slow", 0, 45)  # a memória do worker é nova: o que há nela foi dito depois do reinício
     another = plugin.ask("who")["epoch"] != before
     if not another:
         raise Stop("o worker continuou o mesmo")
     if found is None:  # ele pode ter recebido o erro sem conseguir contar
         raise Stop("o painel não disse o que recebeu")
+    if found["token"] != token:
+        raise Stop("o painel respondeu a outro pedido")
+    if found["code"] not in (None, "unavailable"):  # o que o Orca documenta para um worker que parou
+        return {"resposta": None, "motivo": "o erro não é o de um worker que parou", "o painel recebeu": code(found["code"])}
     return {"resposta": found["code"] is not None, "o painel recebeu": code(found["code"]) if found["code"] else "uma resposta"}
 
 
@@ -340,8 +384,8 @@ def or9(plugin: Plugin) -> Parts:
     apart = {kind: steady[kind] and views[0][clicks[0]][kind] != views[0][clicks[1]][kind] for kind in ("event", "context")}
     follows = all(len({one["event"] for one in view.values()}) == 1 for view in views)
     seen = measure.yes("Olhe os dois painéis agora. Cada um mostra o nome do workspace da sua própria janela?", skips=True)
-    return {"resposta": verdict(apart["event"], seen), "cada painel ficou com o seu, pelos eventos": apart["event"],
-            "cada painel leu o seu, ao perguntar": apart["context"], "os dois painéis mostraram sempre o mesmo": follows, "visto na tela": seen}
+    return {"resposta": verdict(apart["event"], seen), "isolamento dos eventos: cada painel ficou com o seu": apart["event"],
+            "isolamento das consultas: cada painel leu o seu": apart["context"], "os dois painéis mostraram sempre o mesmo": follows, "visto na tela": seen}
 
 
 def or6(plugins: list[Plugin]) -> Parts:
@@ -351,7 +395,8 @@ def or6(plugins: list[Plugin]) -> Parts:
         plugin.open()
         begun[name] = plugin.ask("who")["epoch"]
     plugins[0].ask("item")
-    shown = measure.yes("Apareceu Prova SAWE na barra de estado do Orca?", skips=True)
+    if not measure.yes("Apareceu Prova SAWE na barra de estado do Orca? Se a barra estiver escondida, mostre-a antes de responder.", skips=True):
+        raise Stop("o item não foi visto na barra de estado, e sem ele a espera não diria nada")
     measure.said("Feche a barra lateral direita do Orca, para fechar o painel, e tecle Enter. Depois não a abra, nem deixe o Mac dormir, por 10 minutos.")
     for name, plugin in zip(("com", "sem"), plugins):  # fechar o painel não pode ter trocado o worker antes da espera
         begun[name] = plugin.ask("who")["epoch"]
@@ -368,7 +413,7 @@ def or6(plugins: list[Plugin]) -> Parts:
     why = ("o Mac dormiu" if slept else "o painel não ficou fechado" if not quiet else
            "o worker sem item também continuou, e não se sabe se foi o item que manteve o outro" if alive["com"] and alive["sem"] else None)
     return {"resposta": None if why else alive["com"], **({"motivo": why} if why else {}), "com item, o worker continuou": alive["com"], "sem item, o worker continuou": alive["sem"],
-            "o item apareceu": shown, "o Mac dormiu": slept, "o painel ficou fechado": quiet}
+            "o item apareceu": True, "o Mac dormiu": slept, "o painel ficou fechado": quiet}
 
 
 RUN = {"OR-1": or1, "OR-2": or2, "OR-3": or3, "OR-4": or4, "OR-5": or5, "OR-7": or7, "OR-8": or8, "OR-9": or9}
@@ -456,7 +501,7 @@ def main() -> int:
     print("\n".join(lines(report)))
     if left:
         print(f"\nATENÇÃO: retire à mão, em Settings > Plugins > Development folders: {', '.join(left)}.")
-    return 0
+    return 1 if left else 0
 
 
 if __name__ == "__main__":
