@@ -36,7 +36,7 @@ def steady(value, name=""):
         return [steady(v, name) for v in value]
     if isinstance(value, (int, float)) and value > 1e9:
         return 1767225600
-    if name in ("sha256", "revision") and isinstance(value, str) and DIGEST.fullmatch(value):  # of a journal with its times, and of what is made with it
+    if name in ("sha256", "revision", "version") and isinstance(value, str) and DIGEST.fullmatch(value):  # of a journal with its times, of a publication with its date, and of what is made with them
         return "0" * 64
     return EPOCH.sub("1767225600", WHEN.sub("2026-01-01T00:00:00Z", value)) if isinstance(value, str) else value
 
