@@ -12,7 +12,7 @@ Ele confere sozinho os passos 1, 2 e 4 de instalar, quando o Orca deixa ler o qu
 
 O repositório é público: no relato não entram caminhos, contas, tokens, títulos nem conteúdo do journal.
 
-**A 0.2.0 ainda não passou por este aceite.** As conferências N1 a N5, P1 a P19 e a 14 são dela. O que está relatado abaixo é da 0.1.0.
+**A 0.2.0 ainda não passou por este aceite.** As conferências N1 a N5, P1 a P19 e a 14 são dela. A [primeira rodada dela](#o-aceite-isolado-da-020-primeira-rodada) não foi aceita, e outra é feita com a correção. Os outros relatos abaixo são da 0.1.0.
 
 ## O aceite isolado
 
@@ -39,6 +39,27 @@ Ele mostra o que fará e pergunta antes. Sem resposta, não faz nada.
 **Para continuar** depois de parar, também se o passo 7 fechou este terminal: abra outro, sem o ambiente do teste, e rode `python3 tools/isolated.py`, com a mesma `--pasta`, se você deu uma. Ele volta ao `accept.py`, que continua de onde estava. Enquanto faltar devolver algo ao Orca, ele diz o quê sempre que parar.
 
 **No fim:** `--comparar` compara de novo, `--relatorio` mostra o relatório, e `--apagar` pergunta e apaga só o que o script criou. Nos passos 11 e 12 e em N1, `~/sawe-vazio` e `~/sawe-aceite` são outras pastas: apague-as você, se quiser. As respostas do `accept.py` ficam nesta pasta: para aceitar depois a instalação de verdade, comece com `python3 tools/accept.py --recomecar`.
+
+## Uma rodada conduzida por um agente
+
+Se o mantenedor autorizar, um agente roda os scripts e faz o que dá para fazer com cliques e com a CLI. O resto pede uma pessoa. Para ela não ir e voltar, o agente faz primeiro a parte dele e depois pede tudo de uma vez, na ordem abaixo. Ele responde ao script pelo que a pessoa disse, e o relato diz quem conferiu cada passo. O que ninguém viu é **não testado**.
+
+**Antes de começar,** o agente pede em uma mensagem só:
+
+- que nenhum agente esteja trabalhando no Orca, porque o passo 7 o fecha;
+- a aprovação do painel candidato **duas vezes,** ao instalar e ao religar, no 14, e a da versão em uso, ao repô-la. O agente mostra o que o Orca pede em cada uma. Se ele pedir outra coisa, o agente para.
+
+**A parte da pessoa,** por modo de uso. O agente deixa prontos um workspace sem associação, um com um trabalho que tem operações e publicações, e Acompanhados com três trabalhos:
+
+| Modo | O que fazer | Responde a |
+| --- | --- | --- |
+| 1. Só o teclado | No workspace sem associação, percorra as opções. No outro, percorra tudo, escolha Atualizar e espere; depois abra e feche os detalhes de uma operação e os de uma publicação. Em Acompanhados, percorra a lista, abra um trabalho e volte | N5, 9, P15, P8 e P12 |
+| 2. Zoom de 200%, painel estreito e os dois temas | Olhe os mesmos três lugares | N5, 8 e P12 |
+| 3. VoiceOver | Percorra os mesmos três lugares. No do trabalho, escolha Atualizar e ouça o fim | N5, 10 e P12 |
+| 4. Mouse | Copie a referência e o comando do contexto, e cole os dois em um editor. Abra o endereço da PR, e veja se a página é a certa | P17 e P16 |
+| 5. Sem rede, por último | Em Acompanhados, desligue a rede, escolha Atualizar todos, leia o que aparece, religue e atualize de novo. Um agente que dependa da rede também para | P9 |
+
+Um passo com mais de um modo só é **sim** se todos passaram. Cada pergunta inteira está no passo, mais abaixo. P18 pede uma mudança real em um trabalho: se alguma acontecer durante a rodada, a pessoa a confere no modo 3.
 
 ## O que a medida já mostrou
 
@@ -91,6 +112,21 @@ Feito em 31/12/2026 no mesmo Mac, com a configuração e o journal em uso. Os 17
 | 7 a 10 e 13 | O mantenedor |
 
 Os passos 11 e 12 usam pastas de teste, como o roteiro manda. Nelas, o validador de ACP apareceu indisponível; na configuração em uso, o diagnóstico não teve falhas.
+
+## O aceite isolado da 0.2.0, primeira rodada
+
+Feito em 01/01/2027 no Mac do mantenedor, e **não aceito:** plugin 0.2.0 no commit `f9a6cbc`, SAWE 1.5.0 candidata, com a wheel de SHA-256 `2805be1f7a2f1a84ec78a0b9084d2dfc10bb6d49bd1d2d7236f2c9d810e93e9e`, `a11ydevs-ctk` 0.3.0 e Orca 1.4.326 com `pluginApi` 1. Um agente respondeu a tudo, com cliques na tela, a CLI e o script.
+
+| # | Resultado |
+| --- | --- |
+| I1 a I4, N1 a N4, 1 a 7, 11 a 13, P1, P2, P7, P10, P11, P13 e P19 | Sim |
+| P14 | **Não.** Em um trabalho associado pela issue, o plano falhava sempre. Pela PR, respondia |
+| N5, 8, 9, 10, P8, P9, P12, P15 e P17 | Não testados: pedem uma pessoa, e ficaram para a versão corrigida |
+| P16 | Não testado: o endereço e a recusa estavam certos, e a página aberta não foi vista |
+| P3 a P6 e P18 | Não testados: o que eles esperam não aconteceu |
+| 14 | Não testado: o plugin foi removido, e a CLI continuou a responder, mas religar pedia outra aprovação |
+
+A instalação em uso ficou igual: comandos, configuração e journal. **Remover o plugin apaga no Orca as associações dele,** que foram refeitas pelo que estava anotado.
 
 ## O que é aceito
 
@@ -266,6 +302,7 @@ sawe --profile {perfil} --consumer panel workflow.context@1 '{"target":"{trabalh
 **Onde:** no Orca, com dois workspaces abertos.
 
 1. Escolha Atualizar no painel e, antes de terminar, troque de workspace. A consulta leva uns 2 segundos.
+2. Até o Orca avisar da troca e o painel perguntar onde está, ele ainda mostra o primeiro, com o nome do primeiro. Isso dura um instante e está certo. O que não pode é um trabalho com o nome do outro workspace.
 
 **Pergunta:** O outro workspace aparece sem nada do primeiro?
 
@@ -546,7 +583,7 @@ sawe --profile {perfil} --consumer panel workflow.status@1 '{}'
 **Onde:** em Settings > Plugins, e depois no terminal do coordenador.
 
 1. Ligue o SAWE de novo, aprove o que o Orca pedir, e abra o painel.
-2. Confira que as associações dos seus workspaces e a lista Acompanhados estão anotadas: não se sabe se o Orca as apaga com o plugin.
+2. Confira que as associações dos seus workspaces e a lista Acompanhados estão anotadas: o Orca as apaga com o plugin.
 3. Volte a Settings > Plugins, e remova o SAWE.
 4. Veja se a CLI ainda responde com as operações do perfil. O script pergunta por você.
 
