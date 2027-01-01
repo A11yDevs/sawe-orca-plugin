@@ -39,4 +39,5 @@ def kinds(tree):
 
 
 source = (Path(sys.argv[1]) / "src/sawe/journal.py").read_text(encoding="utf-8")
-print(json.dumps({"reasons": sorted(context.REASONS | REASONS), "events": sorted(kinds(ast.parse(source)))}))
+print(json.dumps({"reasons": sorted(context.REASONS | REASONS), "events": sorted(kinds(ast.parse(source))),
+                  "states": {"going": list(journal.ACTIVE), "ended": list(journal.TERMINAL)}}))

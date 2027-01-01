@@ -4,17 +4,20 @@ import { OLD_MS, unread } from './flow.js'
 
 export const FOLLOWED = 12
 
+/** The states of an operation, as SAWE has them: of one that is in neither, nobody can tell if it is under way. */
+export const STATES = { going: ['intended', 'submitted', 'worker_completed', 'uncertain'], ended: ['committed', 'failed', 'not_committed', 'abandoned'] }
+
 const count = (one) => (Array.isArray(one) ? one.length : null)
 
 /** What the list tells of a reading. Null is what the answer does not say: it is never taken for none. */
 export function brief(result) {
   const now = result.now ?? {}, { operations } = result
-  const known = Array.isArray(operations?.items) && ['recorded', 'none_recorded'].includes(operations.status) && operations.items.every((one) => typeof one.open === 'boolean')
+  const known = Array.isArray(operations?.items) && ['recorded', 'none_recorded'].includes(operations.status) && operations.items.every((one) => [...STATES.going, ...STATES.ended].includes(one.recorded_state))
   const text = (one) => (one == null ? null : String(one))
   return {
     next: text(now.next), kind: text(now.next_kind), why: text(now.why),
     impediments: now.impediments ? Object.keys(now.impediments).length : null,
-    operations: known ? operations.items.filter((one) => one.open).length : null,
+    operations: known ? operations.items.filter((one) => STATES.going.includes(one.recorded_state)).length : null,
     decisions: count(result.decisions) === null ? null : result.decisions.map((one) => String(one.decision)),
     unread: unread(result).map(([name, one]) => [name, String(one.status)]),
     issue: now.next_kind === 'terminal' && result.work?.issue?.state === 'OPEN' ? text(result.work.issue.number) : null,

@@ -233,7 +233,7 @@ export function age(at, now = Date.now(), failed = false) {
   return { old: is, text: `${is ? 'Leitura velha: lido' : 'Lido'} ${ago}, às ${time(at)}` }
 }
 /** After a failure. `set`: a signal came, and waits for that time. */
-export const waiting = (retry, set) => (set ? `O painel tentará de novo às ${time(retry)}.` : `Depois da falha, o painel só volta a consultar sozinho a partir das ${time(retry)}, se houver um sinal.`) + ' Atualizar tenta na hora.'
+export const waiting = (retry, set, button = 'Atualizar') => (set ? `O painel tentará de novo às ${time(retry)}.` : `Depois da falha, o painel só volta a consultar sozinho a partir das ${time(retry)}, se houver um sinal.`) + ` ${button} tenta na hora.`
 export const signals = (agents) => `O painel consulta ao abrir, ao trocar de workspace${agents ? ', quando um agente deste trabalho para' : ''} e quando você escolhe Atualizar. Ele não consulta em intervalos: um merge feito fora do Orca pode não aparecer até a próxima consulta. Veja sempre há quanto tempo foi lido.${
   agents ? ' O estado do agente só diz quando consultar, e não prova que algo terminou.' : ' O Orca não avisa o painel quando um agente para: falta a permissão agent:read, ou este Orca não a tem.'}`
 const block = (title, items, more = {}) => ({ title, items: items.map((one) => (typeof one === 'string' ? { text: one } : one)), ...more })
@@ -537,7 +537,7 @@ export function inShort(one, { reading = false, later = null } = {}, now = Date.
       ...brief.unread.map(([name, status]) => ({ text: `Fonte ${source(name)}: ${code(status)}`, warning: true })),
       { text: age(last.at, now, stateOf(one, now) === 'old').text, old: stateOf(one, now) === 'old' }] : []),
     ...(wrong ? [{ text: `A última consulta não serviu: ${codes.join(', ')}`, warning: true }] : []),
-    ...(retry && Date.parse(retry) > now ? [{ text: waiting(retry, later !== null) }] : []),
+    ...(retry && Date.parse(retry) > now ? [{ text: waiting(retry, later !== null, 'Atualizar todos') }] : []),
     ...(reading ? [{ text: 'Consultando, ou esperando a vez…' }] : []),
   ]
 }

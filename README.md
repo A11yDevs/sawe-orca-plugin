@@ -20,9 +20,11 @@ In Orca, under Settings > Plugins > SAWE, give the path of `sawe` and, if needed
 
 With no path, the panel looks for `sawe` in those folders, in `/opt/homebrew/bin`, in `/usr/local/bin` and in `~/.local/bin`, where the installer of SAWE puts it.
 
-Open the panel in a workspace. If something is wrong in the installation, it says what, before there is a profile; **Diagnóstico** says it at any time. Then it offers the work that has a pending operation in the folder of this workspace, the works of your other workspaces, the pending ones of each profile, and the profiles. One click associates, and nothing is associated without one. You can also type the profile and the work, as `OWNER/REPO#N`. The plugin remembers it for that workspace, and the other workspaces keep theirs. The settings and that association are what goes to disk. Workspaces on another machine are not supported.
+Open the panel in a workspace. If something is wrong in the installation, it says what, before there is a profile; **Diagnóstico** says it at any time. Then it offers the work that has a pending operation in the folder of this workspace, the works of your other workspaces, the pending ones of each profile, and the profiles. One click associates, and nothing is associated without one. You can also type the profile and the work, as `OWNER/REPO#N`. The plugin remembers it for that workspace, and the other workspaces keep theirs. The settings, those associations and the list of **Acompanhados** are what goes to disk. Workspaces on another machine are not supported.
 
 The panel always says how long ago the work was read, and marks a reading of more than 5 minutes as old. It asks again when you choose **Atualizar** and after a signal: the panel opens, you go to another workspace, or an agent of that work stops. A signal asks only if the last reading is more than a minute old; the one of an agent that stops waits until it is, and only a reading that began after it, and succeeded, answers it. After a failure, signals wait 1, 2, 4, 8 and then 15 minutes. Nothing is asked in an interval or with the panel closed, so a merge made outside Orca may not show until the next reading. The last reading of up to 12 works stays in memory, never on disk, and is shown at once when you come back to it.
+
+**Acompanhados** is a second view, with up to 12 works that you choose with **Acompanhar**, whatever the workspace or the window in focus. It says first how many of them were read now, how many are old and how many were not read; then, of each one, the next step, the blockers, the operations under way, the decisions of a person, what was not read, and its age. Opening it reads the unread ones and then the old ones, two at a time, and **Parar** stops it. One that failed stays there, with the reason and the time of the next try; **Atualizar todos** does not wait. An agent that stops makes only its own work be read. The order follows the next step that SAWE answered and is only a way to show them: it changes when you open the list or choose **Ordenar de novo**, and never under your cursor. Only the profile and the name of each work go to disk. With a full list, memory keeps those 12 readings and the one of the workspace.
 
 To know that an agent stopped, 0.2.0 asks for one more permission, `agent:read`, which you approve when you update. It gives more than the panel uses: only the workspace and the state are read, never the title of the session. The state only tells when to ask, and is never shown as proof that something is done. Without that permission, the panel works without that signal and says so in **Ajuda**.
 
@@ -33,6 +35,32 @@ The agent that coordinates should call `host.whoami@1` when it starts, to know w
 ## Security
 
 The plugin runs `sawe` in a process with your account's privileges. This is not isolation, and Orca asks for your approval before enabling it. The plugin does not request or store credentials.
+
+## Acceptance of 0.2.0
+
+The script of the maintainer, in Portuguese. It was not run yet. It runs once, before 0.2.0, and only with an authorization of its own.
+
+<details>
+<summary>Roteiro de aceite da 0.2.0 no Orca</summary>
+
+Só lê, e nada é despachado para ele. Anote **sim**, **não** ou **não testado** em cada passo. O repositório é público: no relato não entram caminhos, contas, títulos nem conteúdo do journal. Anote também o commit do plugin, a versão do Orca e a da SAWE.
+
+**Antes:** faça I1 a I4, N1 a N5 e 1 a 13 de [docs/aceite.md](docs/aceite.md), com `python3 tools/accept.py`. O N1 a N5 é o que a 0.2.0 mudou na entrada; volte às preferências de uso no fim dele.
+
+1. **Permissão.** Ao instalar ou atualizar, o Orca pede `agent:read`, e a Ajuda do painel diz que ele consulta quando um agente para?
+2. **Ida e volta.** Com dois workspaces associados e já lidos, vá de um ao outro e volte. A última leitura aparece na hora, com a idade, e nada de um aparece no outro?
+3. **Agente em `done`.** Com um agente que já ia trabalhar em um workspace associado, e a leitura com mais de um minuto, espere ele terminar. O painel consulta uma vez, uns 2 segundos depois, e nenhum texto diz que o trabalho terminou por causa disso?
+4. **Agente em `blocked`.** O mesmo, quando um agente parar em um bloqueio. Anote se o Orca mostrou esse estado. Se ele não ocorrer, é "não testado".
+5. **Agente em `waiting`.** O mesmo, quando um agente parar à espera de uma resposta ou de uma permissão.
+6. **Operação real no lugar dela.** Só se já houver uma operação em andamento, registrada pelo coordenador. Abra o workspace em que ela roda, sem trabalho associado (se houver, anote-o e escolha Trocar perfil). O painel oferece essa operação em "Trabalho pendente neste lugar"? Compare, sem copiar para o relato, o caminho do worktree que `workflow.context@1` mostra em `resources` com o do workspace no Orca: são iguais? No fim, associe de novo o trabalho de antes. Sem operação em andamento, é "não testado", e o caso real da 1.5 confere.
+7. **Acompanhados.** Escolha Acompanhar em pelo menos três trabalhos e abra a lista. Ela diz primeiro quantos foram lidos agora, quantos são velhos e quantos não foram lidos, e a soma é o total?
+8. **Parar e voltar.** Escolha Atualizar todos e, em seguida, Parar. Nada novo começa? Abra um trabalho da lista e volte: o foco está no mesmo item, e a ordem é a mesma?
+9. **Falha.** Com a rede desligada, escolha Atualizar todos. Cada trabalho continua na lista, com a leitura de antes marcada como velha, o motivo e a hora da nova tentativa? Em nenhum lugar aparece "Nada pendente"? Religue a rede e escolha Atualizar todos.
+10. **Duas janelas.** Com duas janelas do Orca, Acompanhados mostra os mesmos trabalhos nas duas?
+11. **Worker parado.** Deixe o painel aberto e sem uso por 10 minutos, e volte a ele. A última leitura continua, ou ele diz "Ainda não lido" e lê de novo? As duas respostas servem; anote qual.
+12. **Acesso.** Percorra a lista só com o teclado, e depois com o VoiceOver, no painel mais estreito, com zoom de 200% e nos dois temas. O foco está sempre à vista, e nada exige rolar para os lados?
+
+</details>
 
 ## Development
 

@@ -17,7 +17,11 @@ export function orcaOf(settings, { capabilities = ['workspace:read', 'settings:o
     'storage.delete': ({ key }) => (orca.storage.delete(key), { ok: true }),
   }
   activate({
-    api: { major: 1, minor: 10 }, host: { call: async (name, params) => (orca.calls.push(name), answers[name](params)) },
+    api: { major: 1, minor: 10 }, host: { call: async (name, params) => {
+      orca.calls.push(name)
+      for (let n = 0; orca.slow && name === 'storage.set' && n < 50; n += 1) await new Promise(setImmediate) // another may read meanwhile
+      return answers[name](params)
+    } },
     grantedCapabilities: capabilities,
     ...(events ? { events: { on: (name, run) => name === 'agent.status.changed' && agents.push(run) } } : {}),
     panels: { handle: (name, run) => { handlers[name] = run }, post: (name, value) => { orca.posted.push([name, value]); orca.heard?.(name, value) } }, settings: { onDidChange: (run) => listeners.push(run) } })

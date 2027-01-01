@@ -1,7 +1,8 @@
 // The page. What comes from an answer goes in as text, never as HTML or as a link: somebody else may have written it.
 import { adds, before as beforehand, isOf, keyOf, situation, whole } from './flow.js'
+import { all, FOLLOWED, groupOf, GROUPS, nameOf, ordered, toRead } from './list.js'
 import { inTurns, watch } from './signals.js'
-import { about, age, blocks, called, events, report, saved, signals, time, waiting } from './told.js'
+import { about, age, blocks, called, covered, events, GROUP, inShort, report, saved, signals, time, waiting } from './told.js'
 
 const { orca } = window
 const at = (id) => document.getElementById(id)
@@ -10,6 +11,8 @@ const el = (tag, props = {}, ...children) => {
   made.append(...children)
   return made
 }
+// Where the person is: `workspace`, `list`, or one `work` of it. Each visit is another object, and what was asked for in one is not for the next.
+let place = { mode: 'workspace' }
 let view = null, looking = false, wanted = null // `wanted`: what takes the focus once it is in sight
 let shown = null // when what is in sight was read
 let offered = null // the options in sight, which have the name of the workspace too
@@ -17,23 +20,39 @@ let before = '' // the work that is being changed for another: its repository se
 
 const request = (name, input) => orca.plugin.request(name, input, { timeoutMs: 120_000 })
 const turns = inTurns(request)
-orca.plugin.on?.('free', turns.free)
+orca.plugin.on?.('free', () => {
+  turns.free()
+  if (isList()) look() // another reading ended, of this panel or of another one
+})
 const asker = turns.asker
 const say = (text) => { at('status').textContent = text }
 
-const watching = watch({
-  inSight: () => view && { key: keyOf(view), context: view.context, last: view.last, retry: view.retry, view },
-  look, read, changed: () => { busy(); ages() } })
+const isList = () => place.mode === 'list'
+const ofList = (one) => ({ epoch: list.epoch, generation: list.generation, workspace: true, remote: false, program: list.program, folders: list.folders, place: list.place,
+  association: { profile: one.profile, target: one.target }, context: one.context, last: one.last, listed: true })
+/** In the list there are many, and only by its key is one of them in sight. */
+function inSight(key) {
+  if (!isList()) return view && { key: keyOf(view), context: view.context, last: view.last, retry: view.retry, view }
+  const one = key !== undefined && list?.works.find((other) => keyOfWork(other) === key)
+  return one ? { key, context: one.context, last: one.last, retry: one.retry, view: ofList(one) } : null
+}
+const watching = watch({ inSight, look, read, changed: () => { busy(); ages() } })
+/** What the worker says of the place in sight that is not the list. */
+const current = () => (place.mode === 'work' ? request('work', { epoch: place.epoch, context: place.context }) : request('view', {}))
 
 function busy() {
   const is = looking || (view !== null && watching.reading(keyOf(view)))
   // Not `disabled`, which would take the focus from the button.
   for (const one of ['refresh', 'diagnose']) at(one).setAttribute('aria-disabled', String(is))
+  const any = isList() && list !== null && list.works.some((one) => watching.reading(keyOfWork(one)))
+  at('read-all').setAttribute('aria-disabled', String(any))
+  at('halt').setAttribute('aria-disabled', String(!any))
   return is
 }
 
 /** The age goes on by itself, and asks nothing. */
 function ages() {
+  if (isList()) return drawWorks()
   const told = shown && age(shown), retry = view?.retry && Date.parse(view.retry) > Date.now() ? view.retry : null
   at('when').textContent = told ? told.text : 'Ainda não lido'
   at('when').className = told?.old ? 'old' : ''
@@ -44,6 +63,7 @@ function ages() {
 /** `of`: the view in which it is shown. What is chosen in it is not for another one. */
 function item(one, of) {
   const made = el('li')
+  if (one.old) made.className = 'old'
   if (one.warning) made.append(el('strong', { textContent: 'Atenção: ' }))
   if (one.choose) {
     const { profile, target } = one.choose
@@ -97,11 +117,11 @@ function apart(words, ask, tell) {
       error = wrong
     }
     return async () => {
-      if (keyOf(view) !== key) return
+      if (!view || keyOf(view) !== key) return
       if (error) return say(failed(error))
       if (!isOf(found, mine)) {
         await look()
-        if (keyOf(view) === key) say(INTERRUPTED)
+        if (view && keyOf(view) === key) say(INTERRUPTED)
         return
       }
       tell(found)
@@ -127,7 +147,9 @@ const INTERRUPTED = 'A consulta foi interrompida. Tente de novo.'
 const failed = (error) => `A consulta não terminou (${error?.code ?? 'desconhecido'}).`
 
 function where() {
-  at('where').textContent = view.workspace ? `Workspace: ${called(view)}` : ''
+  at('where').textContent = view.workspace && !view.listed ? `Workspace: ${called(view)}` : ''
+  at('follow').hidden = !(view.context && view.association?.target)
+  at('follow').textContent = view.followed ? 'Deixar de acompanhar' : 'Acompanhar'
   for (const one of document.querySelectorAll('.name')) one.textContent = called(view)
 }
 
@@ -139,10 +161,11 @@ function frame() {
   at('work').hidden = !association
   at('profile').textContent = association?.profile ?? ''
   at('target').textContent = association?.target ?? 'Nenhum trabalho associado'
-  at('change').hidden = !association?.target
-  at('leave').hidden = !association
+  // A work of the list is of no workspace: there is nothing to change.
+  at('change').hidden = view.listed || !association?.target
+  at('leave').hidden = view.listed || !association
   at('folders').textContent = folders ? `Configuração em ${folders.config}. Estado em ${folders.state}.` : ''
-  const can = view.workspace && view.remote === false && view.program && folders
+  const can = !view.listed && view.workspace && view.remote === false && view.program && folders
   at('choose-profile').hidden = !(can && !association)
   at('choose-target').hidden = !(can && association && !association.target)
 }
@@ -168,7 +191,7 @@ function present() {
 function take(next, changing = '') {
   // Views may come out of order: one of before never takes the place of a newer one.
   if (view && next.epoch === view.epoch && next.generation < view.generation) return null
-  if (view && next.epoch === view.epoch && next.generation === view.generation) {
+  if (view && next.epoch === view.epoch && (next.listed ? next.context === view.context : next.generation === view.generation)) {
     const renamed = next.name !== view.name, read = next.last?.at !== view.last?.at
     Object.assign(view, next)
     where()
@@ -210,26 +233,30 @@ async function enter(next, { changing = '', chosen = false } = {}) {
 
 /** One reading of what was in sight when it was asked for. The worker keeps it, also if another place is in sight when it ends. */
 async function read({ key, view: mine }, signal) {
-  const here = () => keyOf(view) === key
+  const here = () => view !== null && keyOf(view) === key
+  // What the list did not ask yet when it is stopped, or left, it does not ask. The work that the person opened from it goes on.
+  const mineOf = isList() ? round : null, opened = () => place.mode === 'work' && place.epoch === mine.epoch && place.context === mine.context
   if (here()) {
     if (!signal) at('diagnosis').replaceChildren() // it was of before, and what is wrong may have been put right
     say('Consultando…')
   }
   let found = null, error = null
   try {
-    found = await situation(mine, asker(mine, signal))
+    found = await situation(mine, asker(mine, signal, mineOf ? () => mineOf.over && !opened() : undefined), { brief: isList() })
   } catch (wrong) {
     error = wrong
   }
   return async () => {
+    if (isList()) return look() // each item is drawn from what the worker keeps, and never from an answer
     if (!here()) return
     let next = null
     try {
-      next = await request('view', {})
+      next = await current()
     } catch (wrong) {
       error ??= wrong
     }
     if (!here() || watching.reading(key)) return
+    if (next?.kind === 'stale') return gone()
     if (error) {
       // Another worker has nothing of the one before. It is not asked again by itself: it may fail for the same reason.
       if (next) take(next)
@@ -257,7 +284,7 @@ async function associate(profile, target, changing, of = view) {
   try {
     const next = await request('associate', { epoch: of.epoch, generation: of.generation, profile, target })
     if (mine !== view) return
-    await (next.kind === 'stale' ? enter(await request('view', {})) : enter(next, { changing, chosen: true }))
+    await (next.kind === 'stale' ? look() : enter(next, { changing, chosen: true }))
   } catch (error) {
     wanted = null
     if (mine !== view) return
@@ -267,10 +294,208 @@ async function associate(profile, target, changing, of = view) {
 
 /** The worker says whether the context is another. A terminal that opened is news too, and changes nothing here. */
 async function look() {
+  const here = place
   try {
-    await enter(await request('view', {}))
+    if (isList()) return await relist()
+    const next = await current()
+    if (place !== here) return
+    await (next.kind === 'stale' ? gone() : enter(next))
   } catch (error) {
-    say(failed(error))
+    if (place === here) say(failed(error))
+  }
+}
+
+// The list: each item is drawn from what the worker keeps of that work.
+const keyOfWork = (one) => keyOf({ epoch: list.epoch, context: one.context })
+let list = null // what the worker said last
+let round = null // what the list is asking for now. `over`: the person stopped it, or left
+let listing = null // one look at a time
+const drawn = new Map() // the items, by the name of their work
+let chosen = null // the names that the filter let through when it was chosen; null, all
+
+/** Goes to another place. Nothing of the one before stays, and nothing of what it was waiting for begins. */
+function go(next) {
+  if (isList()) halt()
+  else watching.leave()
+  place = next
+  view = shown = offered = wanted = null
+  for (const one of ['diagnosis', 'told', 'about', 'works', 'list-wrong']) at(one).replaceChildren()
+  for (const one of ['where', 'folders', 'coverage', 'filtered']) at(one).textContent = ''
+  for (const one of ['work', 'follow', 'change', 'leave', 'choose-profile', 'choose-target']) at(one).hidden = true
+  drawn.clear()
+  list = null
+  chosen = next.chosen ?? null
+  at('head').hidden = isList()
+  at('list').hidden = !isList()
+  at('from-list').hidden = place.mode !== 'work'
+  at('to-workspace').setAttribute('aria-current', String(place.mode === 'workspace'))
+  at('to-list').setAttribute('aria-current', String(place.mode !== 'workspace'))
+  busy()
+}
+const toWorkspace = () => {
+  go({ mode: 'workspace' })
+  say('Abrindo…')
+  return look()
+}
+/** The context of the work in sight is of before: the preferences changed, or the worker is another. */
+const gone = () => toList({ back: place })
+
+function halt() {
+  if (round) round.over = true
+  round = null
+  watching.halt()
+}
+
+/** `back`: the work from which the person comes, and the list is the one that was left. */
+async function toList({ back = null } = {}) {
+  go({ mode: 'list', order: back?.order, chosen: back?.chosen })
+  const here = place
+  if (!back) at('filter').value = 'all'
+  say('Abrindo…')
+  if (back) at('to-list').focus() // until the item is there
+  await look()
+  if (place !== here || !list) return
+  if (!place.order) sort()
+  if (back) {
+    const name = nameOf(back)
+    ;(drawn.get(name)?.open ?? at('read-all')).focus()
+  }
+  await readList(toRead(list.works, (one) => watching.asked(keyOfWork(one))))
+}
+
+function relist() {
+  const here = place
+  // One that is under way may have been told before what is news: there is one more after it, for all who ask meanwhile.
+  if (listing?.here === here) return (listing.next ??= listing.run.catch(() => {}).then(() => (place === here ? relist() : undefined)))
+  const run = (async () => {
+    try {
+      const next = await request('followed', {})
+      if (place !== here) return
+      const before = list
+      list = next
+      // The same work in another context: what was read of it is gone, and it is read again.
+      const again = before?.works.some((one) => next.works.some((other) => nameOf(other) === nameOf(one) && (before.epoch !== next.epoch || other.context !== one.context)))
+      drawList()
+      busy()
+      if (again) queueMicrotask(() => {
+        if (place !== here) return
+        halt()
+        readList(toRead(list.works))
+      })
+    } finally {
+      if (listing?.here === here) listing = null
+    }
+  })()
+  listing = { here, run }
+  return run
+}
+
+/** `press`: the person asked, and nothing waits. Two at a time, in this order. */
+async function readList(works, press = false) {
+  if (!list.works.length) return say(list.count ? '' : 'Nenhum trabalho acompanhado.')
+  if (beforehand(ofList(list.works[0]))) return say('Nada foi consultado.')
+  if (!works.length) return say('Lista aberta. Nada a consultar agora.')
+  const mine = round = { over: false }
+  say(`Consultando ${works.length} de ${list.works.length}…`)
+  await Promise.all(works.map((one) => (press ? watching.ask(false, keyOfWork(one)) : watching.settle(keyOfWork(one)))))
+  if (mine.over || round !== mine || !isList()) return
+  say('Consulta terminada.')
+}
+
+/** In order, and only here and when the list opens: the items do not move under whoever is reading them. */
+function sort() {
+  place.order = ordered(list.works).map(nameOf)
+  drawList()
+  for (const name of place.order) at('works').append(drawn.get(name).item)
+  filter()
+}
+function filter() {
+  const { value } = at('filter')
+  chosen = place.chosen = value === 'all' ? null : new Set(list.works.filter((one) => groupOf(one) === value).map(nameOf))
+  drawWorks()
+}
+
+/** An item for each work, where it was. A new one goes to the end. */
+function drawList() {
+  const names = new Set(list.works.map(nameOf))
+  for (const [name, { item }] of drawn) {
+    if (names.has(name)) continue
+    item.remove()
+    drawn.delete(name)
+  }
+  const order = place.order ?? []
+  for (const one of [...list.works].sort((a, b) => rank(order, a) - rank(order, b))) {
+    const name = nameOf(one)
+    if (drawn.has(name)) continue
+    const open = el('button', { type: 'button', textContent: one.target, onclick: () => toWork(name) })
+    const body = el('ul'), off = el('button', { type: 'button', textContent: 'Deixar de acompanhar', onclick: () => unfollow(name) })
+    open.dataset.key = `work ${name}`
+    off.dataset.key = `off ${name}`
+    off.setAttribute('aria-label', `Deixar de acompanhar ${one.target}, perfil ${one.profile}`)
+    const made = el('li', {}, el('h2', {}, open), el('p', { textContent: `Perfil ${one.profile}` }), body, off)
+    drawn.set(name, { item: made, open, body, off, told: '' })
+    at('works').append(made)
+  }
+  const wrong = beforehand({ ...list, workspace: true, remote: false, association: {} })
+  at('list-wrong').replaceChildren(...(wrong ? sections(blocks(wrong, list), list) : []))
+  drawWorks()
+}
+const rank = (order, one) => (order.includes(nameOf(one)) ? order.indexOf(nameOf(one)) : order.length)
+
+/** Only the words change. The buttons are the same ones, and the focus stays. */
+function drawWorks() {
+  if (!list) return
+  at('coverage').textContent = list.works.length ? covered(list.works) : list.count ? '' : 'Nenhum trabalho acompanhado. Em Este workspace, escolha Acompanhar.'
+  let hidden = 0
+  for (const one of list.works) {
+    const mine = drawn.get(nameOf(one)), key = keyOfWork(one)
+    if (!mine) continue
+    const words = inShort(one, { reading: watching.reading(key), later: watching.later(key) }), told = JSON.stringify(words)
+    if (told !== mine.told) mine.body.replaceChildren(...words.map((word) => item(word)))
+    mine.told = told
+    mine.item.hidden = chosen !== null && !chosen.has(nameOf(one))
+    hidden += mine.item.hidden
+  }
+  at('filtered').textContent = chosen ? `${list.works.length - hidden} de ${list.works.length} trabalhos` : ''
+}
+const named = (name) => list?.works.find((one) => nameOf(one) === name)
+
+/** One work of the list, whole. */
+async function toWork(name) {
+  const one = named(name)
+  if (!one) return
+  const { order, chosen } = place
+  go({ mode: 'work', epoch: list.epoch, context: one.context, profile: one.profile, target: one.target, order, chosen })
+  say('Abrindo…')
+  at('back').focus()
+  const here = place
+  try {
+    const next = await current()
+    if (place !== here) return
+    await (next.kind === 'stale' ? gone() : enter(next, { chosen: true }))
+  } catch (error) {
+    if (place === here) say(failed(error))
+  }
+}
+
+async function unfollow(name) {
+  const one = named(name), here = place
+  if (!one) return
+  const items = [...drawn.values()].filter((other) => !other.item.hidden), next = items[items.findIndex((other) => other === drawn.get(name)) + 1]
+  try {
+    const found = await request('follow', { epoch: list.epoch, context: one.context, on: false })
+    if (place !== here) return
+    if (found.kind === 'stale') {
+      await look()
+      return say('A lista mudou. Tente de novo.')
+    }
+    const inside = drawn.get(name)?.item.contains(document.activeElement)
+    await look()
+    if (place !== here) return
+    if (inside) (next && next.item.isConnected ? next.open : at('read-all')).focus()
+    say(`${one.target} saiu de Acompanhados.`)
+  } catch (error) {
+    if (place === here) say(failed(error))
   }
 }
 
@@ -278,13 +503,13 @@ const ALREADY = 'Já há uma consulta em andamento.'
 at('refresh').addEventListener('click', async () => {
   if (busy()) return say(ALREADY)
   // The worker may be another, or a sawe may have been installed, with nobody to tell.
-  const key = view && keyOf(view)
+  const key = view && keyOf(view), here = place
   looking = true
   busy()
   await look()
   looking = false
   busy()
-  if (!view || known()) return
+  if (place !== here || !view || known()) return
   if (keyOf(view) !== key && !view.context) return // it has just been asked
   if (!await watching.ask()) say(ALREADY)
 })
@@ -318,12 +543,50 @@ for (const [form, field, to] of [['choose-profile', 'new-profile', (value) => [v
     if (at(form).hidden) at(field).value = ''
   })
 }
+at('follow').addEventListener('click', async () => {
+  if (!view?.context) return
+  const mine = view, on = !mine.followed, here = place
+  try {
+    const found = await request('follow', { epoch: mine.epoch, context: mine.context, on })
+    if (place !== here) return
+    await look()
+    if (view !== mine) return
+    say(found.kind === 'many' ? `Acompanhados já tem ${FOLLOWED} trabalhos. Tire um para pôr outro.` : found.kind === 'stale' ? INTERRUPTED
+      : `${mine.association.target} ${on ? 'está em' : 'saiu de'} Acompanhados.`)
+  } catch (error) {
+    if (place === here) say(failed(error))
+  }
+})
+at('to-workspace').addEventListener('click', toWorkspace)
+at('to-list').addEventListener('click', () => toList())
+at('back').addEventListener('click', () => toList({ back: place }))
+at('read-all').addEventListener('click', async () => {
+  const here = place
+  if (at('read-all').getAttribute('aria-disabled') === 'true') return say(ALREADY)
+  await look() // a sawe may have been installed
+  if (place === here && list) await readList(all(list.works), true)
+})
+at('halt').addEventListener('click', () => {
+  if (at('halt').getAttribute('aria-disabled') === 'true') return say('Nenhuma consulta em andamento.')
+  halt()
+  drawWorks()
+  say('Parado. O que já tinha começado termina.')
+})
+at('order').addEventListener('click', () => {
+  if (!list) return
+  sort()
+  say('Lista ordenada.')
+})
+at('filter').append(el('option', { value: 'all', textContent: 'Todos' }), ...GROUPS.map((one) => el('option', { value: one, textContent: GROUP[one] })))
+at('filter').addEventListener('change', () => list && filter())
+
 orca.on('workspace.changed', look)
 orca.settings.onDidChange(look)
 // An agent of this work stopped. From another worker, nobody can tell yet of which work: looking tells.
 orca.plugin.on?.('signal', async ({ epoch, context }) => {
-  if (view && epoch !== view.epoch) await look()
-  if (view?.epoch === epoch && view.context === context) watching.signal(true)
+  const known = isList() ? list : view
+  if (known && epoch !== known.epoch) await look()
+  watching.signal(true, keyOf({ epoch, context })) // also of a work that the person follows and that is not in sight: it waits until it is
 })
 const aging = setInterval(ages, 15_000)
 window.addEventListener('pagehide', () => { clearInterval(aging); watching.stop(); turns.stop() })
