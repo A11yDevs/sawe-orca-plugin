@@ -36,6 +36,10 @@ test('P4-07: a finding says all that came of it, and what did not come is said t
     else assert.equal(less[less.indexOf(gone === 'declared' ? 'O que cada parecer declarou' : 'Correções que respondem a ele') + 1], 'não informado', gone)
   }
   assert.ok(part(result, 'Achados resolvidos ou que não impedem (1)').items[0].detail)
+  const DIFFERENT = 'O que foi declarado é diferente do que foi calculado', UNVERIFIED = 'O validador não a verificou' // R15-01
+  assert.ok(!told.includes(DIFFERENT) && !detailOf(result, 'Publicações').includes(UNVERIFIED))
+  assert.ok(detailOf({ ...result, findings: { ...result.findings, items: [{ ...whole, divergent: true }] } }, 'Achados em aberto').includes(DIFFERENT))
+  assert.ok(detailOf({ ...result, records: [{ ...result.records[0], unverified: true }] }, 'Publicações').includes(UNVERIFIED))
 })
 
 test('P4-07: an operation has a line for each dimension, and one that is missing is neither gone nor a no', () => {
@@ -93,7 +97,7 @@ test('P4-09: an operation that was left out is opened by its id, with what the j
   assert.ok(lines(leftOut(found(unseen), ids[0], given).items).includes('Objetivo: ninguém acompanhou ainda (not_observed)'))
   const changed = (more) => { const one = good(); Object.assign(one.result, more); return found(one) }
   const cases = [[found(recorded('operation-unknown')), /UNKNOWN_OPERATION/], [found({ status: 'denied', reasons: [{ code: 'POLICY_UNAVAILABLE' }] }), /POLICY_UNAVAILABLE/], [{ kind: 'timeout' }, /não terminou/],
-    [changed({ operation_id: op(9) }), /de outra operação/], [changed({ target: 'A11yDevs/acessilia#1', unit_id: 'A11yDevs/acessilia#pr1' }), /outro trabalho/], [changed({ target: 'x/y#999999', unit_id: null }), /outro trabalho/], [changed({ profile: 'outro' }), /outro trabalho/]]
+    [changed({ operation_id: op(9) }), /de outra operação/], [changed({ target: 'A11yDevs/acessilia#1', unit_id: 'A11yDevs/acessilia#pr1' }), /outro trabalho/], [changed({ target: 'x/y#999999', unit_id: null }), /outro trabalho/], [changed({ profile: 'outro' }), /outro trabalho/], [changed({ domain: 'outro' }), /outro trabalho/]]
   for (const [one, why] of cases) {
     const told = leftOut(one, ids[0], given)
     assert.equal(told.items, undefined)
