@@ -7,7 +7,12 @@
 </head>
 <body>
 <h1>SAWE</h1>
-<header>
+<nav aria-label="Visões">
+  <button type="button" id="to-workspace" aria-current="true">Este workspace</button>
+  <button type="button" id="to-list">Acompanhados</button>
+</nav>
+<header id="head">
+  <p id="from-list" hidden><button type="button" id="back">Voltar a Acompanhados</button></p>
   <p id="where"></p>
   <div id="work" hidden>
     <p><strong id="target"></strong><br>Perfil <span id="profile"></span></p>
@@ -18,11 +23,23 @@
   <p>
     <button type="button" id="refresh">Atualizar</button>
     <button type="button" id="diagnose">Diagnóstico</button>
+    <button type="button" id="follow" hidden>Acompanhar</button>
     <button type="button" id="change" hidden>Trocar trabalho</button>
     <button type="button" id="leave" hidden>Trocar perfil</button>
   </p>
 </header>
 <p id="status" role="status"></p>
+<section id="list" aria-label="Acompanhados" hidden>
+  <p id="coverage"></p>
+  <div id="list-wrong"></div>
+  <p>
+    <button type="button" id="read-all">Atualizar todos</button>
+    <button type="button" id="halt">Parar</button>
+    <button type="button" id="order">Ordenar de novo</button>
+  </p>
+  <p><label for="filter">Mostrar</label> <select id="filter"></select> <span id="filtered"></span></p>
+  <ul id="works"></ul>
+</section>
 <div id="diagnosis"></div>
 <main id="told"></main>
 <form id="choose-profile" hidden>
@@ -39,6 +56,7 @@
   <summary>Ajuda</summary>
   <p>O painel só lê. Ele mostra o que a sawe deste computador sabe do trabalho que você associou a este workspace.</p>
   <p id="signals"></p>
+  <p>Acompanhados reúne até 12 trabalhos que você escolhe, qualquer que seja o workspace. Abrir a lista lê os que não foram lidos e os velhos, dois por vez. A ordem é só de apresentação, pelo próximo passo que o SAWE respondeu, e só muda quando você abre a lista ou escolhe Ordenar de novo.</p>
   <p>Com mais de uma janela do Orca, o painel pode mostrar o workspace de outra janela. Vale o nome mostrado: confira-o antes de associar um trabalho.</p>
   <p>O agente que coordena deve chamar host.whoami@1 ao começar, para saber se a sawe o reconhece. O painel não vê as permissões que a plataforma dá a esse agente: se ela negar um comando, isso não aparece aqui.</p>
 </details>

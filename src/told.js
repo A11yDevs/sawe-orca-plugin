@@ -1,6 +1,7 @@
 // What to say of each situation, in Portuguese, as blocks of text. Presentation only: no rule of the process is here, a code without a
 // phrase is shown as it came, and what the answer does not say is said to be unknown.
 import { checksOf, codes, failure, KEEPS, OLD_MS, unread } from './flow.js'
+import { coverage, groupOf, isNothing, stateOf } from './list.js'
 
 const SAID = {
   // codes of SAWE
@@ -226,8 +227,8 @@ export const code = (one) => (Object.hasOwn(SENTENCES, one) ? SENTENCES[one] : O
 const source = (one) => (Object.hasOwn(SOURCES, one) ? SOURCES[one] : one)
 export const time = (at) => new Date(at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 /** How long ago it was read, which goes on without asking anything, and whether that is old. */
-export function age(at, now = Date.now()) {
-  const passed = Math.max(0, now - Date.parse(at)), minutes = Math.floor(passed / 60_000), is = passed > OLD_MS
+export function age(at, now = Date.now(), failed = false) {
+  const passed = Math.max(0, now - Date.parse(at)), minutes = Math.floor(passed / 60_000), is = failed || passed > OLD_MS
   const ago = minutes < 1 ? 'há menos de 1 min' : minutes < 60 ? `há ${minutes} min` : minutes < 48 * 60 ? `há ${Math.floor(minutes / 60)} h` : `há ${Math.floor(minutes / 1440)} dias`
   return { old: is, text: `${is ? 'Leitura velha: lido' : 'Lido'} ${ago}, às ${time(at)}` }
 }
@@ -275,6 +276,11 @@ const KIND = {
   terminal: (step) => `Acabou: ${step}`,
   unknown: () => 'Não se sabe qual é o próximo passo',
   unavailable: () => 'Não há próximo passo: uma fonte necessária não foi lida',
+}
+
+function step(next, kind) {
+  const told = next == null ? 'desconhecido' : code(next)
+  return Object.hasOwn(KIND, kind) ? KIND[kind](told) : `${told}, do tipo ${kind ?? 'desconhecido'}`
 }
 
 const FIX = {
@@ -413,10 +419,8 @@ export function about(result) {
 function work(result, view, doctor) {
   const now = result.now ?? {}, { journal } = result.sources ?? {}
   const none = journal?.why === NO_JOURNAL, named = names(result)
-  const step = now.next == null ? 'desconhecido' : code(now.next)
-  const phrase = Object.hasOwn(KIND, now.next_kind) ? KIND[now.next_kind](step) : `${step}, do tipo ${now.next_kind ?? 'desconhecido'}`
   const next = block('Próximo passo', [
-    { text: phrase, strong: true },
+    { text: step(now.next, now.next_kind), strong: true },
     ...(now.next == null && now.why ? [`Por quê: ${code(now.why)}`] : []),
     ...(now.why === NO_PR ? ['Se já existe uma PR, troque o trabalho para ela'] : []),
     ...(now.next_kind === 'terminal' && result.work?.issue?.state === 'OPEN' ? [{ text: `A issue #${result.work.issue.number} continua aberta`, warning: true }] : []),
@@ -512,6 +516,38 @@ export const saved = (view, now = Date.now()) => (!view.last ? [] : view.retry |
 export const old = (view) => [
   block(`Leitura velha, das ${time(view.last.at)}`, ['O que segue é da última leitura que deu certo, e pode ter mudado.'], { warning: true }),
   ...work(view.last.answer.result, view)]
+
+/** The words by which the list is in order, and by which it is filtered. */
+export const GROUP = { person: 'A resolver por uma pessoa', action: 'Recomendação', stage: 'Etapa que falta', waiting: 'Espera', unknown: 'Não se sabe ou não lido', terminal: 'Acabou' }
+const WRONG = { 'E-06': 'o perfil não reconhece o painel', 'E-11': 'uma fonte necessária não foi lida', 'E-12': 'uma fonte não foi lida, e a leitura inteira de antes continua aqui' }
+const number = (one) => one ?? 'não se sabe'
+
+/** One work of the list, in short. `later`: a signal waits for the time in which it may be asked again. */
+export function inShort(one, { reading = false, later = null } = {}, now = Date.now()) {
+  const { brief, last, wrong, retry } = one, group = groupOf(one)
+  const codes = wrong ? [...(WRONG[wrong.id] ? [WRONG[wrong.id]] : []), ...wrong.codes.map(code), ...(WRONG[wrong.id] || wrong.codes.length ? [] : [code(wrong.id)])] : []
+  return [
+    ...(group === 'person' ? [{ text: GROUP.person, strong: true }] : []),
+    { text: brief ? step(brief.next, brief.kind) : 'Ainda não lido', strong: true },
+    ...(brief ? [
+      ...(brief.next === null && brief.why ? [{ text: `Por quê: ${code(brief.why)}` }] : []),
+      ...(brief.issue ? [{ text: `A issue #${brief.issue} continua aberta`, warning: true }] : []),
+      { text: `Impedimentos: ${number(brief.impediments)}. Operações em andamento: ${number(brief.operations)}. Decisões de uma pessoa: ${
+        brief.decisions?.length ? `${brief.decisions.length} (${[...new Set(brief.decisions)].map((what) => SAID[what] ?? what).join('; ')})` : number(brief.decisions && 0)}.` },
+      ...brief.unread.map(([name, status]) => ({ text: `Fonte ${source(name)}: ${code(status)}`, warning: true })),
+      { text: age(last.at, now, stateOf(one, now) === 'old').text, old: stateOf(one, now) === 'old' }] : []),
+    ...(wrong ? [{ text: `A última consulta não serviu: ${codes.join(', ')}`, warning: true }] : []),
+    ...(retry && Date.parse(retry) > now ? [{ text: waiting(retry, later !== null) }] : []),
+    ...(reading ? [{ text: 'Consultando, ou esperando a vez…' }] : []),
+  ]
+}
+
+/** How much of the list is of now, before anything else. */
+export function covered(works, now = Date.now()) {
+  const { all, now: read, old, unread, part } = coverage(works, now)
+  return `Lidos agora ${read} de ${all}. Velhos: ${old}. Não lidos: ${unread}.${part ? ` Lidos em parte: ${part}.` : ''}${
+    isNothing(works, now) ? ` Nada pendente no que o SAWE leu ${all === 1 ? 'deste trabalho' : `destes ${all} trabalhos`}.` : ''}`
+}
 
 /** The events of one operation. */
 export function events(found) {

@@ -4,13 +4,19 @@ h1 { font-size: 1rem; margin: 0 0 8px }
 h2 { font-size: 0.875rem; margin: 16px 0 4px }
 form { display: grid; gap: 4px; margin: 12px 0 }
 [hidden] { display: none }
-input, button { font: inherit; color: inherit; background: var(--orca-background); border: 1px solid var(--orca-foreground); border-radius: 4px; padding: 4px 8px; min-width: 0; max-width: 100%; overflow-wrap: anywhere }
+input, button, select { font: inherit; color: inherit; background: var(--orca-background); border: 1px solid var(--orca-foreground); border-radius: 4px; padding: 4px 8px; min-width: 0; max-width: 100%; overflow-wrap: anywhere }
 button { margin: 2px 0 }
 button[aria-disabled="true"] { border-style: dashed }
 :focus-visible { outline: 2px solid var(--orca-foreground); outline-offset: 2px }
 p { margin: 8px 0 }
 footer { margin-top: 16px }
 #diagnosis:not(:empty), details { margin: 16px 0 }
+nav { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px }
+[aria-current="true"] { font-weight: 700; border-width: 2px }
+#works { list-style: none; padding: 0 }
+#works > li { border-top: 1px solid var(--orca-foreground); padding: 8px 0; margin: 0 }
+#works h2 { margin: 0 0 4px }
+#works h2 button { font-weight: 700; text-align: left }
 summary { cursor: pointer }
 ul { margin: 0; padding-left: 18px }
 li { margin: 2px 0 }
