@@ -1,6 +1,6 @@
 // What to say of each situation, in Portuguese, as blocks of text. Presentation only: no rule of the process is here, a code without a
 // phrase is shown as it came, and what the answer does not say is said to be unknown.
-import { checksOf, codes, failure, KEEPS, OLD_MS, planOf, unread } from './flow.js'
+import { checksOf, codes, failure, KEEPS, NO_JOURNAL, noJournalIn, OLD_MS, planOf, unread } from './flow.js'
 import { coverage, groupOf, isNothing, stateOf } from './list.js'
 
 const SAID = {
@@ -210,7 +210,7 @@ const SAID = {
 }
 const NEEDS = { wait: 'esperar', human: 'uma pessoa', correction: 'uma correção', report: 'um parecer', evidence: 'uma evidência' }
 const SETTLED = ['resolved', 'not_blocking']
-const NO_JOURNAL = 'there is no journal yet', NO_PR = 'no PR is known to deliver this'
+const NO_PR = 'no PR is known to deliver this'
 // The sentences of SAWE that are not codes. The Portuguese takes the place of the English.
 const SENTENCES = {
   [NO_JOURNAL]: 'ainda não há journal nesta pasta de estado',
@@ -495,8 +495,8 @@ export function about(result) {
 }
 
 function work(result, view, { doctor, stages, at } = {}) {
-  const now = result.now ?? {}, { journal } = result.sources ?? {}
-  const none = journal?.why === NO_JOURNAL, named = names(result)
+  const now = result.now ?? {}
+  const none = noJournalIn(result), named = names(result)
   const next = block('Próximo passo', [
     { text: step(now.next, now.next_kind), strong: true },
     ...(now.next == null && now.why ? [`Por quê: ${code(now.why)}`] : []),
@@ -730,6 +730,7 @@ export function inShort(one, { reading = false, later = null, cut = false } = {}
       ...(brief.issue ? [{ text: `A issue #${brief.issue} continua aberta`, warning: true }] : []),
       { text: `Impedimentos: ${number(brief.impediments)}. Operações em andamento: ${number(brief.operations)}. Decisões de uma pessoa: ${
         brief.decisions?.length ? `${brief.decisions.length} (${[...new Set(brief.decisions)].map((what) => SAID[what] ?? what).join('; ')})` : number(brief.decisions && 0)}.` },
+      ...(brief.journal ? [] : [{ text: 'Não há journal nesta pasta de estado. Confira se é a de quem coordena.', warning: true }]),
       ...brief.unread.map(([name, status]) => ({ text: `Fonte ${source(name)}: ${code(status)}`, warning: true })),
       { text: age(last.at, now, stateOf(one, now) === 'old').text, old: stateOf(one, now) === 'old' }] : []),
     ...(wrong ? [{ text: `A última consulta não serviu: ${codes.join(', ')}`, warning: true }] : []),
