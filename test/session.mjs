@@ -89,10 +89,11 @@ export function panel(orca, { lasts = 0, changed = () => {} } = {}) {
       if (!closed) mine.shown.push(found)
       return look
     } })
-  const heard = (name, value) => {
+  const heard = async (name, value) => {
     if (closed) return
-    if (name === 'free') turns.free()
-    else if (value.epoch !== view?.epoch || value.context === view.context) watching.signal(true)
+    if (name === 'free') return turns.free()
+    if (value.epoch !== view?.epoch) await look()
+    if (value.epoch === view?.epoch && value.context === view.context) watching.signal(true)
   }
   const before = orca.heard
   orca.heard = (...told) => { before?.(...told); heard(...told) }

@@ -125,9 +125,10 @@ test('a reading with a source missing does not take the place of a whole one, an
   const whole = { now: { next_kind: 'action' }, sources: { orca: { status: 'read' } } }
   const part = { now: { next_kind: 'action' }, sources: { orca: { status: 'unavailable' } } }, none = { now: { next_kind: 'unavailable' }, sources: {} }
   const first = kept(null, 't1', whole)
-  assert.deepEqual(first, { at: 't1', answer: { result: whole }, whole: true })
+  assert.deepEqual(first, { at: 't1', began: 't1', answer: { result: whole }, whole: true })
   for (const later of [part, none, null]) assert.equal(kept(first, 't2', later), first)
   assert.equal(kept(kept(first, 't2', none), 't3', whole).at, 't3')
+  assert.deepEqual([kept(first, 't3', whole, 't2').at, kept(first, 't3', whole, 't2').began], ['t3', 't2'])
   for (const nothing of [none, null]) assert.equal(kept(null, 't1', nothing), null)
   const only = kept(null, 't1', part)
   assert.deepEqual([only.whole, kept(only, 't2', part).at, kept(only, 't2', none).at], [false, 't2', 't1'])

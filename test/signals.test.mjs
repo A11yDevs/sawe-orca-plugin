@@ -475,7 +475,6 @@ test('P2-08: a worker that starts again has nothing, and the panel goes back to 
   assert.deepEqual(await orca.ask({ ...old, read: 'context' }), { kind: 'stale' })
   orca.agent('w1', 'done') // that worker was never looked at, and the page still has the one of before
   await page.until(() => another.posted.length)
-  mock.timers.tick(2000)
   await page.rest()
   assert.deepEqual([page.view().epoch === old.epoch, page.view().last], [false, null])
   await page.pass(3000)
@@ -599,15 +598,68 @@ test('R12-01: with the panel closed it asks nothing, a failure makes it wait lon
   assert.equal(sawe.asked().length, before + 2)
 })
 
-test('R12-01: a reading that fails answers the agent too, and nothing is asked again without another signal', async () => {
+test('D-P2-14: a reading that fails does not answer the agent: one waits for the end of each wait, the panel says when, and a success ends it', async () => {
   const page = await desk([work('demo', 1)])
   await page.open()
   await page.pass(3000)
   orca.agent('w1', 'done')
   await page.pass(3000)
   sawe.put('fail-1')
-  await page.pass(30 * MINUTE, 5000)
+  await page.pass(MINUTE)
   assert.equal(sawe.asked().length, 2)
+  assert.equal(page.watching.later(), page.view().retry)
+  await page.pass(MINUTE + 2000)
+  assert.equal(sawe.asked().length, 3)
+  assert.equal(page.watching.later(), page.view().retry)
+  await page.watching.ask() // the button, and it fails too: the agent still waits
+  assert.equal(sawe.asked().length, 4)
+  assert.equal(page.watching.later(), page.view().retry)
+  sawe.take('fail-1')
+  await page.pass(5 * MINUTE, 5000) // the third failure: four minutes
+  assert.equal(sawe.asked().length, 5)
+  assert.deepEqual([page.watching.later(), page.view().retry], [null, null])
+  await page.pass(30 * MINUTE, 5000)
+  assert.equal(sawe.asked().length, 5)
+})
+
+test('D-P2-14: what an agent asked for goes away with the panel and with another preference, and waits while another work is in sight', async () => {
+  for (const [name, leave, more] of [
+    ['closed', async (page) => page.close(), 0],
+    ['another state folder', async (page) => { orca.settings = { sawe: sawe.program, state: '/outra' }; orca.changed(); await page.look() }, 1], // the one of the new place
+    ['another work', async (page) => page.go('w2'), 0],
+  ]) {
+    sawe.clear()
+    const page = await desk([work('demo', 1), work('demo', 2)]), asked = () => sawe.asked().filter((one) => one === 'demo 1').length
+    await page.open()
+    await page.pass(3000)
+    sawe.put('fail-1')
+    orca.agent('w1', 'done')
+    await page.pass(MINUTE + 3000)
+    assert.equal(asked(), 2)
+    sawe.take('fail-1')
+    await leave(page)
+    await page.pass(20 * MINUTE, 5000)
+    assert.equal(asked(), 2 + more, name)
+    if (name === 'another work') {
+      await page.go('w1')
+      await page.pass(20 * MINUTE, 5000)
+      assert.equal(asked(), 3) // it is in sight again, and one is enough
+    }
+    page.close()
+  }
+})
+
+test('D-P2-14: a place in which nothing can be read does not ask without end', async () => {
+  const at = { key: 'k', context: 'c1', last: null, retry: null }
+  let count = 0
+  const watching = watch({ inSight: () => at, look: async () => {}, read: async () => { count += 1 } })
+  watching.signal(true)
+  for (let n = 0; n < 100; n += 1) {
+    mock.timers.tick(1000)
+    await new Promise(setImmediate)
+  }
+  watching.stop()
+  assert.equal(count, 1)
 })
 
 test('R12-01: an agent that stops during the second reading is not lost either', async () => {
@@ -622,6 +674,83 @@ test('R12-01: an agent that stops during the second reading is not lost either',
   assert.equal(sawe.asked().length, 2)
   await page.pass(5 * MINUTE, 5000)
   assert.equal(sawe.asked().length, 3)
+})
+
+test('R12-04: an agent that stops while a slow reading is under way is not lost', async () => {
+  const ended = (count) => () => sawe.log().filter((one) => one.startsWith('end') && one.includes('context@1')).length === count
+  for (const second of [false, true]) {
+    sawe.clear()
+    const page = await desk([work('demo', 1)])
+    sawe.put('hold-1')
+    await page.open()
+    mock.timers.tick(2000)
+    await page.until(() => sawe.asked().length === 1)
+    mock.timers.tick(1000)
+    orca.agent('w1', 'done')
+    await page.look() // and by then the page knows it
+    mock.timers.tick(2000)
+    if (second) {
+      sawe.take('hold-1')
+      await page.until(ended(1))
+      sawe.put('hold-1')
+      await page.until(() => sawe.asked().length === 2)
+      mock.timers.tick(1000)
+      orca.agent('w1', 'done')
+      await page.look()
+      mock.timers.tick(3000)
+    }
+    sawe.take('hold-1')
+    await page.until(ended(2))
+    await page.rest()
+    await page.pass(50_000, 5000)
+    assert.equal(sawe.asked().length, 2, String(second)) // one after the one that was under way
+    await page.pass(5 * MINUTE, 5000)
+    assert.equal(sawe.asked().length, second ? 3 : 2)
+    page.close()
+  }
+})
+
+test('R12-04: a reading of another panel answers an agent only if it began after', async () => {
+  for (const before of [true, false]) {
+    sawe.clear()
+    const page = await desk([work('demo', 1)])
+    await page.look()
+    page.watching.leave() // the signal of that
+    const stop = async () => {
+      orca.agent('w1', 'done')
+      await page.look()
+      mock.timers.tick(1000)
+    }
+    sawe.put('hold-1')
+    if (!before) await stop()
+    const other = orca.ask({ ...about(page.view()), read: 'context' })
+    await page.until(() => sawe.asked().length === 1)
+    if (before) await stop()
+    sawe.take('hold-1')
+    await other
+    await page.pass(50_000, 5000)
+    assert.equal(sawe.asked().length, 1)
+    await page.pass(5 * MINUTE, 5000)
+    assert.equal(sawe.asked().length, before ? 2 : 1, String(before))
+    page.close()
+  }
+})
+
+test('R12-04: the reading that the worker gives instead of another one has the moment in which it began', async () => {
+  const page = await desk([work('demo', 1)])
+  await page.look()
+  page.watching.leave()
+  const view = page.view(), seen = view.last?.at ?? null
+  sawe.put('hold-1')
+  const other = orca.ask({ ...about(view), read: 'context' })
+  await page.until(() => sawe.asked().length === 1)
+  mock.timers.tick(5000)
+  sawe.take('hold-1')
+  const { at } = await other, given = await orca.ask({ ...about(view), read: 'context', seen })
+  assert.equal(given.at, at)
+  const { last } = await orca.view({})
+  assert.equal(Date.parse(last.at) - Date.parse(last.began), 5000)
+  assert.equal(sawe.asked().length, 1)
 })
 
 test('R12-03: a context that is being read does not leave the memory when the thirteenth comes', async () => {
@@ -691,8 +820,12 @@ test('§4: an hour with twelve works, and forty signals or an agent that stops e
     ['an agent that stops every 90 s', 40, 90_000, 0, stops],
     ['an agent that stops every 20 s', 180, 20_000, 0, stops],
     ['an agent that stops every 20 s, with readings of 5 s', 180, 20_000, 5000, stops],
+    ['an agent that stops every 20 s, and every reading fails', 180, 20_000, 0, stops],
+    ['a switch every 90 s, and every reading fails', 40, 90_000, 0, (page, n) => page.go(`w${(n % 12) + 1}`)],
   ]) {
     sawe.clear()
+    const fails = name.endsWith('fails')
+    for (let n = 1; n <= 12; n += 1) (fails ? sawe.put : sawe.take)(`fail-${n}`)
     const page = await desk(Array.from({ length: 12 }, (_, n) => work('demo', n + 1)), undefined, { lasts })
     await page.open()
     await page.pass(5000)
@@ -706,7 +839,7 @@ test('§4: an hour with twelve works, and forty signals or an agent that stops e
   t.diagnostic(`calls to GitHub of one reading: ${JSON.stringify(costs)}`)
   for (const [name, count] of Object.entries(told)) {
     t.diagnostic(`${name}: ${count} readings, ${count * cost} calls`)
-    assert.ok(count >= 39, name) // it did read
+    assert.ok(count >= (name.endsWith('fails') ? 6 : 39), name) // it did read
     assert.ok(count * cost <= 500, name)
   }
 })

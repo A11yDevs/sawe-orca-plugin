@@ -132,12 +132,13 @@ export default function activate(orca) {
     if (running.has(key)) return { kind: 'busy' }
     if (running.size >= QUERIES) return { kind: 'full' }
     running.add(key)
+    const began = new Date().toISOString()
     try {
       const found = await run(AbortSignal.any([until, ...(signal ? [signal] : [])]))
       await here()
       if (until.aborted) return { kind: 'stale' }
       if (signal?.aborted) return { kind: 'cancelled' }
-      const told = { at: new Date().toISOString(), ...found }
+      const told = { at: new Date().toISOString(), began, ...found }
       if (found.kind !== 'cancelled') keep(told)
       return { epoch, generation, context, ...told }
     } finally {
@@ -148,7 +149,7 @@ export default function activate(orca) {
   /** What a context keeps of an answer. Only a reading that serves ends the wait; a failure makes it longer. */
   const note = (one, read, told) => {
     const good = failure(told) === null, { result } = told.answer ?? {}, before = one.last
-    if (read === 'context') one.last = kept(before, told.at, good ? result : null)
+    if (read === 'context') one.last = kept(before, told.at, good ? result : null, told.began)
     const serves = { whoami: good && result.recognized === true, status: good && Array.isArray(result.pending), context: one.last !== before }[read]
     one.failures = serves ? (read === 'whoami' ? one.failures : 0) : one.failures + 1
     one.retry = one.failures ? (serves ? one.retry : waits(one.failures)) : null

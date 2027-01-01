@@ -321,9 +321,12 @@ for (const [form, field, to] of [['choose-profile', 'new-profile', (value) => [v
 orca.on('workspace.changed', look)
 orca.settings.onDidChange(look)
 // An agent of this work stopped. From another worker, nobody can tell yet of which work: looking tells.
-orca.plugin.on?.('signal', ({ epoch, context }) => view && (epoch !== view.epoch || context === view.context) && watching.signal(true))
-setInterval(ages, 15_000)
-window.addEventListener('pagehide', () => { watching.stop(); turns.stop() })
+orca.plugin.on?.('signal', async ({ epoch, context }) => {
+  if (view && epoch !== view.epoch) await look()
+  if (view?.epoch === epoch && view.context === context) watching.signal(true)
+})
+const aging = setInterval(ages, 15_000)
+window.addEventListener('pagehide', () => { clearInterval(aging); watching.stop(); turns.stop() })
 
 say('Abrindo…')
 try {

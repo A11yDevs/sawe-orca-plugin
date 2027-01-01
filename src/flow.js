@@ -56,11 +56,12 @@ export const reading = (result) => (result.now?.next_kind === 'unavailable' ? 'E
 
 /**
  * The reading that is kept once another one ends: `result` is null if it failed. A whole one gives its place only to a whole one, and
- * one without GitHub is never kept. If the other one does not serve, it is `last` itself.
+ * one without GitHub is never kept. If the other one does not serve, it is `last` itself. `at` is when it ended, and `began` when it was asked:
+ * what happened between the two may not be in it.
  */
-export function kept(last, at, result) {
+export function kept(last, at, result, began = at) {
   const id = result && reading(result)
-  if (id === 'E-13' || (id === 'E-12' && !last?.whole)) return { at, answer: { result }, whole: id === 'E-13' }
+  if (id === 'E-13' || (id === 'E-12' && !last?.whole)) return { at, began, answer: { result }, whole: id === 'E-13' }
   return last
 }
 
