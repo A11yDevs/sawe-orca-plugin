@@ -47,6 +47,7 @@ MOST, LARGEST = 20_000, 500_000_000  # mais que isso não é uma configuração:
 STEPS = {"anotar": "Anotar o que não pode mudar", "configuração": "Copiar a configuração", "journal": "Copiar o journal",
          "instalar": "Instalar a candidata", "planejamento": "Ligar o planejamento na cópia", "painel": "Conferir o painel, com accept.py",
          "devolver": "Devolver ao Orca o que era dele", "comparar": "Comparar com o que foi anotado"}
+SAME = ("igual", "não havia, e não há")  # do journal em uso, sem nenhuma mudança
 LEFT = {"configuração": ("config",), "journal": ("estado",), "instalar": ("dados", "bin")}  # o que um passo interrompido deixa
 BACK = {"versão": "a versão do plugin", "preferências": "as preferências do plugin", "associações": "as associações dos workspaces",
         "acompanhados": "a lista Acompanhados"}
@@ -492,6 +493,12 @@ def orcas() -> dict[str, Any]:
             "desenvolvimento": testing, "preferências": accept.preferences(str(key)) if key else {}}
 
 
+def answered(notes: dict[str, Any]) -> dict[str, Any] | None:
+    """As respostas que o accept.py guardou, só se forem desta wheel."""
+    found = accept.load()
+    return found["answers"] if found and found["combination"].get(accept.WHEEL) == notes["sha256"] else None
+
+
 def panel(notes: dict[str, Any], folder: Path) -> str:
     if "orca" not in notes:
         found = orcas()
@@ -516,16 +523,22 @@ def panel(notes: dict[str, Any], folder: Path) -> str:
     print(f"    export {given} PATH={shlex.quote(str(folder / PARTS['SAWE_BIN']))}:\"$PATH\"")
     print("\nDaqui em diante o painel passa a usar a pasta do teste. As conferências que desligam e retiram o plugin são as últimas.")
     must("Começar as conferências?")
+    if "painel" not in notes:
+        notes["respostas de antes"] = len(answered(notes) or {})
     notes["painel"] = "teste"  # antes de qualquer mudança: quem parar agora já pode ter trocado algo
     save(notes, folder)
     enclosed(folder)
-    talk([sys.executable, str(accept.FOLDER / "tools/accept.py")], env)
-    answers = accept.load().get("answers", {})
+    if code := talk([sys.executable, str(accept.FOLDER / "tools/accept.py")], env):
+        raise Stopped(f"o accept.py terminou com erro ({code}), e as conferências não valem. Veja acima por quê")
+    answers = answered(notes)
+    if answers is None:
+        raise Stopped("as respostas guardadas pelo accept.py não são desta candidata, e não valem")
+    old = f". {count} respostas são de antes deste teste, com a mesma wheel" if (count := notes["respostas de antes"]) else ""
     if left := [one["name"] for one in accept.steps() if one["name"] not in answers]:
         print(f"\nFicaram sem resposta: {', '.join(left)}. Elas contam como não testadas.")
         must("Encerrar as conferências assim mesmo?")
-        return f"encerrado, com {len(left)} sem resposta"
-    return "feito: o resultado está no relatório do accept.py"
+        return f"encerrado, com {len(left)} sem resposta{old}"
+    return f"feito: o resultado está no relatório do accept.py{old}"
 
 
 def kept(found: dict[str, Any] | None) -> dict[str, Any]:
@@ -542,13 +555,14 @@ def returned(name: str, noted: dict[str, Any]) -> bool | None:
         if noted["desenvolvimento"] or (noted["chave"] and not noted["commit"]):
             return None
         return all(now[one] == noted[one] for one in ("chave", "commit", "ligado", "desenvolvimento"))
-    if not noted["chave"]:
-        return True
-    if now["chave"] != noted["chave"]:
-        return False
-    if noted["preferências"] is None or now["preferências"] is None:
-        return None
-    return kept(now["preferências"]) == kept(noted["preferências"])
+    if noted["chave"]:
+        if now["chave"] != noted["chave"]:
+            return False
+        if noted["preferências"] is None or now["preferências"] is None:
+            return None
+        if kept(now["preferências"]) != kept(noted["preferências"]):
+            return False
+    return None if noted["desenvolvimento"] else True  # as da cópia de desenvolvimento não foram lidas
 
 
 def how(name: str, noted: dict[str, Any]) -> list[str]:
@@ -559,10 +573,13 @@ def how(name: str, noted: dict[str, Any]) -> list[str]:
             return [f"orca plugin install A11yDevs/sawe-orca-plugin@{noted['commit']}", "Aprove o que o Orca pedir.", *off, *lines]
         return ["Não havia um instalado: retire-o em Settings > Plugins.", *lines] if noted["lido"] and not noted["chave"] else ["Instale de novo a versão que você anotou.", *lines]
     if name == "preferências":
+        other = ["Nas da cópia de desenvolvimento, ponha o que você anotou."] if noted.get("desenvolvimento") else []
+        if noted["lido"] and not noted["chave"]:
+            return other or ["Não havia um plugin: não há o que devolver."]
         if noted["lido"] and noted["preferências"] is not None:
             given = [f"{one}: {json.dumps(value, ensure_ascii=False)}" for one, value in sorted(kept(noted["preferências"]).items())]
-            return ["Em Settings > Plugins > SAWE, deixe só isto:", *(given or ["nada preenchido"])]
-        return ["Em Settings > Plugins > SAWE, ponha o que você anotou."]
+            return ["Em Settings > Plugins > SAWE, deixe só isto:", *(given or ["nada preenchido"]), *other]
+        return ["Em Settings > Plugins > SAWE, ponha o que você anotou.", *other]
     return ["No painel, em cada workspace que você anotou, associe o trabalho de antes, ou deixe sem associação.", "Confira também os que não são de teste."] if name == "associações" else [
         "No painel, em Acompanhados, deixe só os trabalhos que você anotou."]
 
@@ -598,7 +615,7 @@ def changes(before: dict[str, Any], now: dict[str, Any]) -> list[str]:
 def recorded(before: dict[str, Any] | None, now: dict[str, Any] | None) -> tuple[bool, str]:
     """O que mudou no journal. Registrar mais, ou adiante, é de quem trabalha nele; perder um registro ou mudar a forma, não."""
     if before is None or now is None:
-        return (True, "não havia, e não há") if before is now else (before is None, "foi criado neste meio-tempo" if before is None else "sumiu")
+        return (True, SAME[1]) if before is now else (before is None, "foi criado neste meio-tempo" if before is None else "sumiu")
     if before["forma"] != now["forma"]:
         return False, "a forma dele mudou"
     told, right = [], True
@@ -608,7 +625,7 @@ def recorded(before: dict[str, Any] | None, now: dict[str, Any] | None) -> tuple
         other = sum(there.get(key, row) != row for key, row in rows.items())
         told += [f"{name}: {', '.join(f'{count} {word}' for count, word in ((new, 'a mais'), (other, 'com outro conteúdo'), (lost, 'a menos')) if count)}"] if new or lost or other else []
         right = right and not lost and not (name == "events" and other)  # um evento não é reescrito
-    return right, "; ".join(told) or "igual"
+    return right, "; ".join(told) or SAME[0]
 
 
 def compare(notes: dict[str, Any], folder: Path) -> str:
@@ -621,14 +638,20 @@ def compare(notes: dict[str, Any], folder: Path) -> str:
     right, said = recorded(before["journal"], journal(Path(notes["estado"]) / "sawe/journal.db"))
     told["journal"] = [right, said]
     print(f"Journal em uso: {said}.")
-    if right and said not in ("igual", "não havia, e não há"):
+    if right and said not in SAME:
         print("O teste usa outro journal, e o script não sabe quem registrou isso. Confira que foi o trabalho de outro agente.")
     notes["comparação"] = told
-    return "feito: nada mudou" + ("" if said == "igual" else ", salvo o que o journal registrou") if all(one[0] for one in told.values()) else "não passou: algo em uso mudou"
+    return "feito: nada mudou" + ("" if said in SAME else ", salvo o que o journal registrou") if all(one[0] for one in told.values()) else "não passou: algo em uso mudou"
 
 
 DO: dict[str, Callable[[dict[str, Any], Path], str]] = {
     "anotar": note, "configuração": config, "journal": state, "instalar": install, "planejamento": planning, "painel": panel, "devolver": give_back, "comparar": compare}
+
+
+def again(folder: Path, *words: str) -> str:
+    """O comando que volta a este teste, com a pasta dele, se não for a usual."""
+    usual = Path(USUAL).expanduser()
+    return " ".join(["python3 tools/isolated.py", *([] if folder == usual.parent.resolve() / usual.name else ["--pasta", shlex.quote(str(folder))]), *words])
 
 
 def owed(notes: dict[str, Any]) -> list[str]:
@@ -736,11 +759,11 @@ def main() -> int:
         run(notes, folder)
     except (Stopped, KeyboardInterrupt, OSError) as exc:
         print(f"\nParei: {str(exc) or 'você interrompeu'}.")
-        print("Este script não escreve na instalação em uso." + (" Para continuar: python3 tools/isolated.py" if notes else " Nada foi feito."))
+        print("Este script não escreve na instalação em uso." + (f" Para continuar: {again(folder)}" if notes else " Nada foi feito."))
         print(*owed(notes or {}), sep="\n")
         return 1
     print(f"\n=== Relatório: cole daqui para baixo, depois de ler, junto com o do accept.py ===\n{report(notes)}")
-    print(f"\nA pasta do teste continua em {shlex.quote(str(folder))}. Para apagá-la: python3 tools/isolated.py --apagar")
+    print(f"\nA pasta do teste continua em {shlex.quote(str(folder))}. Para apagá-la: {again(folder, '--apagar')}")
     return 0 if all(one[0] for one in notes["comparação"].values()) else 1
 
 

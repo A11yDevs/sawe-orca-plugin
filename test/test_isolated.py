@@ -90,7 +90,8 @@ class Isolated(Case):
         self.orca = {"pluginKey": "a.sawe", "isDev": False, "status": "running", "source": {"resolvedCommit": "c1"}}
         self.settings = dict(NOTED)
         self.change(accept, installed=lambda _: {"sawe": {"version": "1.5.0", "url": {"url": f"file:///w.whl#sha256={self.sha}", "archive_info": {}}}},
-                    plugins=lambda: [self.orca] if self.orca else [], preferences=lambda _: self.settings, load=lambda: {"answers": self.answers})
+                    plugins=lambda: [self.orca] if self.orca else [], preferences=lambda _: self.settings, load=lambda: {"answers": self.answers, "combination": {accept.WHEEL: self.wheel_of_answers}} if self.answers else {})
+        self.accepted, self.wheel_of_answers = 0, self.sha
         self.recognized, self.lacking, self.setup, self.asked = True, [], 0, []
         self.change(isolated, talk=self.talk, told=self.told)
         self.before = everything(self.folder)
@@ -114,6 +115,8 @@ class Isolated(Case):
     def talk(self, words, env):
         self.talked.append((words, env))
         if words[-1].endswith("accept.py"):
+            if self.accepted:
+                return self.accepted
             self.answers = {one["name"]: {"answer": "sim"} for one in accept.steps()}
             return 0
         return self.setup
@@ -402,6 +405,40 @@ class Isolated(Case):
         self.change(accept, installed=lambda _: {})
         self.assertIn("não diz que veio desta wheel", self.main(person=("sim", "sim"))[1])
 
+    def test_answers_of_before_do_not_pass_for_the_ones_of_this_candidate(self):
+        whole = {one["name"]: {"answer": "sim"} for one in accept.steps()}
+        self.answers, self.accepted = dict(whole), 1  # of another one, and the person said no to begin again; or there is no orca
+        code, out = self.main(person=self.WHOLE[:5])
+        self.assertEqual(code, 1)
+        self.assertIn("o accept.py terminou com erro (1)", out)
+        self.assertIn("Falta devolver ao Orca", out)
+        self.assertNotIn("painel", json.loads((self.test / "notas.json").read_text())["feito"])
+        self.accepted, self.wheel_of_answers = 0, "0" * 64
+        self.assertIn("não são desta candidata", self.main(person=("sim",), new=False)[1])
+        self.assertNotIn("painel", json.loads((self.test / "notas.json").read_text())["feito"])
+        self.wheel_of_answers = self.sha
+        code, out = self.main(person=self.WHOLE[4:], new=False)
+        self.assertEqual(code, 0, out)
+
+    def test_answers_of_the_same_wheel_from_before_are_told(self):
+        self.answers = {"I1": {"answer": "sim"}}
+        self.assertIn("1 respostas são de antes deste teste", self.main(person=self.WHOLE)[1].split("=== Relatório")[1])
+
+    def test_the_settings_of_a_development_copy_are_of_the_person(self):
+        one = {"lido": True, "chave": "a.sawe", "commit": "c1", "ligado": True, "desenvolvimento": True, "preferências": dict(NOTED)}
+        self.assertIsNone(isolated.returned("preferências", one))
+        self.assertIs(isolated.returned("preferências", {**one, "preferências": {"sawe": "/outra"}}), False)
+        none = {**one, "chave": None, "commit": None, "preferências": {}}
+        self.orca = None
+        self.assertIsNone(isolated.returned("preferências", none))
+        self.assertIn("cópia de desenvolvimento", isolated.how("preferências", none)[0])
+        self.assertIs(isolated.returned("preferências", {**none, "desenvolvimento": False}), True)
+
+    def test_the_command_to_go_on_has_the_folder(self):
+        self.assertIn(f"Para continuar: python3 tools/isolated.py --pasta {self.test}\n", self.main(person=("sim", "não"))[1])
+        self.assertIn(f"python3 tools/isolated.py --pasta {self.test} --apagar", self.main(person=self.WHOLE[1:], new=False)[1])
+        self.assertEqual(isolated.again(self.home / "sawe-aceite-isolado"), "python3 tools/isolated.py")
+
     def test_planning_is_told_by_what_is_in_the_copy_and_not_by_the_code(self):
         self.setup, self.recognized = 1, False
         code, out = self.main(person=self.WHOLE[:3])
@@ -444,6 +481,7 @@ class Isolated(Case):
         code, out = self.main(person=(*self.WHOLE[:2], "pular", *self.WHOLE[3:]))
         self.assertEqual(code, 0, out)
         self.assertIn("não há journal em uso", out)
+        self.assertIn("| feito: nada mudou |", out)
         self.assertIn("pulado: o plano fica não testado", out)
         self.assertEqual(len(self.talked), 1)
         self.assertFalse(self.journal.parent.exists())

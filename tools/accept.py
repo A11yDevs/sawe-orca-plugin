@@ -32,7 +32,7 @@ import measure  # noqa: E402
 
 FOLDER = measure.FOLDER
 SCRIPT, SAVED = FOLDER / "docs" / "aceite.md", FOLDER / ".aceite.json"
-PLUGIN, CODE = "Versão e commit do plugin", ("orca-plugin.json", "package.json", "src")
+WHEEL, PLUGIN, CODE = "SHA-256 da wheel do SAWE", "Versão e commit do plugin", ("orca-plugin.json", "package.json", "src")
 ANSWERS = {"sim": "sim", "s": "sim", "não": "não", "nao": "não", "n": "não", "não testei": "não testei", "nao testei": "não testei",
            "nt": "não testei", "parar": "parar", "p": "parar"}
 # Roda no Python da sawe: quem ela é, e de onde veio.
@@ -120,7 +120,7 @@ def combination(before: dict[str, str]) -> dict[str, str]:
     version = re.search(r"\d+\.\d+\.\d+\S*", measure.orca("--version")[2])
     return {
         "Versão e commit do SAWE": f"{sawe.get('version', 'não lida')}, {where or 'commit não registrado na instalação'}",
-        "SHA-256 da wheel do SAWE": wheel or "não foi instalado de uma wheel com SHA registrado",
+        WHEEL: wheel or "não foi instalado de uma wheel com SHA registrado",
         "Pin do CTK (`a11ydevs-ctk`)": f"{ctk.get('version', 'não lido')}, {origin(ctk)[1] or 'sem SHA registrado'}",
         PLUGIN: f"{manifest['version']}, {accepted(before.get(PLUGIN, ''))}",
         "Versão e `pluginApi` do Orca": f"{version[0] if version else 'não lida'}, {manifest['pluginApi']} no manifesto",
