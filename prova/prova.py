@@ -265,12 +265,16 @@ def or3(plugin: Plugin) -> Parts:
     if not isinstance(orca.get("worktrees"), list):
         raise Stop("a CLI do Orca não deu a lista de worktrees")
     local = lambda host: host or "local"  # noqa: E731  sem máquina escrita, é esta
-    ours = {(one["path"], local(one["hostId"])) for one in given["workspaces"] if one["kind"] == "worktree"}
-    theirs = {(one.get("path"), local(one.get("hostId"))) for one in orca["worktrees"]}
+    place = lambda rows: {(one.get("path"), local(one.get("hostId"))) for one in rows}  # noqa: E731
+    ours, theirs = place(given["workspaces"]), place(orca["worktrees"])
+    # A CLI também lista um projeto que é uma pasta. Já a pasta de um grupo de projetos só sai no plugin.
+    extra = place(one for one in given["workspaces"] if one["kind"] == "worktree") - theirs
+    missing = theirs - ours
     whole = not given["truncated"] and not orca.get("truncated")
-    same = None if not whole or not theirs else ours == theirs
-    return {"resposta": same, "iguais": len(ours & theirs), "só no plugin": len(ours - theirs), "só na CLI": len(theirs - ours),
-            "mesmo caminho, outra máquina": len({path for path, _ in ours - theirs} & {path for path, _ in theirs - ours}),
+    same = None if not whole or not theirs else not extra and not missing
+    return {"resposta": same, "iguais": len(ours & theirs), "só no plugin": len(extra), "só na CLI": len(missing),
+            "pastas só no plugin": len(ours - theirs - extra),
+            "mesmo caminho, outra máquina": len({path for path, _ in ours - theirs} & {path for path, _ in missing}),
             "em outra máquina": sum(host != "local" for _, host in theirs), "listas inteiras": whole}
 
 

@@ -50,6 +50,7 @@ O script retira os plugins no fim, também se for interrompido com Ctrl-C, e apa
 - **OR-7:** se as duas notificações aparecerem, fica provado só que a API não errou nesses dois casos. Se ela avisa quando *não* entrega não é testado.
 - **OR-9:** a resposta é a dos eventos e do que você viu. O que o painel lê ao perguntar vem em outra linha, porque pode ser diferente.
 - **Outra máquina:** a OR-3 diz quantos workspaces de outra máquina havia. Com zero, esse caso não foi testado.
+- **Pastas:** a OR-3 compara também os projetos que são pastas. As pastas de grupos de projetos só saem na lista do plugin, são contadas à parte e não reprovam.
 
 ## O que o código do Orca faz esperar
 

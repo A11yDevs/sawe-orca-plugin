@@ -15,11 +15,14 @@ const settle = () => new Promise((resolve) => real(resolve, 5))
 const spaces = [1, 2, 3].map((n) => ({ id: `segredo-${n}::/segredo/w${n}`, kind: 'worktree', name: `nome-secreto-${n}`, branch: `ramo-${n}`, path: `/segredo/w${n}`, hostId: n === 3 ? null : 'local' }))
 const world = { focus: 0, windows: [0], clipboard: '', opened: [], notified: 0, workers: 0 }
 const plugins = new Map()
+// A CLI dá o projeto que é uma pasta, sem dizer o tipo, mas não a pasta de um grupo de projetos.
+const project = { id: 'segredo-p::/segredo/pasta', kind: 'folder', name: 'pasta-secreta', branch: null, path: '/segredo/pasta', hostId: 'local' }
+const group = { id: 'folder:segredo-g', kind: 'folder', name: 'grupo-secreto', branch: null, path: '/segredo/grupo', hostId: null }
 const context = (index) => ({ workspaceId: spaces[index].id, branch: spaces[index].branch, displayName: spaces[index].name, terminals: [] })
 const forPage = ({ workspaceId, ...rest }) => rest // a page is not told an id that has the path in it
 
 const methods = {
-  'workspace.list': ['workspace:read', () => ({ workspaces: wrong.has('paths') ? spaces.map((one) => ({ ...one, path: `/private${one.path}` })) : spaces, truncated: false })],
+  'workspace.list': ['workspace:read', () => ({ workspaces: [...spaces, ...(wrong.has('no-folder') ? [] : [project]), group].map((one) => wrong.has('paths') ? { ...one, path: `/private${one.path}` } : one), truncated: false })],
   'workspace.readContext': ['workspace:read', () => context(world.focus)],
   'notifications.show': ['notifications:show', () => (world.notified += 1, { delivered: true })],
   'statusBar.update': [null, (_, plugin) => {
@@ -166,7 +169,7 @@ async function cli(words) {
     return { code: 0, out: '' }
   }
   if (what.startsWith('plugin restart')) return stop(by(flag(words, '--plugin'))), { code: 0, out: '' }
-  if (what.startsWith('worktree list')) return ok({ worktrees: spaces.map(({ id, path, hostId }) => ({ id, path, ...(hostId ? { hostId } : {}) })), totalCount: spaces.length, truncated: false })
+  if (what.startsWith('worktree list')) return ok({ worktrees: [...spaces, project].map(({ id, path, hostId }) => ({ id, path, ...(hostId ? { hostId } : {}) })), totalCount: spaces.length + 1, truncated: false })
   return { code: 2, out: `unknown command ${what}` }
 }
 

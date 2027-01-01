@@ -110,7 +110,7 @@ class Probe(unittest.TestCase):
 
     def test_each_no_is_told_from_a_yes(self):
         for question, wrong, answers in (
-                ("OR-1", "no-events", {}), ("OR-2", "no-agent", {}), ("OR-2", "no-state", {}), ("OR-2", "two-agents", {}), ("OR-3", "paths", {}), ("OR-4", "opens-alone", {}), ("OR-4", "", {"pediu a sua confirmação": False}),
+                ("OR-1", "no-events", {}), ("OR-2", "no-agent", {}), ("OR-2", "no-state", {}), ("OR-2", "two-agents", {}), ("OR-3", "paths", {}), ("OR-3", "no-folder", {}), ("OR-4", "opens-alone", {}), ("OR-4", "", {"pediu a sua confirmação": False}),
                 ("OR-5", "no-copy", {}), ("OR-5", "", {"colado": "outro texto"}), ("OR-6", "all-stop", {}), ("OR-7", "", {"notificação apareceu": False}),
                 ("OR-8", "stale", {}), ("OR-9", "one-focus", {"Cada um mostra": False}), ("OR-9", "one-focus", {})):
             with self.subTest(question, wrong=wrong, **answers):
