@@ -36,7 +36,7 @@ Ele mostra o que fará e pergunta antes. Sem resposta, não faz nada.
 
 **O que é do Orca:** o script lê a versão do plugin e as preferências, e não escreve nelas. As associações e Acompanhados, o Orca não deixa ler de fora: você os anota antes e os repõe à mão.
 
-**Para continuar** depois de parar, também se o passo 7 fechou este terminal: abra outro, sem o ambiente do teste, e rode `python3 tools/isolated.py`. Ele volta ao `accept.py`, que continua de onde estava. Enquanto faltar devolver algo ao Orca, ele diz o quê sempre que parar.
+**Para continuar** depois de parar, também se o passo 7 fechou este terminal: abra outro, sem o ambiente do teste, e rode `python3 tools/isolated.py`, com a mesma `--pasta`, se você deu uma. Ele volta ao `accept.py`, que continua de onde estava. Enquanto faltar devolver algo ao Orca, ele diz o quê sempre que parar.
 
 **No fim:** `--comparar` compara de novo, `--relatorio` mostra o relatório, e `--apagar` pergunta e apaga só o que o script criou. Nos passos 11 e 12 e em N1, `~/sawe-vazio` e `~/sawe-aceite` são outras pastas: apague-as você, se quiser. As respostas do `accept.py` ficam nesta pasta: para aceitar depois a instalação de verdade, comece com `python3 tools/accept.py --recomecar`.
 
