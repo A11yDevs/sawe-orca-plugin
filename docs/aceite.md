@@ -12,7 +12,7 @@ Ele confere sozinho os passos 1, 2 e 4 de instalar, quando o Orca deixa ler o qu
 
 O repositório é público: no relato não entram caminhos, contas, tokens, títulos nem conteúdo do journal.
 
-**A 0.2.0 ainda não passou por este aceite.** As conferências N1 a N5, P1 a P19 e a 14 são dela. A [primeira rodada dela](#o-aceite-isolado-da-020-primeira-rodada) não foi aceita, e outra é feita com a correção. Os outros relatos abaixo são da 0.1.0.
+**A 0.2.0 ainda não passou inteira por este aceite.** As conferências N1 a N5, P1 a P19 e a 14 são dela. A [primeira rodada dela](#o-aceite-isolado-da-020-primeira-rodada) não foi aceita. A [segunda](#o-aceite-isolado-da-020-segunda-rodada), com a correção, não teve falha, mas ficou incompleta. Os outros relatos abaixo são da 0.1.0.
 
 ## O aceite isolado
 
@@ -127,6 +127,23 @@ Feito em 01/01/2027 no Mac do mantenedor, e **não aceito:** plugin 0.2.0 no com
 | 14 | Não testado: o plugin foi removido, e a CLI continuou a responder, mas religar pedia outra aprovação |
 
 A instalação em uso ficou igual: comandos, configuração e journal. **Remover o plugin apaga no Orca as associações dele,** que foram refeitas pelo que estava anotado.
+
+## O aceite isolado da 0.2.0, segunda rodada
+
+Feito em 01/01/2027 no Mac do mantenedor, com o plugin no commit `42005b1` e o mesmo resto: a wheel, o `a11ydevs-ctk` e o Orca da primeira rodada. **Incompleto:** das 42 conferências, 37 passaram, nenhuma falhou e 5 não foram testadas.
+
+| # | Resultado | Quem conferiu |
+| --- | --- | --- |
+| I1, I2 e I4 | Sim | O script |
+| I3, N1 a N4, 1 a 7, 11 a 14, P1, P2, P7, P10, P11, P13, P14 e P19 | Sim | O agente |
+| N5, 8, 9, 10, P9, P12 e P15 a P17 | Sim | O mantenedor, com uma resposta por modo de uso |
+| P8 | Sim | O agente, ao parar; o mantenedor, na volta |
+| P3 a P6 e P18 | Não testados: pedem um agente trabalhando, uma operação em andamento ou uma mudança real | — |
+
+- **P14:** o plano respondeu em um trabalho associado pela issue e em outro pela PR, igual ao da CLI.
+- **A instalação em uso ficou igual:** comandos, configuração e journal. As preferências e as associações foram repostas pelo que estava anotado. O plugin foi ligado, desligado e removido pela linha de comando do Orca, e não em Settings.
+- **P10:** nas duas janelas os trabalhos eram os mesmos, em ordem diferente, e a segunda mostrou o workspace da primeira, com o nome certo. É o limite que a Ajuda diz.
+- **Visto também:** em um workspace sem associação, o painel disse "Há uma operação pendente neste lugar" de um trabalho já mesclado. A operação terminou sem prova do efeito, e outra a substituiu. `workflow.status@1` a lista como pendente e não diz que foi substituída, também na 1.4.0. Com o trabalho associado, o painel não a conta.
 
 ## O que é aceito
 
