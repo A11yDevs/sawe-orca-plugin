@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, afterEach, beforeEach, mock, test } from 'node:test'
 import { brief, groupOf } from '../src/list.js'
-import { compare, isFit, setOf } from '../src/news.js'
+import { compare, isFit, isToMark, setOf } from '../src/news.js'
 import { changed, changes } from '../src/told.js'
 import { about, of, orcaOf } from './orca.mjs'
 import { clock, machine, panel } from './session.mjs'
@@ -20,7 +20,7 @@ const news = (a, b) => compare(a, b, person)
 const kinds = (a, b) => news(a, b).items.map(({ kind }) => kind)
 const apart = (a, b) => news(a, b).apart.map(({ kind }) => kind)
 const AT = '2026-01-01T12:00:00.000Z', LATER = '2026-01-01T12:05:00.000Z'
-const told = (a, b, more) => changes({ since: AT, at: LATER, marked: true, id: 'x', unfit: null, ...news(a, b), ...more }, Date.parse(LATER))
+const told = (a, b, more) => changes({ since: AT, at: LATER, marked: true, from: 'w', id: 'x', unfit: null, ...news(a, b), ...more }, Date.parse(LATER))
 const lines = (...given) => told(...given).items.map((one) => one.text ?? one)
 
 /** A work with all that is compared: two findings, two operations and a decision of which it is known if it is ready. */
@@ -265,6 +265,20 @@ test('P6-06: a profile that does not know the panel, and a reading in part that 
   assert.equal((await one.view()).last.at, before)
   assert.deepEqual([part.items.map(({ kind }) => kind), part.apart.map(({ kind }) => kind), part.unfit], [['snapshot'], ['findings'], null])
   assert.notEqual(part.id, last.id)
+})
+
+test('P6-06: a first reading that is not whole may be left behind, by marking the next one, also if nothing is seen to change', async () => {
+  const one = await desk(), part = but(whole, (other) => { other.now.partly_read = ['github']; other.snapshot.known = false; other.sources.github = { ...other.sources.github, status: 'partial' } })
+  const first = await one.read(part), said = changes(first)
+  assert.deepEqual([first.items, isToMark(first), said.summary], [[], false, 'Ainda não há outra leitura para comparar']) // it is not compared with itself
+  assert.ok(!said.items.some((line) => /Não deu/.test(line.text ?? line)))
+  const next = await one.read(whole)
+  assert.deepEqual([next.items, next.apart.map(({ kind }) => kind), isToMark(next)], [[], ['findings', 'snapshot'], true])
+  assert.equal(await one.seen(next.id), 'seen')
+  const now = (await one.view()).news
+  assert.deepEqual([now.items, now.apart, isToMark(now)], [[], [], false])
+  assert.deepEqual((await one.read(but(whole, (other) => { ROWS.finding(other); ROWS.snapshot(other) }))).items.map(({ kind }) => kind), ['finding', 'snapshot'])
+  assert.equal(isToMark(await one.read(whole)), false) // nothing changed, and nothing is missing
 })
 
 test('P6-05 and P6-07: a click marks the reading that was in sight, or nothing', async () => {

@@ -1,7 +1,7 @@
 // The page. What comes from an answer goes in as text, never as HTML or as a link: somebody else may have written it.
 import { adds, before as beforehand, isOf, keyOf, situation, whole } from './flow.js'
 import { all, FOLLOWED, groupOf, GROUPS, nameOf, ordered, toRead } from './list.js'
-import { setOf } from './news.js'
+import { isToMark, setOf } from './news.js'
 import { address } from './out.js'
 import { inTurns, watch } from './signals.js'
 import { about, age, blocks, called, changed, changedIn, changes, covered, events, foreseen, GROUP, inShort, leftOut, planned, report, saved, signals, time, waiting } from './told.js'
@@ -69,17 +69,20 @@ function ages() {
 }
 
 const heard = new Map() // in each place, which set of changes was said aloud last
-let saying = null, marking = null // `marking`: until which reading the changes in sight go
+let saying = null, due = null, marking = null // `due`: the place of what is about to be said. `marking`: until which reading the changes in sight go
 /** Said aloud only if the set is another one, and not each time that it is drawn. */
 function announce(where, set, text) {
   if ((heard.get(where) ?? '') === set) return
   heard.set(where, set)
   clearTimeout(saying)
   at('news-said').textContent = '' // the same words of another set are said again
-  if (set) saying = setTimeout(() => { at('news-said').textContent = text }, 100)
+  due = set ? where : null
+  if (set) saying = setTimeout(() => { due = null; at('news-said').textContent = text }, 100)
 }
 function hush() {
   clearTimeout(saying)
+  if (due !== null) heard.delete(due) // it was not said, and is when the person comes back
+  due = null
   at('news-said').textContent = ''
 }
 
@@ -88,8 +91,9 @@ let drawnNews = ''
 function drawNews() {
   const told = view?.context ? changes(view.news) : null, now = JSON.stringify(told?.items ?? null)
   marking = told ? view.news.id : null
-  const is = Boolean(told && view.news.items.length)
-  if (!is && document.activeElement === at('mark-seen')) at('news-title').focus()
+  const is = Boolean(told && isToMark(view.news)), { activeElement: here } = document
+  if (!told && at('news').contains(here)) at('refresh').focus() // all of it goes away
+  else if (!is && here === at('mark-seen')) at('news-title').focus()
   at('news').hidden = !told
   at('mark-seen').hidden = !is
   at('news-short').textContent = told?.summary ?? ''
@@ -347,6 +351,7 @@ function take(next, changing = '') {
     watching.leave()
     opened.clear()
     left.clear()
+    hush()
   }
   view = next
   offered = null

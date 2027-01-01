@@ -75,7 +75,7 @@ function orca({ answers, colors }) {
       if (world.holdSeen) await new Promise((resolve) => world.held.push(resolve))
       const one = [world, ...(world.works ?? [])].find(({ news }) => news?.id === id)
       if (!one) return { kind: 'stale' }
-      one.news = { ...one.news, items: [], apart: [], since: one.news.at, marked: true }
+      one.news = { ...one.news, items: [], apart: [], since: one.news.at, from: id, marked: true }
       setTimeout(() => heard.seen?.(null))
       return { kind: 'seen' }
     },
@@ -420,7 +420,7 @@ try {
   now.snapshot.head = 'd'.repeat(40)
   const other = structuredClone(old)
   other.snapshot.head = 'e'.repeat(40)
-  const newsOf = (result, id, more) => ({ since: '2026-01-01T12:00:00.000Z', marked: true, id, at: '2026-01-01T12:05:00.000Z', unfit: null, ...compare(old, result), ...more })
+  const newsOf = (result, id, more) => ({ since: '2026-01-01T12:00:00.000Z', marked: true, from: 'zero', id, at: '2026-01-01T12:05:00.000Z', unfit: null, ...compare(old, result), ...more })
   const aloud = (page) => page.evaluate(() => {
     window.said = []
     new MutationObserver(() => { const { textContent: one } = document.getElementById('news-said'); if (one) said.push(one) }).observe(document.getElementById('news-said'), { childList: true })
@@ -466,6 +466,49 @@ try {
     await page.waitForFunction(() => /Marcado como visto/.test(document.getElementById('status').textContent))
     assert.deepEqual([await page.isVisible('#mark-seen'), await focused(page), await page.evaluate(() => world.asked.length)], [false, 'news-title', asked])
     assert.doesNotMatch(await text(page, 'news'), /Antes:/)
+    await page.close()
+  }
+
+  { // only a gap: it can be marked, by the keyboard
+    const page = await opened()
+    await page.evaluate((news) => { world.news = news; world.tell('seen', null) }, newsOf(old, 'whole', { apart: [{ kind: 'snapshot' }] }))
+    await page.waitForFunction(() => /Não deu para comparar a revisão/.test(document.getElementById('news').innerText))
+    await page.focus('#mark-seen')
+    await page.keyboard.press('Enter')
+    await ready(page, /Marcado como visto/)
+    assert.deepEqual([await page.evaluate(() => world.marked), await page.isVisible('#mark-seen'), await focused(page)], [['whole'], false, 'news-title'])
+    // All of it goes away, as when the preference is turned off, with the focus in any part of it.
+    for (const id of ['mark-seen', 'news-title']) {
+      await page.evaluate((news) => { world.news = news; world.tell('seen', null) }, newsOf(now, id))
+      await page.waitForFunction(() => !document.getElementById('mark-seen').hidden)
+      await page.focus(`#${id}`)
+      await page.evaluate(() => { world.news = null; world.tell('seen', null) })
+      await page.waitForFunction(() => document.getElementById('news').hidden)
+      assert.equal(await focused(page), 'refresh', id)
+    }
+    await page.close()
+  }
+
+  { // what was about to be said of a work is not said with another one in sight, and is when it is back
+    const page = await opened()
+    await aloud(page)
+    const went = await page.evaluate(async (news) => {
+      world.context_id = 'one'
+      world.another({ news: null })
+      await new Promise((resolve) => setTimeout(resolve, 60))
+      world.news = news
+      world.tell('seen', null)
+      while (document.getElementById('news').hidden) await new Promise((resolve) => setTimeout(resolve, 1))
+      world.context_id = 'two'
+      world.another({ news: null, association: { profile: 'p', target: 'A/B#2' } })
+      while (document.getElementById('target').textContent !== 'A/B#2') await new Promise((resolve) => setTimeout(resolve, 1))
+      const before = said.length
+      await new Promise((resolve) => setTimeout(resolve, 250))
+      return [before, said.length]
+    }, newsOf(now, 'one'))
+    assert.deepEqual(went, [0, 0])
+    await page.evaluate((news) => { world.context_id = 'one'; world.another({ news, association: { profile: 'p', target: 'A/B#1' } }) }, newsOf(now, 'one'))
+    await page.waitForFunction(() => said.length === 1)
     await page.close()
   }
 

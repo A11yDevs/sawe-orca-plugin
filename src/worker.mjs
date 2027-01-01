@@ -131,7 +131,7 @@ export default function activate(orca) {
     last: now.context?.last ?? null, retry: now.context?.retry ?? null, news: newsOf(now.context), followed: now.context ? isFollowed(now.context) : false })
   /** What changed in a work since the reading that the person has seen, and until which one. Null if nothing is compared. */
   const newsOf = (one) => (!one?.seen ? null : {
-    since: one.seen.at, marked: one.seen.marked === true, id: one.fit.id, at: one.fit.at, unfit: one.unfit, ...compare(one.seen.result, one.fit.result, (result) => groupOf({ brief: brief(result) }) === 'person') })
+    since: one.seen.at, marked: one.seen.marked === true, from: one.seen.id, id: one.fit.id, at: one.fit.at, unfit: one.unfit, ...compare(one.seen.result, one.fit.result, (result) => groupOf({ brief: brief(result) }) === 'person') })
   const current = (given) => given.epoch === epoch && given.generation === generation
   const post = (event, value = null) => orca.panels.post?.(event, value)
 

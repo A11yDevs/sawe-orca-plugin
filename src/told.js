@@ -956,14 +956,14 @@ const APART = {
 /** What is told of a comparison: in short, and item by item. Null if there is none. */
 export function changes(news, now = Date.now()) {
   if (!news) return null
-  const { items, apart, unfit } = news, one = news.since === news.at && !items.length && !apart.length
+  const { items, apart, unfit } = news, one = news.from === news.id // a reading is not compared with itself
   return {
     summary: items.length ? `${COUNTED(items.length)}: ${[...new Set(items.map(({ kind }) => CHANGED[kind]))].join(', ')}` : one ? 'Ainda não há outra leitura para comparar' : 'Nenhuma mudança no que foi comparado',
     items: block('', [
       ...items.map((one) => ({ text: WORDS[one.kind](one), ...(one.quote ? { quote: one.quote } : {}) })),
       `Compara com a leitura das ${when(news.since, now)}, ${news.marked ? 'que você marcou como vista' : 'a primeira que serviu desde que o painel começou a guardar este trabalho'}`,
       ...(one ? [] : [`Até a leitura das ${when(news.at, now)}`]),
-      ...apart.map((one) => `Não deu para comparar ${APART[one.kind](one)}`),
+      ...(one ? [] : apart).map((one) => `Não deu para comparar ${APART[one.kind](one)}`),
       ...(unfit ? [{ text: `A leitura das ${when(unfit.at, now)} não serviu para comparar: ${whyWrong(unfit).join(', ')}`, warning: true }] : [])]).items }
 }
 /** What one work of the list says of it. */
