@@ -74,6 +74,9 @@ async function open(button, list, operation) {
     return
   }
   const went = await apart('Consultando a operação…', (query) => query('operation', { operation }), (found) => {
+    // The same work may have been drawn again meanwhile, for another workspace that has it: what is opened is what is in sight.
+    const button = [...at('told').querySelectorAll('[data-key]')].find((one) => one.dataset.key === `operation ${operation}`), list = button?.nextElementSibling
+    if (!list) return say('A operação não está mais à vista.')
     list.replaceChildren(...events(found).map((text) => el('li', { textContent: text })))
     list.hidden = false
     button.setAttribute('aria-expanded', 'true')
@@ -174,6 +177,7 @@ function take(next, changing = '') {
     ages()
     return false
   }
+  if (view && keyOf(view) !== keyOf(next)) watching.leave()
   view = next
   offered = null
   at('diagnosis').replaceChildren()
@@ -319,7 +323,7 @@ orca.settings.onDidChange(look)
 // An agent of this work stopped. From another worker, nobody can tell yet of which work: looking tells.
 orca.plugin.on?.('signal', ({ epoch, context }) => view && (epoch !== view.epoch || context === view.context) && watching.signal(true))
 setInterval(ages, 15_000)
-window.addEventListener('pagehide', watching.stop)
+window.addEventListener('pagehide', () => { watching.stop(); turns.stop() })
 
 say('Abrindo…')
 try {

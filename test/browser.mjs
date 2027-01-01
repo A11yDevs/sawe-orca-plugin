@@ -277,6 +277,27 @@ try {
     await page.close()
   }
 
+  { // An operation is opened, and then another workspace of the same work comes in sight: it opens there
+    const page = await opened()
+    await page.evaluate(() => { world.context_id = 'c1'; world.context = 'pending' })
+    await page.click('#refresh')
+    await page.waitForFunction(() => document.querySelector('button[data-key^="operation"]'))
+    await page.evaluate(() => {
+      const { request } = orca.plugin
+      orca.plugin.request = async (name, input) => {
+        if (input?.read === 'operation') await new Promise((resolve) => { window.release = resolve })
+        return request(name, input)
+      }
+    })
+    await page.click('button[data-key^="operation"]')
+    await page.evaluate(() => { window.first = document.querySelector('button[data-key^="operation"]'); world.name = 'outro'; world.generation += 1; world.fire() })
+    await page.waitForFunction(() => !window.first.isConnected)
+    await page.evaluate(() => release())
+    await page.waitForFunction(() => document.querySelector('button[data-key^="operation"]').getAttribute('aria-expanded') === 'true')
+    assert.match(await text(page), /adopted/)
+    await page.close()
+  }
+
   { // The help says which signals there are
     const page = await opened()
     await page.click('summary')

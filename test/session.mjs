@@ -55,7 +55,7 @@ const open = [] // the panels of this test
 let pending = 0 // of all of them
 
 /** `lasts`: how long the page waits for each context, in the time of the test. */
-export function panel(orca, { lasts = 0 } = {}) {
+export function panel(orca, { lasts = 0, changed = () => {} } = {}) {
   const closing = new AbortController()
   let view = null, closed = false
   const mine = { shown: [], request: null }
@@ -76,11 +76,13 @@ export function panel(orca, { lasts = 0 } = {}) {
   const turns = inTurns(request)
   const take = (next) => {
     const another = !view || next.epoch !== view.epoch || next.generation > view.generation
+    if (view && keyOf(view) !== keyOf(next)) watching.leave()
     view = next
     if (another && view.context) watching.signal()
   }
   const look = async () => { const next = await request('view', {}); if (!closed) take(next) }
   const watching = watch({
+    changed: () => changed(watching),
     inSight: () => view && { key: keyOf(view), context: view.context, last: view.last, retry: view.retry, view }, look,
     read: async ({ view: of }, signal) => {
       const found = await situation(of, turns.asker(of, signal)).catch((error) => ({ id: error.message }))
@@ -94,7 +96,7 @@ export function panel(orca, { lasts = 0 } = {}) {
   }
   const before = orca.heard
   orca.heard = (...told) => { before?.(...told); heard(...told) }
-  const close = () => { closed = true; watching.stop(); closing.abort() }
+  const close = () => { closed = true; watching.stop(); turns.stop(); closing.abort() }
   open.push(close)
   return Object.assign(mine, {
     watching, look, request,

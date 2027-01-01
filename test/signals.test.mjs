@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, mock, test } from 'node:test'
 import { due, waits } from '../src/flow.js'
-import { inTurns, line, MOST } from '../src/signals.js'
+import { inTurns, line, MOST, watch } from '../src/signals.js'
 import { age, saved, signals, waiting } from '../src/told.js'
 import { about, of, orcaOf } from './orca.mjs'
 import { clock, machine, panel } from './session.mjs'
@@ -377,6 +377,91 @@ test('a signal that finds an operation or the diagnosis under way is attended to
   end()
   await held
   assert.equal(sawe.asked().length, 2)
+})
+
+test('the diagnosis or an operation does not take away the time at which a signal will be attended to', async () => {
+  const page = await desk([work('demo', 1)])
+  sawe.put('fail-1')
+  await page.open()
+  await page.pass(3000)
+  page.watching.signal()
+  await page.pass(3000)
+  const { retry } = page.view(), { length } = sawe.asked()
+  assert.equal(page.watching.later(), retry)
+  await page.watching.hold(async () => {})
+  assert.equal(page.watching.later(), retry)
+  await page.pass(MINUTE)
+  assert.equal(sawe.asked().length, length + 1)
+  // and if that time comes while one is under way, the signal is attended to after it
+  page.watching.signal()
+  await page.pass(3000)
+  let end
+  const held = page.watching.hold(() => new Promise((resolve) => { end = resolve }))
+  await page.pass(3 * MINUTE)
+  assert.equal(sawe.asked().length, length + 1)
+  end()
+  await held
+  assert.equal(sawe.asked().length, length + 2)
+})
+
+test('the button answers the signals of before it, also if it fails, and also without a work', async () => {
+  const page = await desk([work('demo', 1), { profile: 'demo', target: null }])
+  sawe.put('fail-1')
+  await page.open()
+  await page.watching.ask() // within the two seconds
+  await page.pass(30 * MINUTE, 5000)
+  assert.equal(sawe.asked().length, 1)
+  await page.go('w2')
+  const { length } = sawe.log()
+  await page.watching.ask()
+  await page.pass(MINUTE)
+  assert.deepEqual(sawe.log().slice(length).filter((one) => one.startsWith('start')).length, 3) // whoami, status and the diagnosis, once
+})
+
+test('the time set for one work is not told of another, and goes away with it', async () => {
+  const told = [], page = await desk([work('demo', 1), work('demo', 2)], undefined, { changed: (watching) => told.push(watching.later()) })
+  await page.go('w2')
+  await page.pass(3000)
+  sawe.put('fail-1')
+  sawe.put('fail-2')
+  await page.go('w1')
+  await page.pass(3000)
+  page.watching.signal()
+  await page.pass(3000)
+  assert.notEqual(page.watching.later(), null)
+  await page.go('w2')
+  assert.deepEqual([page.watching.later(), told.at(-1)], [null, null]) // and the page was told
+  await page.watching.ask()
+  await page.pass(3000)
+  assert.deepEqual([page.view().retry !== null, page.watching.later()], [true, null])
+  await page.go('w1')
+  await page.pass(3000)
+  await page.go('far') // known without asking: nothing of the one before goes on
+  const { length } = orca.calls
+  await page.pass(30 * MINUTE, 5000)
+  assert.equal(orca.calls.length, length)
+})
+
+test('P2-04: one that waits for its turn when the panel closes gives it up', async () => {
+  for (const wakes of [(turns) => turns.free(), () => mock.timers.tick(121_000), () => {}]) {
+    const asked = [], turns = inTurns(async (name) => (asked.push(name), { kind: 'full' }))
+    const late = turns.asker({ epoch: 'e', generation: 1, context: 'c1' })('context')
+    await new Promise(setImmediate)
+    turns.stop()
+    wakes(turns)
+    assert.deepEqual([await late, asked.length], [{ kind: 'cancelled' }, 1])
+    assert.deepEqual([await turns.asker({ epoch: 'e' })('context'), asked.length], [{ kind: 'cancelled' }, 1]) // nor does the next query of a reading begin
+  }
+})
+
+test('P2-04: a reading that ends after the panel closed is not followed by anything', async () => {
+  let end, after = 0
+  const watching = watch({ inSight: () => ({ key: 'k', context: 'c1', last: null, retry: null }), look: async () => {}, read: () => new Promise((resolve) => { end = () => resolve(() => { after += 1 }) }) })
+  const late = watching.ask()
+  watching.stop()
+  end()
+  await late
+  assert.equal(after, 0)
 })
 
 test('P2-08: a worker that starts again has nothing, and the panel goes back to not read', async () => {
