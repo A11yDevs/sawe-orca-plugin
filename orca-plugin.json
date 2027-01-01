@@ -4,7 +4,7 @@
   "execution": "trusted-worker",
   "id": "sawe",
   "name": "SAWE",
-  "version": "0.1.0",
+  "version": "0.2.0-dev",
   "description": "Painel somente leitura: o que o SAWE sabe sobre o trabalho deste workspace.",
   "license": "MIT",
   "repository": "https://github.com/A11yDevs/sawe-orca-plugin",
@@ -25,7 +25,7 @@
       {
         "key": "folders",
         "title": "Pastas das ferramentas",
-        "description": "Onde a sawe acha opa, gh e orca, separadas por dois-pontos. Somam-se às do Orca, à pasta da sawe, a /opt/homebrew/bin e a /usr/local/bin.",
+        "description": "Onde a sawe acha opa, gh e orca, separadas por dois-pontos. Somam-se às do Orca, à pasta da sawe, a /opt/homebrew/bin, a /usr/local/bin e a ~/.local/bin.",
         "type": "string",
         "maxLength": 4096,
         "placeholder": "/opt/homebrew/bin:/Users/voce/bin"
