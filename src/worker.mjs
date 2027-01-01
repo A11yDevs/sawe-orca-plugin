@@ -63,12 +63,14 @@ export default function activate(orca) {
     const one = contexts.get(key) ?? { id: `c${names += 1}`, profile, target, last: null, failures: 0, retry: null, wrong: null }
     contexts.delete(key)
     contexts.set(key, one)
-    for (const [other, was] of contexts) {
-      if (contexts.size <= KEPT) break
-      // The one in sight and the ones of the list stay: with a full list they are thirteen.
-      if (was !== one && was !== sight && !running.has(was.id) && !isFollowed(was)) contexts.delete(other)
-    }
     return one
+  }
+  /** Twelve, and thirteen only with a full list and another work in sight: those of the list and the one in sight stay, and so does what is being read. */
+  const trim = () => {
+    for (const [key, one] of contexts) {
+      if (contexts.size <= KEPT) break
+      if (one !== sight && !running.has(one.id) && !isFollowed(one)) contexts.delete(key)
+    }
   }
   const isFollowed = (one) => follows.some(({ profile, target }) => profile === one.profile && target === one.target)
   /** The list, as it is on the disk. What is not a work there is of nobody. */
@@ -111,8 +113,8 @@ export default function activate(orca) {
     environment = installed
     there = is
     follows = await followed()
-    sight = null // the one of before is not in sight any more, and may go
     const context = sight = id !== null && remote === false && folders && association ? contextOf(association) : null
+    trim()
     return { id, name, slot, program, path, place, folders, remote, folder, association, context, generation }
   }
   // One at a time: an older look that ends later would bring the older context back.
@@ -169,7 +171,7 @@ export default function activate(orca) {
       // One that is already there keeps its place.
       const next = !given.on ? others : others.length < list.length ? list : [...others, { profile: one.profile, target: one.target }]
       await orca.host.call('storage.set', { key: LIST, value: next })
-      follows = next
+      follows = next // the next look takes away what is then too much
       return { kind: 'followed', on: given.on }
     }
     return (writing = writing.then(write, write)) // two in a row would write over each other

@@ -250,6 +250,29 @@ test('a signal that comes before another panel interrupts the reading is answere
   }
 })
 
+test('R13-01: while the list looks again after an interruption, stopping it takes the second try away, and a signal does not add another', async () => {
+  for (const [name, then, count] of [['nothing', () => {}, 2], ['stopped', (one) => one.halt(), 1], ['a signal', (one) => one.signal(true, 'k'), 2]]) {
+    let last = null, asks = 0, look = null
+    const watching = watch({
+      inSight: () => ({ key: 'k', context: 'c', last, retry: null }), look: async () => {},
+      read: async () => {
+        const began = new Date().toISOString(), cut = (asks += 1) === 1
+        if (!cut) last = { at: new Date().toISOString(), began }
+        return Object.assign(() => (cut ? new Promise((resolve) => { look = resolve }) : undefined), { cut })
+      } })
+    const reading = watching.ask(true, 'k')
+    while (!look) await new Promise(setImmediate)
+    mock.timers.tick(1000)
+    then(watching)
+    mock.timers.tick(1000)
+    look()
+    await reading
+    for (let n = 0; n < 200; n += 1) { mock.timers.tick(1000); await new Promise(setImmediate) }
+    assert.equal(asks, count, name)
+    watching.stop()
+  }
+})
+
 test('stopping the list does not cancel the reading of the work that was in sight', async () => {
   const page = await desk(3, 2)
   orca.focused = 'w3'
@@ -365,6 +388,38 @@ test('no followed work leaves the memory because of the one in sight: they are t
   await orca.view({}) // one look, and no more
   orca.focused = 'w13'
   assert.notEqual((await orca.view({})).context, before.context)
+})
+
+test('D-P2-1: twelve in memory, and thirteen only with twelve in the list and another in sight, whatever the person goes through', async () => {
+  const page = await desk(16, 12), ids = new Map()
+  const { epoch } = await orca.view({})
+  const go = async (n) => {
+    orca.focused = n ? `w${n}` : null
+    const { context } = await orca.view({})
+    if (context) ids.set(context, n)
+  }
+  const kept = async () => {
+    const found = []
+    for (const [context, n] of ids) if ((await orca.work({ epoch, context })).kind !== 'stale') found.push(n)
+    return found.length
+  }
+  for (let n = 1; n <= 12; n += 1) await go(n)
+  for (const n of [13, 14, 15, 13, 16, 14, 1, 15]) {
+    await go(n)
+    assert.equal(await kept(), n > 12 ? 13 : 12, String(n))
+  }
+  await go(null) // no workspace
+  assert.equal(await kept(), 12)
+  await go(15)
+  const one = (await orca.followed({})).works[3]
+  await orca.follow({ epoch, context: one.context, on: false })
+  assert.equal(await kept(), 12)
+  for (const n of [16, 14, 13]) {
+    await go(n)
+    assert.equal(await kept(), 12, String(n))
+  }
+  assert.equal((await orca.followed({})).works.length, 11)
+  page.close()
 })
 
 test('D-P2-13: another state folder empties the list of what was read, and its works are read there', async () => {
