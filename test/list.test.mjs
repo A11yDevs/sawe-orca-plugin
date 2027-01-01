@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, mock, test } from 'node:test'
 import { brief, coverage, groupOf, GROUPS, isNothing, ordered, stateOf, toRead } from '../src/list.js'
+import { watch } from '../src/signals.js'
 import { covered, GROUP, inShort } from '../src/told.js'
 import { of, orcaOf } from './orca.mjs'
 import { clock, machine, panel } from './session.mjs'
@@ -210,6 +211,45 @@ test('R13-01: interrupted twice, it is told and not asked a third time; stopped 
   }
 })
 
+test('D-P2-12: stopped while the others still look at what there is, none of them begins nor is set for later', async () => {
+  const retry = new Date(Date.now() + MINUTE).toISOString(), looks = [], read = []
+  const works = { a: null, b: null, c: retry }
+  const watching = watch({
+    inSight: (key) => (key === undefined ? null : { key, context: key, last: null, retry: works[key] }),
+    look: () => new Promise((resolve) => looks.push(resolve)), read: async (one) => { read.push(one.key) } })
+  const all = Promise.all(Object.keys(works).map((key) => watching.settle(key)))
+  looks[0]()
+  await new Promise(setImmediate)
+  assert.deepEqual(read, ['a'])
+  watching.halt()
+  for (const run of looks) run()
+  await all
+  for (let n = 0; n < 120; n += 1) { mock.timers.tick(1000); await new Promise(setImmediate) }
+  assert.deepEqual([read, watching.later('c')], [['a'], null])
+  watching.stop()
+})
+
+test('a signal that comes before another panel interrupts the reading is answered by the one that goes back to the line', async () => {
+  for (const cuts of [1, 0]) {
+    let last = null, count = 0
+    const ends = [], watching = watch({
+      inSight: () => ({ key: 'k', context: 'c', last, retry: null }), look: async () => {},
+      read: async () => {
+        const began = new Date().toISOString(), cut = (count += 1) <= cuts
+        await new Promise((resolve) => ends.push(resolve))
+        if (!cut) last = { at: new Date().toISOString(), began }
+        return Object.assign(async () => {}, { cut })
+      } })
+    const step = async () => { mock.timers.tick(3000); for (let n = 0; n < 5; n += 1) await new Promise(setImmediate) }
+    watching.ask(true, 'k')
+    await step()
+    watching.signal(true, 'k')
+    for (let n = 0; n < 60; n += 1) { await step(); ends.shift()?.() }
+    assert.equal(count, 2, String(cuts)) // the one under way, and one after the signal
+    watching.stop()
+  }
+})
+
 test('stopping the list does not cancel the reading of the work that was in sight', async () => {
   const page = await desk(3, 2)
   orca.focused = 'w3'
@@ -317,8 +357,14 @@ test('no followed work leaves the memory because of the one in sight: they are t
     assert.ok(works.every(({ last }) => last), id)
     assert.ok((await orca.view({})).last, id)
   }
+  // Nor are they more than thirteen: the one that was in sight before went as soon as the other came.
   orca.focused = 'w13'
-  assert.equal((await orca.view({})).last, null)
+  const before = await orca.view({})
+  assert.equal(before.last, null)
+  orca.focused = 'w14'
+  await orca.view({}) // one look, and no more
+  orca.focused = 'w13'
+  assert.notEqual((await orca.view({})).context, before.context)
 })
 
 test('D-P2-13: another state folder empties the list of what was read, and its works are read there', async () => {
@@ -344,7 +390,7 @@ test('a work of the list is read whole by its context, in any workspace, and one
 
 const T = Date.parse('2026-01-01T12:00:00Z')
 const item = (kind, more = {}, last = {}) => ({ profile: 'p', target: `A/B#${kind}`, retry: null, wrong: null, last: { at: new Date(T).toISOString(), began: '', whole: true, ...last },
-  brief: { next: 'merged', kind, why: null, impediments: 0, operations: 0, decisions: [], unread: [], issue: null, ...more } })
+  brief: { next: 'merged', kind, why: null, impediments: 0, operations: 0, decisions: [], journal: true, unread: [], issue: null, ...more } })
 const unread = { profile: 'p', target: 'A/B#0', brief: null, last: null, wrong: null, retry: null }
 
 test('P2-06: nothing is said to be pending only if all were read, whole and now, and ended with nothing left', () => {
@@ -383,7 +429,7 @@ test('toRead: the unread before the old, and those of which an agent stopped aft
 
 test('D-P2-9: of the answers of SAWE, what is told and what is not known', () => {
   const findings = brief(recorded('findings').result)
-  assert.deepEqual([findings.kind, findings.operations, findings.decisions, findings.unread], ['action', 0, ['follow_up'], []])
+  assert.deepEqual([findings.kind, findings.operations, findings.decisions, findings.unread], ['action', null, ['follow_up'], []]) // that installation has no journal
   const pending = recorded('pending').result
   assert.equal(brief(pending).operations, 1)
   const [one] = pending.operations.items, of = (...states) => brief({ ...pending, operations: { status: 'recorded', items: states.map((state) => ({ ...one, recorded_state: state })) } }).operations
@@ -391,6 +437,11 @@ test('D-P2-9: of the answers of SAWE, what is told and what is not known', () =>
   assert.deepEqual(brief(recorded('orca-unread').result).unread.map(([name]) => name), ['orca'])
   const none = brief({ now: { next_kind: 'terminal' }, work: { issue: { state: 'OPEN', number: 7 } } })
   assert.deepEqual([none.impediments, none.operations, none.decisions, none.issue], [null, null, null, '7'])
+  // Without a journal, an empty list of operations says nothing, as in the whole work.
+  const apart = brief({ ...recorded('findings').result, now: { next_kind: 'terminal', impediments: {} }, decisions: [], sources: { journal: { status: 'read', why: 'there is no journal yet' } } })
+  assert.deepEqual([apart.operations, apart.journal], [null, false])
+  assert.match(words({ ...item('terminal'), brief: apart }, {}, T), /Operações em andamento: não se sabe[^]*Não há journal nesta pasta de estado/)
+  assert.equal(isNothing([{ ...item('terminal'), brief: apart }], T), false)
   const told = words({ ...item('terminal'), brief: none }, {}, T)
   assert.match(told, /A issue #7 continua aberta/)
   assert.match(told, /Impedimentos: não se sabe\. Operações em andamento: não se sabe\. Decisões de uma pessoa: não se sabe\./)

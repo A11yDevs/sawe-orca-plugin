@@ -15,7 +15,7 @@ const el = (tag, props = {}, ...children) => {
 // Where the person is: `workspace`, `list`, or one `work` of it. Each visit is another object, and what was asked for in one is not for the next.
 let place = { mode: 'workspace' }
 let view = null, looking = false, wanted = null // `wanted`: what takes the focus once it is in sight
-let shown = null // when what is in sight was read
+let shown = null // the reading that is in sight, which may be newer than the one that the worker keeps: `{ at, answer }`
 let offered = null // the options in sight, which have the name of the workspace too
 const plans = new Map() // what was asked to be foreseen in each place, while the panel is open
 const opened = new Set() // the details that are open, by their keys, in the place in sight
@@ -49,7 +49,7 @@ function busy() {
   const is = looking || (view !== null && watching.reading(keyOf(view)))
   // Not `disabled`, which would take the focus from the button.
   for (const one of ['refresh', 'diagnose', 'plan']) at(one).setAttribute('aria-disabled', String(is))
-  const any = isList() && list !== null && list.works.some((one) => watching.reading(keyOfWork(one)))
+  const any = isList() && (asking !== null || (list !== null && list.works.some((one) => watching.reading(keyOfWork(one)))))
   at('read-all').setAttribute('aria-disabled', String(any))
   at('halt').setAttribute('aria-disabled', String(!any))
   return is
@@ -59,7 +59,7 @@ function busy() {
 function ages() {
   if (isList()) return drawWorks()
   drawPlan()
-  const told = shown && age(shown), retry = view?.retry && Date.parse(view.retry) > Date.now() ? view.retry : null
+  const told = shown && age(shown.at), retry = view?.retry && Date.parse(view.retry) > Date.now() ? view.retry : null
   at('when').textContent = told ? told.text : 'Ainda não lido'
   at('when').className = told?.old ? 'old' : ''
   at('retry').hidden = !retry
@@ -69,7 +69,7 @@ function ages() {
 /** Apart from what there is: its own section, which another reading does not draw again. Only the words change, and the focus stays. */
 function drawPlan() {
   const is = view?.context && view.last, one = is ? plans.get(keyOf(view)) : undefined
-  const items = is ? foreseen(one, view.last) : [], told = JSON.stringify(items)
+  const items = is ? foreseen(one, shown) : [], told = JSON.stringify(items)
   at('foreseen').hidden = !is
   at('close-plan').hidden = !one
   at('plan').textContent = one ? 'Ler o plano de novo (faz uma consulta)' : 'Ver o plano (faz uma consulta)'
@@ -280,7 +280,7 @@ function focus() {
 
 /** What is kept of this place, or nothing. */
 function present() {
-  shown = view.last?.at ?? null
+  shown = view.last ?? null
   recognize(view.last?.answer.result)
   show(saved(view))
   ages()
@@ -379,7 +379,7 @@ async function read({ key, view: mine }, signal) {
       return say(Date.parse(view.retry ?? '') > Date.now() ? 'A consulta falhou em outro painel.' : INTERRUPTED)
     }
     offered = found.id === 'E-05' ? found : null
-    shown = (found.result ? found.at : view.last?.at) ?? null
+    shown = found.result ? { at: found.at, answer: { result: found.result } } : view.last ?? null
     if (found.result) recognize(found.result)
     show(blocks(found, view))
     ages()
@@ -417,6 +417,7 @@ async function look() {
 const keyOfWork = (one) => keyOf({ epoch: list.epoch, context: one.context })
 let list = null // what the worker said last
 let round = { over: false } // what the list is asking for now. `over`: the person stopped it, or left
+let asking = null // the round that is under way, from the first look to the last answer: there is one at a time
 let listing = null // one look at a time
 const drawn = new Map() // the items, by the name of their work
 let chosen = null // the names that the filter let through when it was chosen; null, all
@@ -453,7 +454,21 @@ const gone = () => toList({ back: place })
 function halt() {
   round.over = true
   round = { over: false }
+  asking = null
   watching.halt()
+  busy()
+}
+async function during(run) {
+  const mine = asking = round
+  busy()
+  try {
+    await run(mine)
+  } finally {
+    if (asking === mine) {
+      asking = null
+      busy()
+    }
+  }
 }
 
 /** `back`: the work from which the person comes, and the list is the one that was left. */
@@ -463,14 +478,16 @@ async function toList({ back = null } = {}) {
   if (!back) at('filter').value = 'all'
   say('Abrindo…')
   if (back) at('to-list').focus() // until the item is there
-  await look()
-  if (place !== here || !list) return
-  if (!place.order) sort()
-  if (back) {
-    const name = nameOf(back)
-    ;(drawn.get(name)?.open ?? at('read-all')).focus()
-  }
-  await readList(toRead(list.works, (one) => watching.asked(keyOfWork(one))))
+  await during(async (mine) => {
+    await look()
+    if (place !== here || !list) return
+    if (!place.order) sort()
+    if (back) {
+      const name = nameOf(back)
+      ;(drawn.get(name)?.open ?? at('read-all')).focus()
+    }
+    await readList(mine, toRead(list.works, (one) => watching.asked(keyOfWork(one))))
+  })
 }
 
 function relist() {
@@ -490,7 +507,7 @@ function relist() {
       if (again) queueMicrotask(() => {
         if (place !== here) return
         halt()
-        readList(toRead(list.works))
+        during((mine) => readList(mine, toRead(list.works)))
       })
     } finally {
       if (listing?.here === here) listing = null
@@ -501,14 +518,14 @@ function relist() {
 }
 
 /** `press`: the person asked, and nothing waits. Two at a time, in this order. */
-async function readList(works, press = false) {
+async function readList(mine, works, press = false) {
+  if (mine.over) return
   if (!list.works.length) return say(list.count ? '' : 'Nenhum trabalho acompanhado.')
   if (beforehand(ofList(list.works[0]))) return say('Nada foi consultado.')
   if (!works.length) return say('Lista aberta. Nada a consultar agora.')
-  const mine = round = { over: false }
   say(`Consultando ${works.length} de ${list.works.length}…`)
   await Promise.all(works.map((one) => (press ? watching.ask(false, keyOfWork(one)) : watching.settle(keyOfWork(one), one.wrong !== null))))
-  if (mine.over || round !== mine || !isList()) return
+  if (mine.over || !isList()) return
   const cut = list.works.filter((one) => watching.cut(keyOfWork(one))).length
   say(cut ? `Consulta terminada. ${cut === 1 ? '1 trabalho foi interrompido' : `${cut} trabalhos foram interrompidos`} por outro painel.` : 'Consulta terminada.')
 }
@@ -592,7 +609,9 @@ async function toWork(name) {
 async function unfollow(name) {
   const one = named(name), here = place
   if (!one) return
-  const items = [...drawn.values()].filter((other) => !other.item.hidden), next = items[items.findIndex((other) => other === drawn.get(name)) + 1]
+  // The next one as it is on the screen, whatever the order in which the items were made.
+  let next = drawn.get(name).item.nextElementSibling
+  while (next?.hidden) next = next.nextElementSibling
   try {
     const found = await request('follow', { epoch: list.epoch, context: one.context, on: false })
     if (place !== here) return
@@ -603,7 +622,7 @@ async function unfollow(name) {
     const inside = drawn.get(name)?.item.contains(document.activeElement)
     await look()
     if (place !== here) return
-    if (inside) (next && next.item.isConnected ? next.open : at('read-all')).focus()
+    if (inside) (next?.isConnected ? next.querySelector('h2 button') : at('read-all')).focus()
     say(`${one.target} saiu de Acompanhados.`)
   } catch (error) {
     if (place === here) say(failed(error))
@@ -698,8 +717,10 @@ at('back').addEventListener('click', () => toList({ back: place }))
 at('read-all').addEventListener('click', async () => {
   const here = place
   if (at('read-all').getAttribute('aria-disabled') === 'true') return say(ALREADY)
-  await look() // a sawe may have been installed
-  if (place === here && list) await readList(all(list.works), true)
+  await during(async (mine) => {
+    await look() // a sawe may have been installed
+    if (place === here && list) await readList(mine, all(list.works), true)
+  })
 })
 at('halt').addEventListener('click', () => {
   if (at('halt').getAttribute('aria-disabled') === 'true') return say('Nenhuma consulta em andamento.')

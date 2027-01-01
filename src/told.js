@@ -1,6 +1,6 @@
 // What to say of each situation, in Portuguese, as blocks of text. Presentation only: no rule of the process is here, a code without a
 // phrase is shown as it came, and what the answer does not say is said to be unknown.
-import { checksOf, codes, failure, KEEPS, OLD_MS, planOf, unread } from './flow.js'
+import { checksOf, codes, failure, KEEPS, NO_JOURNAL, noJournalIn, OLD_MS, planOf, unread } from './flow.js'
 import { coverage, groupOf, isNothing, stateOf } from './list.js'
 import { address, command, copied, named as reference, publication, site } from './out.js'
 
@@ -213,7 +213,7 @@ const SAID = {
 }
 const NEEDS = { wait: 'esperar', human: 'uma pessoa', correction: 'uma correção', report: 'um parecer', evidence: 'uma evidência' }
 const SETTLED = ['resolved', 'not_blocking']
-const NO_JOURNAL = 'there is no journal yet', NO_PR = 'no PR is known to deliver this'
+const NO_PR = 'no PR is known to deliver this'
 // The sentences of SAWE that are not codes. The Portuguese takes the place of the English.
 const SENTENCES = {
   [NO_JOURNAL]: 'ainda não há journal nesta pasta de estado',
@@ -530,8 +530,8 @@ export function about(result) {
 }
 
 function work(result, view, { doctor, stages, at } = {}) {
-  const now = result.now ?? {}, { journal } = result.sources ?? {}
-  const none = journal?.why === NO_JOURNAL, named = names(result)
+  const now = result.now ?? {}
+  const none = noJournalIn(result), named = names(result)
   const next = block('Próximo passo', [
     { text: step(now.next, now.next_kind), strong: true },
     ...(now.next == null && now.why ? [`Por quê: ${code(now.why)}`] : []),
@@ -655,7 +655,10 @@ function flow(result, support, at) {
   if (stages === null) {
     const missing = [...unread(result).map(([one, { status }]) => `Fonte ${source(one)}: ${code(status)}`),
       ...(now.next == null && now.why ? [code(now.why)] : []), ...(result.snapshot?.known === false ? ['não se sabe a revisão atual do trabalho'] : [])]
-    return none('Falta uma leitura para dizer as etapas', ...(missing.length ? missing.map((one) => `O que falta: ${one}`) : ['A resposta não diz qual']))
+    // SAWE also leaves out of a reading what it does not need, and the answer does not say which of the two it was.
+    const maybe = Object.entries(result.sources ?? {}).filter(([, one]) => one.status === 'not_consulted').map(([one, { status, why }]) => `Fonte ${source(one)}: ${code(status)}${why ? `, ${code(why)}` : ''}`)
+    const told = [...missing.map((one) => `O que falta: ${one}`), ...maybe.map((one) => `O que pode faltar: ${one}`)]
+    return none('Falta uma leitura para dizer as etapas', ...(told.length ? told : ['A resposta não diz qual']))
   }
   const read = [...(at ? [`Leitura das ${time(at)}`] : []), revision(result.snapshot)].join('. ')
   const path = stages.path === null ? ['Este domínio, ou este perfil, não declara uma ordem de relatos'] : stages.path.length ? stages.path.map(({ stage, report, missing }) => ({
@@ -676,8 +679,10 @@ const same = (a, b) => a === b || (a !== null && b !== null && typeof a === 'obj
 /** Why a plan and the context in sight are not of one moment. They are two readings, and nothing of one is told of the other. */
 function apartFrom({ at, plan }, last) {
   const now = last?.answer.result.snapshot ?? {}, then = plan.snapshot ?? {}
-  const other = Object.keys(then).filter((one) => Object.hasOwn(now, one) && !same(then[one], now[one]))
-  return [...other.map((one) => `a revisão é outra (${one})`), ...(last && Date.parse(last.at) > Date.parse(at) ? ['o trabalho foi lido de novo depois dele'] : [])]
+  // Of a revision that the reading does not know, nobody can say that it is another one.
+  const lost = now.known === false && then.known !== false
+  const other = lost ? [] : Object.keys(then).filter((one) => Object.hasOwn(now, one) && !same(then[one], now[one]))
+  return [...(lost ? ['a leitura que está à vista não sabe a revisão'] : []), ...other.map((one) => `a revisão é outra (${one})`), ...(last && Date.parse(last.at) > Date.parse(at) ? ['o trabalho foi lido de novo depois dele'] : [])]
 }
 
 const SETUP = 'Em um perfil de software de uma instalação existente, sawe-setup --planning acrescenta o que falta. Em outro caso, quem decide é a configuração do perfil'
@@ -904,6 +909,7 @@ export function inShort(one, { reading = false, later = null, cut = false } = {}
       ...(brief.issue ? [{ text: `A issue #${brief.issue} continua aberta`, warning: true }] : []),
       { text: `Impedimentos: ${number(brief.impediments)}. Operações em andamento: ${number(brief.operations)}. Decisões de uma pessoa: ${
         brief.decisions?.length ? `${brief.decisions.length} (${[...new Set(brief.decisions)].map((what) => SAID[what] ?? what).join('; ')})` : number(brief.decisions && 0)}.` },
+      ...(brief.journal ? [] : [{ text: 'Não há journal nesta pasta de estado. Confira se é a de quem coordena.', warning: true }]),
       ...brief.unread.map(([name, status]) => ({ text: `Fonte ${source(name)}: ${code(status)}`, warning: true })),
       { text: age(last.at, now, stateOf(one, now) === 'old').text, old: stateOf(one, now) === 'old' }] : []),
     ...(wrong ? [{ text: `A última consulta não serviu: ${codes.join(', ')}`, warning: true }] : []),

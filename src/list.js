@@ -1,6 +1,6 @@
 // The works that a person follows, in one view: what is told of each, which are read, and in which order they are shown. The order is only how they
 // are shown: nothing here says what is more urgent, and every word comes from what SAWE answered.
-import { OLD_MS, unread } from './flow.js'
+import { noJournalIn, OLD_MS, unread } from './flow.js'
 
 export const FOLLOWED = 12
 
@@ -12,14 +12,15 @@ const count = (one) => (Array.isArray(one) ? one.length : null)
 /** What the list tells of a reading. Null is what the answer does not say: it is never taken for none. */
 export function brief(result) {
   const now = result.now ?? {}, { operations } = result
-  const known = Array.isArray(operations?.items) && ['recorded', 'none_recorded'].includes(operations.status) && operations.items.every((one) => [...STATES.going, ...STATES.ended].includes(one.recorded_state))
+  const journal = !noJournalIn(result)
+  const known = journal && Array.isArray(operations?.items) && ['recorded', 'none_recorded'].includes(operations.status) && operations.items.every((one) => [...STATES.going, ...STATES.ended].includes(one.recorded_state))
   const text = (one) => (one == null ? null : String(one))
   return {
     next: text(now.next), kind: text(now.next_kind), why: text(now.why),
     impediments: now.impediments ? Object.keys(now.impediments).length : null,
     operations: known ? operations.items.filter((one) => STATES.going.includes(one.recorded_state)).length : null,
     decisions: count(result.decisions) === null ? null : result.decisions.map((one) => String(one.decision)),
-    unread: unread(result).map(([name, one]) => [name, String(one.status)]),
+    journal, unread: unread(result).map(([name, one]) => [name, String(one.status)]),
     issue: now.next_kind === 'terminal' && result.work?.issue?.state === 'OPEN' ? text(result.work.issue.number) : null,
   }
 }

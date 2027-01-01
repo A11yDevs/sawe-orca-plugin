@@ -112,6 +112,7 @@ export default function activate(orca) {
     environment = installed
     there = is
     follows = await followed()
+    sight = null // the one of before is not in sight any more, and may go
     const context = sight = id !== null && remote === false && folders && association ? contextOf(association) : null
     return { id, name, slot, program, path, place, folders, remote, folder, association, context, generation }
   }
