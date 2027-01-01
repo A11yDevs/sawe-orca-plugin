@@ -523,7 +523,7 @@ const WRONG = { 'E-06': 'o perfil não reconhece o painel', 'E-11': 'uma fonte n
 const number = (one) => one ?? 'não se sabe'
 
 /** One work of the list, in short. `later`: a signal waits for the time in which it may be asked again. */
-export function inShort(one, { reading = false, later = null } = {}, now = Date.now()) {
+export function inShort(one, { reading = false, later = null, cut = false } = {}, now = Date.now()) {
   const { brief, last, wrong, retry } = one, group = groupOf(one)
   const codes = wrong ? [...(WRONG[wrong.id] ? [WRONG[wrong.id]] : []), ...wrong.codes.map(code), ...(WRONG[wrong.id] || wrong.codes.length ? [] : [code(wrong.id)])] : []
   return [
@@ -538,6 +538,7 @@ export function inShort(one, { reading = false, later = null } = {}, now = Date.
       { text: age(last.at, now, stateOf(one, now) === 'old').text, old: stateOf(one, now) === 'old' }] : []),
     ...(wrong ? [{ text: `A última consulta não serviu: ${codes.join(', ')}`, warning: true }] : []),
     ...(retry && Date.parse(retry) > now ? [{ text: waiting(retry, later !== null, 'Atualizar todos') }] : []),
+    ...(cut ? [{ text: 'A consulta foi interrompida duas vezes por outro painel. Atualizar todos tenta de novo.', warning: true }] : []),
     ...(reading ? [{ text: 'Consultando, ou esperando a vez…' }] : []),
   ]
 }

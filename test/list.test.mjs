@@ -83,8 +83,10 @@ test('P2-03 and D-P2-12: opening reads the unread and then the old ones, two at 
   await page.until(() => asked().length === 2)
   for (const n of [5, 6]) sawe.take(`hold-${n}`)
   await all
-  assert.deepEqual([...asked().slice(0, 8)].sort((a, b) => a - b), [5, 6, 7, 8, 9, 10, 11, 12]) // never read
-  assert.deepEqual([...asked().slice(8)].sort(), [1, 2, 3]) // old
+  // Two go side by side: the last unread one and the first old one may begin in either order.
+  assert.deepEqual([...asked()].sort((a, b) => a - b), [1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12])
+  assert.ok(asked().slice(0, 7).every((n) => n >= 5), String(asked())) // never read
+  assert.ok(asked().slice(9).every((n) => n <= 3), String(asked())) // old
   assert.equal(sawe.most(), 2)
   assert.equal(covered(page.list().works), 'Lidos agora 12 de 12. Velhos: 0. Não lidos: 0.')
   sawe.clear()
@@ -119,6 +121,93 @@ test('D-P2-12: stopped between the recognition and the reading, the reading does
   }
   await page.openList()
   assert.deepEqual([sawe.log().length, asked().length], [2, 0])
+})
+
+test('R13-03: stopped while one waits for its next try and another for its minute, nothing begins', async () => {
+  const page = await desk(3)
+  sawe.put('fail-1')
+  await page.openList()
+  await page.openList() // now the first has the time of its next try
+  orca.agent('w2', 'done')
+  await page.pass(3000)
+  sawe.take('fail-1')
+  sawe.clear()
+  page.halt()
+  await page.pass(20 * MINUTE, 5000)
+  assert.deepEqual(asked(), [])
+})
+
+test('R13-04: one that was read just now and then failed is read at the end of its wait when the list opens, and not if the person left', async () => {
+  for (const leaves of [false, true]) {
+    sawe.clear()
+    const page = await desk(2)
+    await page.openList()
+    sawe.put('fail-1')
+    await page.openList(true)
+    sawe.take('fail-1')
+    sawe.clear()
+    mock.timers.tick(10_000)
+    await page.openList()
+    const one = work(page, 1)
+    assert.equal(page.watching.later(page.keyOfWork(one)), one.retry)
+    orca.agent('w1', 'working')
+    page.watching.signal(false, page.keyOfWork(one)) // another signal does not take that time away
+    await page.pass(5000)
+    assert.equal(page.watching.later(page.keyOfWork(one)), one.retry)
+    assert.deepEqual(asked(), [])
+    if (leaves) await page.leaveList()
+    sawe.clear()
+    await page.pass(50_000, 5000)
+    assert.deepEqual(asked(), leaves ? [] : [1])
+    page.close()
+  }
+})
+
+test('R13-01: what another panel interrupts when it opens goes back to the line once, and the second time the list says it', async () => {
+  for (const times of [1, 2]) {
+    sawe.clear()
+    const page = await desk(4)
+    for (let n = 1; n <= 4; n += 1) sawe.put(`hold-${n}`)
+    const reading = page.openList(), others = []
+    let count = 0
+    for (let n = 0; n < times; n += 1) {
+      await page.until(() => asked().length === count + 2)
+      count = asked().length
+      const other = panel(orca)
+      others.push(other)
+      await other.request('view', { opening: true })
+      if (n + 1 < times) for (const one of asked().slice(-2)) assert.ok(one)
+    }
+    for (let n = 1; n <= 4; n += 1) sawe.take(`hold-${n}`)
+    await reading
+    const { works } = page.list(), cut = works.filter((one) => page.watching.cut(page.keyOfWork(one)))
+    assert.ok(works.filter(({ last }) => !last).length === cut.length, String(times))
+    if (times === 1) assert.equal(covered(works), 'Lidos agora 4 de 4. Velhos: 0. Não lidos: 0.')
+    for (const one of cut) assert.match(words(one, { cut: true }), /interrompida duas vezes/)
+    page.close()
+  }
+})
+
+test('R13-01: interrupted twice, it is told and not asked a third time; stopped or closed, it does not go back', async () => {
+  for (const [name, then, count] of [['twice', async () => {}, 2], ['stopped', async (page) => page.halt(), 1], ['closed', async (page) => page.close(), 1]]) {
+    sawe.clear()
+    sawe.put('hold-1')
+    const page = await desk(1), reading = page.openList()
+    await page.until(() => asked().length === 1)
+    await then(page)
+    await orca.view({ opening: true })
+    if (count === 2) {
+      await page.until(() => asked().length === 2)
+      await orca.view({ opening: true })
+    }
+    sawe.take('hold-1')
+    await reading.catch(() => {})
+    await page.pass(5 * MINUTE, 5000)
+    assert.equal(asked().length, count, name)
+    assert.equal(page.watching.cut(page.keyOfWork(work(page, 1))), name === 'twice', name)
+    page.close()
+    await new Promise(setImmediate)
+  }
 })
 
 test('stopping the list does not cancel the reading of the work that was in sight', async () => {
@@ -263,7 +352,7 @@ test('P2-06: nothing is said to be pending only if all were read, whole and now,
   assert.match(covered([done, done], T), /Lidos agora 2 de 2\. Velhos: 0\. Não lidos: 0\. Nada pendente no que o SAWE leu destes 2 trabalhos\.$/)
   for (const [name, one, now] of [['unread', unread], ['old', item('terminal', {}, { at: new Date(T - 6 * MINUTE).toISOString() })], ['failed after', { ...done, wrong: { id: 'E-03', codes: [] } }],
     ['partial', item('terminal', {}, { whole: false })], ['a recommendation', item('action')], ['a decision', item('terminal', { decisions: ['cleanup'] })], ['decisions not told', item('terminal', { decisions: null })],
-    ['an operation', item('terminal', { operations: 1 })], ['operations unknown', item('terminal', { operations: null })], ['an open issue', item('terminal', { issue: '3' })], ['time went by', done, T + 6 * MINUTE]]) {
+    ['an operation', item('terminal', { operations: 1 })], ['operations unknown', item('terminal', { operations: null })], ['an impediment', item('terminal', { impediments: 1 })], ['impediments not told', item('terminal', { impediments: null })], ['an open issue', item('terminal', { issue: '3' })], ['time went by', done, T + 6 * MINUTE]]) {
     assert.doesNotMatch(covered([done, one], now ?? T), /pendente/i, name)
     assert.equal(isNothing([done, one], now ?? T), false, name)
   }

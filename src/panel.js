@@ -240,13 +240,18 @@ async function read({ key, view: mine }, signal) {
     if (!signal) at('diagnosis').replaceChildren() // it was of before, and what is wrong may have been put right
     say('Consultando…')
   }
-  let found = null, error = null
+  let found = null, error = null, cut = false
+  const query = asker(mine, signal, mineOf ? () => mineOf.over && !opened() : undefined)
   try {
-    found = await situation(mine, asker(mine, signal, mineOf ? () => mineOf.over && !opened() : undefined), { brief: isList() })
+    found = await situation(mine, async (...asked) => {
+      const answer = await query(...asked)
+      cut ||= answer.kind === 'stale' // a panel that opens ends what the others were asking
+      return answer
+    }, { brief: isList() })
   } catch (wrong) {
     error = wrong
   }
-  return async () => {
+  return Object.assign(async () => {
     if (isList()) return look() // each item is drawn from what the worker keeps, and never from an answer
     if (!here()) return
     let next = null
@@ -276,7 +281,7 @@ async function read({ key, view: mine }, signal) {
     show(blocks(found, view))
     ages()
     say(found.result ? `Consulta terminada às ${time(found.at)}.` : found.id === 'E-05' ? 'Consulta terminada. Escolha um trabalho ou um perfil, ou digite.' : 'Consulta terminada, sem o contexto do trabalho.')
-  }
+  }, { cut: cut && isList() })
 }
 
 async function associate(profile, target, changing, of = view) {
@@ -308,7 +313,7 @@ async function look() {
 // The list: each item is drawn from what the worker keeps of that work.
 const keyOfWork = (one) => keyOf({ epoch: list.epoch, context: one.context })
 let list = null // what the worker said last
-let round = null // what the list is asking for now. `over`: the person stopped it, or left
+let round = { over: false } // what the list is asking for now. `over`: the person stopped it, or left
 let listing = null // one look at a time
 const drawn = new Map() // the items, by the name of their work
 let chosen = null // the names that the filter let through when it was chosen; null, all
@@ -341,8 +346,8 @@ const toWorkspace = () => {
 const gone = () => toList({ back: place })
 
 function halt() {
-  if (round) round.over = true
-  round = null
+  round.over = true
+  round = { over: false }
   watching.halt()
 }
 
@@ -397,9 +402,10 @@ async function readList(works, press = false) {
   if (!works.length) return say('Lista aberta. Nada a consultar agora.')
   const mine = round = { over: false }
   say(`Consultando ${works.length} de ${list.works.length}…`)
-  await Promise.all(works.map((one) => (press ? watching.ask(false, keyOfWork(one)) : watching.settle(keyOfWork(one)))))
+  await Promise.all(works.map((one) => (press ? watching.ask(false, keyOfWork(one)) : watching.settle(keyOfWork(one), one.wrong !== null))))
   if (mine.over || round !== mine || !isList()) return
-  say('Consulta terminada.')
+  const cut = list.works.filter((one) => watching.cut(keyOfWork(one))).length
+  say(cut ? `Consulta terminada. ${cut === 1 ? '1 trabalho foi interrompido' : `${cut} trabalhos foram interrompidos`} por outro painel.` : 'Consulta terminada.')
 }
 
 /** In order, and only here and when the list opens: the items do not move under whoever is reading them. */
@@ -450,7 +456,7 @@ function drawWorks() {
   for (const one of list.works) {
     const mine = drawn.get(nameOf(one)), key = keyOfWork(one)
     if (!mine) continue
-    const words = inShort(one, { reading: watching.reading(key), later: watching.later(key) }), told = JSON.stringify(words)
+    const words = inShort(one, { reading: watching.reading(key), later: watching.later(key), cut: watching.cut(key) }), told = JSON.stringify(words)
     if (told !== mine.told) mine.body.replaceChildren(...words.map((word) => item(word)))
     mine.told = told
     mine.item.hidden = chosen !== null && !chosen.has(nameOf(one))

@@ -77,15 +77,16 @@ const DROPPED = Symbol('dropped')
 /**
  * `inSight(key)` is `{ key, context, last, retry }` of that work, or null if it is not in sight; without a key, of the only one in sight, or null if
  * there is a list. `look()` brings it up to date; `read(one, signal)` asks about it, never rejects, and gives what is to be done once the next one
- * may begin; `changed()` is told when something begins, ends or is set for later. What waits, waits for one work, and says nothing of another.
+ * may begin: if that has `cut`, another panel interrupted it, and it goes back to the line once. `changed()` is told when something begins, ends or is set for later. What waits, waits for one work, and says nothing of another.
  */
 export function watch({ inSight, look, read, changed = () => {} }) {
   const going = new Map() // what is being read, by its key
   const owed = new Set() // a signal came while it was being read: it is read once more, however new the last reading is
   const stopped = new Map() // when an agent stopped, by the key of its work, until a reading that began later and served
   const waits = new Map() // by key: `quiet`, until the signals stop coming, since `first`; `later`, until it may be read, and `again`, when a failure says so
+  const cut = new Set() // what was interrupted twice, until it is read again
   const inLine = line(MOST.queries, (key) => key === inSight()?.key)
-  let over = false
+  let over = false, halts = 0
 
   const sight = (key) => {
     const one = inSight(key)
@@ -121,8 +122,11 @@ export function watch({ inSight, look, read, changed = () => {} }) {
     if (mine.reading) { // it answers the signals of before. What is asked for apart does not
       notSoon(key)
       notLater(key)
+      if (waits.has(key)) wait(key, { must: false })
+      cut.delete(key)
     }
     changed()
+    const before = halts
     let after
     try {
       after = await inLine(key, run)
@@ -134,6 +138,11 @@ export function watch({ inSight, look, read, changed = () => {} }) {
     if (after === DROPPED) return false
     if (!over) await after?.()
     const now = sight(key)
+    if (after?.cut && now && !over && halts === before) {
+      if (!mine.back) return begin(key, { ...mine, back: true }, run)
+      cut.add(key)
+      changed()
+    }
     if (!now || waits.get(key)?.quiet != null) return true
     // What answers an agent is a reading. Without one, and with no failure that says when to try, trying at once would never end.
     const moved = now.last?.at !== mine.last || (now.retry ?? null) !== mine.retry
@@ -149,14 +158,16 @@ export function watch({ inSight, look, read, changed = () => {} }) {
     // One that is itself the second leaves no third: signals that never stop would make it read without end.
     const mine = { reading: true, second: signal && owed.has(key), again: false, last: one.last?.at, retry: one.retry ?? null }
     if (!going.has(key)) owed.delete(key)
-    return begin(key, mine, () => read(one, signal))
+    return begin(key, mine, () => read(sight(key) ?? one, signal))
   }
 
-  async function settle(of) {
+  /** `must`: also if the last reading is recent, as when a later one failed. The end of its wait is still waited for. */
+  async function settle(of, must = false) {
     const key = of ?? sight()?.key
     notSoon(key)
     notLater(key)
     if (over) return
+    if (must) wait(key, { must })
     await look()
     const one = sight(of)
     if (over || !one?.context || waits.get(one.key)?.quiet != null) return // another place is a signal of its own
@@ -167,10 +178,10 @@ export function watch({ inSight, look, read, changed = () => {} }) {
     }
     const read = one.last ? Date.parse(one.last.at) : 0, retry = Date.parse(one.retry ?? '') || 0
     if (one.last && isAfter(one.last, stopped.get(one.key))) stopped.delete(one.key) // it was read since, by whatever panel
-    const now = Date.now(), must = owed.has(one.key) || due(one.last, now)
-    if (!must && !stopped.has(one.key)) return
+    const now = Date.now(), needs = owed.has(one.key) || waits.get(one.key)?.must || due(one.last, now)
+    if (!needs && !stopped.has(one.key)) return
     // An agent stops just when something changed: its signal is not lost, and waits until the reading is no longer recent.
-    const until = Math.max(retry, must ? 0 : read + RECENT_MS + 1)
+    const until = Math.max(retry, needs ? 0 : read + RECENT_MS + 1)
     if (until <= now) return ask(true, one.key)
     notLater(one.key)
     wait(one.key, { again: until === retry ? one.retry : null, later: setTimeout(settle, until - now, one.key) })
@@ -200,11 +211,14 @@ export function watch({ inSight, look, read, changed = () => {} }) {
     reading: (key) => going.has(key),
     /** Whether an agent of that work stopped, and no reading has answered it. */
     asked: (key) => stopped.has(key) || owed.has(key),
+    /** Whether it was interrupted, and once more when it was tried again. */
+    cut: (key) => cut.has(key),
     later: (key = sight()?.key) => waits.get(key)?.again ?? null,
     /** Another place is in sight: what waits is of the one before. */
     leave,
     /** The list is left, or the person stopped it: what waits is given up, and what did not begin does not. */
     halt() {
+      halts += 1
       leave()
       inLine.drop()
     },

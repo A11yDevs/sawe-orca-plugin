@@ -47,10 +47,10 @@ export function coverage(works, now = Date.now()) {
   return { all: works.length, now: read.length, old: of('old').length, unread: of('unread').length, part: read.filter((one) => !one.last.whole).length }
 }
 
-/** Only if all of them were read, whole and now, and each one ended with nothing left. */
+/** Only if all of them were read, whole and now, and each one ended with nothing left. What the answer does not say is not nothing. */
 export function isNothing(works, now = Date.now()) {
   const { all, now: read, part } = coverage(works, now)
-  return all > 0 && read === all && !part && works.every(({ brief: told }) => told.kind === 'terminal' && told.decisions?.length === 0 && told.operations === 0 && !told.issue)
+  return all > 0 && read === all && !part && works.every(({ brief: told }) => told.kind === 'terminal' && told.impediments === 0 && told.decisions?.length === 0 && told.operations === 0 && !told.issue)
 }
 
 /** What opening the list reads: those that were never read, and then the old ones, and those of which an agent stopped. */

@@ -58,7 +58,7 @@ let pending = 0 // of all of them
 /** `lasts`: how long the page waits for each context, in the time of the test. */
 export function panel(orca, { lasts = 0, changed = () => {} } = {}) {
   const closing = new AbortController()
-  let view = null, closed = false, list = null, round = null // with a list, no workspace is in sight
+  let view = null, closed = false, list = null, round = { over: false } // with a list, no workspace is in sight
   const mine = { shown: [], request: null }
   const request = async (name, input) => {
     pending += 1
@@ -88,7 +88,7 @@ export function panel(orca, { lasts = 0, changed = () => {} } = {}) {
     const one = key !== undefined && list.works.find((other) => keyOfWork(other) === key)
     return one ? { key, context: one.context, last: one.last, retry: one.retry, view: ofList(one) } : null
   }
-  const halt = () => { if (round) round.over = true; watching.halt() }
+  const halt = () => { round.over = true; round = { over: false }; watching.halt() }
   const look = async () => {
     if (list) {
       const next = await request('followed', {})
@@ -102,9 +102,15 @@ export function panel(orca, { lasts = 0, changed = () => {} } = {}) {
     inSight, look,
     read: async ({ view: of }, signal) => {
       const mineOf = list && round
-      const found = await situation(of, turns.asker(of, signal, mineOf ? () => mineOf.over : undefined), { brief: Boolean(list) }).catch((error) => ({ id: error.message }))
+      const query = turns.asker(of, signal, mineOf ? () => mineOf.over : undefined)
+      let cut = false
+      const found = await situation(of, async (...given) => {
+        const answer = await query(...given)
+        cut ||= answer.kind === 'stale'
+        return answer
+      }, { brief: Boolean(list) }).catch((error) => ({ id: error.message }))
       if (!closed) mine.shown.push(found)
-      return look
+      return Object.assign(() => look(), { cut: cut && Boolean(list) })
     } })
   const heard = async (name, value) => {
     if (closed) return
@@ -140,7 +146,7 @@ export function panel(orca, { lasts = 0, changed = () => {} } = {}) {
       await look()
       round = { over: false }
       const works = press ? all(list.works) : toRead(list.works, (one) => watching.asked(keyOfWork(one)))
-      await Promise.all(works.map((one) => (press ? watching.ask(false, keyOfWork(one)) : watching.settle(keyOfWork(one)))))
+      await Promise.all(works.map((one) => (press ? watching.ask(false, keyOfWork(one)) : watching.settle(keyOfWork(one), one.wrong !== null))))
     },
     /** Back to the workspace. */
     async leaveList() {

@@ -337,6 +337,20 @@ try {
     await page.close()
   }
 
+  { // R13-01: what another panel interrupts is tried once more, and then the item and the status say it, until it is read
+    const page = await opened()
+    await page.evaluate(() => { world.follows({}, {}); world.gone = ['f1']; world.asked = [] })
+    await page.click('#to-list')
+    await ready(page, /terminada\. 1 trabalho foi interrompido por outro painel\./)
+    assert.equal(await page.evaluate(() => world.asked.filter((one) => one === 'whoami').length), 3)
+    assert.match(await page.locator('#works > li', { hasText: 'A/B#1' }).innerText(), /Ainda não lido[^]*interrompida duas vezes/)
+    await page.evaluate(() => { world.gone = [] })
+    await page.click('#read-all')
+    await ready(page, /terminada\.$/)
+    assert.doesNotMatch(await text(page, 'works'), /interrompida/)
+    await page.close()
+  }
+
   { // Taken away from the list itself, by the keyboard: the focus goes to the next one
     const page = await opened()
     await page.evaluate(() => world.follows({ at: 10 }, { at: 10 }))
