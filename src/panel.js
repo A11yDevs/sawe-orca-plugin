@@ -14,7 +14,7 @@ const el = (tag, props = {}, ...children) => {
 // Where the person is: `workspace`, `list`, or one `work` of it. Each visit is another object, and what was asked for in one is not for the next.
 let place = { mode: 'workspace' }
 let view = null, looking = false, wanted = null // `wanted`: what takes the focus once it is in sight
-let shown = null // when what is in sight was read
+let shown = null // the reading that is in sight, which may be newer than the one that the worker keeps: `{ at, answer }`
 let offered = null // the options in sight, which have the name of the workspace too
 const plans = new Map() // what was asked to be foreseen in each place, while the panel is open
 let drawnPlan = '' // what is in sight of it
@@ -56,7 +56,7 @@ function busy() {
 function ages() {
   if (isList()) return drawWorks()
   drawPlan()
-  const told = shown && age(shown), retry = view?.retry && Date.parse(view.retry) > Date.now() ? view.retry : null
+  const told = shown && age(shown.at), retry = view?.retry && Date.parse(view.retry) > Date.now() ? view.retry : null
   at('when').textContent = told ? told.text : 'Ainda não lido'
   at('when').className = told?.old ? 'old' : ''
   at('retry').hidden = !retry
@@ -66,7 +66,7 @@ function ages() {
 /** Apart from what there is: its own section, which another reading does not draw again. Only the words change, and the focus stays. */
 function drawPlan() {
   const is = view?.context && view.last, one = is ? plans.get(keyOf(view)) : undefined
-  const items = is ? foreseen(one, view.last) : [], told = JSON.stringify(items)
+  const items = is ? foreseen(one, shown) : [], told = JSON.stringify(items)
   at('foreseen').hidden = !is
   at('close-plan').hidden = !one
   at('plan').textContent = one ? 'Ler o plano de novo (faz uma consulta)' : 'Ver o plano (faz uma consulta)'
@@ -196,7 +196,7 @@ function focus() {
 
 /** What is kept of this place, or nothing. */
 function present() {
-  shown = view.last?.at ?? null
+  shown = view.last ?? null
   recognize(view.last?.answer.result)
   show(saved(view))
   ages()
@@ -291,7 +291,7 @@ async function read({ key, view: mine }, signal) {
       return say(Date.parse(view.retry ?? '') > Date.now() ? 'A consulta falhou em outro painel.' : INTERRUPTED)
     }
     offered = found.id === 'E-05' ? found : null
-    shown = (found.result ? found.at : view.last?.at) ?? null
+    shown = found.result ? { at: found.at, answer: { result: found.result } } : view.last ?? null
     if (found.result) recognize(found.result)
     show(blocks(found, view))
     ages()

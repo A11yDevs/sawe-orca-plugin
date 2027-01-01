@@ -18,6 +18,11 @@ await new Promise((resolve) => server.once('listening', resolve))
 const answers = Object.fromEntries(['pending', 'findings', 'orca-unread', 'status', 'operation', 'superseded', 'partly-read', 'diagnose', 'describe', 'documents', 'plan', 'documents-plan', 'plan-not-enabled'].map((name) => [
   name, JSON.parse(readFileSync(new URL(`./answers/${name}.json`, import.meta.url), 'utf8'))]))
 
+// Without one source, and already at another revision; and without GitHub, which knows none.
+answers['orca-unread-later'] = structuredClone(answers['orca-unread'])
+answers['orca-unread-later'].result.snapshot.head = 'd'.repeat(40)
+answers['github-unread'] = JSON.parse(readFileSync(new URL('./answers/github-unread.json', import.meta.url), 'utf8'))
+
 for (const one of answers.diagnose.result.checks) delete one.present // as SAWE 1.4.0 answers, with a journal of which nothing is said
 
 /** In the page: an Orca whose worker answers what the test says. `window.held` keeps the queries that were not let go. */
@@ -87,7 +92,10 @@ function orca({ answers, colors }) {
       if (read === 'context') found.stages = 'yes'
       if (world.holdPlan && read === 'plan') await new Promise((resolve) => world.held.push(resolve))
       if (world.hold && read === 'context') await new Promise((resolve) => world.held.push(resolve))
-      if (read === 'context' && found.answer.status === 'ok' && context === contextOf()) world.last = { at: found.at, answer: found.answer, whole: true }
+      if (read === 'context' && found.answer.status === 'ok' && context === contextOf()) { // as the worker keeps it
+        const { kept } = await import('/flow.js')
+        world.last = kept(world.last, found.at, found.answer.result)
+      }
       return found
     },
   }
@@ -169,6 +177,25 @@ try {
       if (pictures) await page.screenshot({ path: join(pictures, `fluxo-${name}-${theme}.png`), fullPage: true })
       await page.close()
     }
+  }
+
+  for (const [context, why] of [['orca-unread-later', /outra leitura: a revisão é outra \(head\)[^]*o trabalho foi lido de novo depois dele/], ['github-unread', /outra leitura: a leitura que está à vista não sabe a revisão[^]*o trabalho foi lido de novo depois dele/]]) {
+    // D-P4-8: the plan is told apart from the reading in sight, and not from the whole one that the worker keeps
+    const page = await opened()
+    await page.click('#plan')
+    await ready(page, /Plano lido/)
+    assert.doesNotMatch(await text(page, 'foreseen'), /outra leitura/)
+    const whole = await page.evaluate(() => world.last.at)
+    await page.evaluate((context) => { world.context = context }, context)
+    await page.click('#refresh')
+    await page.waitForFunction(() => /outra leitura/.test(document.getElementById('foreseen').innerText))
+    assert.match(await text(page, 'foreseen'), why)
+    assert.equal(await page.evaluate(() => world.last.at), whole)
+    await page.click('#plan') // and one that is read after it is still of another revision than the one in sight
+    await ready(page, /Plano lido/)
+    assert.match(await text(page, 'foreseen'), /outra leitura/)
+    assert.doesNotMatch(await text(page, 'foreseen'), /lido de novo depois dele/)
+    await page.close()
   }
 
   { // P4-04, P4-13: only a click asks for a plan, by the keyboard; it is closed, and the focus goes back. What is read later marks it, and another work never has it

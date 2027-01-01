@@ -547,7 +547,10 @@ function flow(result, support, at) {
   if (stages === null) {
     const missing = [...unread(result).map(([one, { status }]) => `Fonte ${source(one)}: ${code(status)}`),
       ...(now.next == null && now.why ? [code(now.why)] : []), ...(result.snapshot?.known === false ? ['não se sabe a revisão atual do trabalho'] : [])]
-    return none('Falta uma leitura para dizer as etapas', ...(missing.length ? missing.map((one) => `O que falta: ${one}`) : ['A resposta não diz qual']))
+    // SAWE also leaves out of a reading what it does not need, and the answer does not say which of the two it was.
+    const maybe = Object.entries(result.sources ?? {}).filter(([, one]) => one.status === 'not_consulted').map(([one, { status, why }]) => `Fonte ${source(one)}: ${code(status)}${why ? `, ${code(why)}` : ''}`)
+    const told = [...missing.map((one) => `O que falta: ${one}`), ...maybe.map((one) => `O que pode faltar: ${one}`)]
+    return none('Falta uma leitura para dizer as etapas', ...(told.length ? told : ['A resposta não diz qual']))
   }
   const read = [...(at ? [`Leitura das ${time(at)}`] : []), revision(result.snapshot)].join('. ')
   const path = stages.path === null ? ['Este domínio, ou este perfil, não declara uma ordem de relatos'] : stages.path.length ? stages.path.map(({ stage, report, missing }) => ({
@@ -568,8 +571,10 @@ const same = (a, b) => a === b || (a !== null && b !== null && typeof a === 'obj
 /** Why a plan and the context in sight are not of one moment. They are two readings, and nothing of one is told of the other. */
 function apartFrom({ at, plan }, last) {
   const now = last?.answer.result.snapshot ?? {}, then = plan.snapshot ?? {}
-  const other = Object.keys(then).filter((one) => Object.hasOwn(now, one) && !same(then[one], now[one]))
-  return [...other.map((one) => `a revisão é outra (${one})`), ...(last && Date.parse(last.at) > Date.parse(at) ? ['o trabalho foi lido de novo depois dele'] : [])]
+  // Of a revision that the reading does not know, nobody can say that it is another one.
+  const lost = now.known === false && then.known !== false
+  const other = lost ? [] : Object.keys(then).filter((one) => Object.hasOwn(now, one) && !same(then[one], now[one]))
+  return [...(lost ? ['a leitura que está à vista não sabe a revisão'] : []), ...other.map((one) => `a revisão é outra (${one})`), ...(last && Date.parse(last.at) > Date.parse(at) ? ['o trabalho foi lido de novo depois dele'] : [])]
 }
 
 const SETUP = 'Em um perfil de software de uma instalação existente, sawe-setup --planning acrescenta o que falta. Em outro caso, quem decide é a configuração do perfil'

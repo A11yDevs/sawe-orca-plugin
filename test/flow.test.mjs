@@ -69,7 +69,11 @@ test('P4-02: each case of the stages has its own phrase, and an empty list says 
   for (const wrong of [[], 'x', {}, { path: {}, actions: [] }, { path: null, actions: null }, { path: [null], actions: [] }, { path: [], actions: [{ action: 'a', unmet: null, because: [] }] }]) {
     assert.match(changed('findings', () => wrong), /^# Fluxo do trabalho\nAs etapas vieram fora da forma/, JSON.stringify(wrong))
   }
-  assert.match(changed('findings', (_, result) => { result.now.stages = null; result.snapshot = { known: true }; return null }), /A resposta não diz qual/)
+  assert.match(changed('findings', (_, result) => { result.now.stages = null; result.snapshot = { known: true }; result.sources = {}; return null }), /A resposta não diz qual/)
+  // There are reports, and nobody judged them: the source is told, as what may be missing.
+  const unjudged = changed('findings', (_, result) => { result.now.stages = null; result.sources.acp_validator = { status: 'not_consulted', why: 'unavailable' }; return null })
+  assert.match(unjudged, /Falta uma leitura para dizer as etapas\n[^]*O que pode faltar: Fonte validador dos pareceres: não consultado \(not_consulted\), não lida/)
+  assert.doesNotMatch(unjudged, /não diz qual/)
 })
 
 test('P4-02: a class that is not known leaves one stage unsaid, and the work did not end', () => {
@@ -184,6 +188,10 @@ test('P4-05: a plan of another revision, or older than the context, is told as o
       assert.match(told({ at, answer: other }), new RegExp(`outra leitura: a revisão é outra \\(${field}\\)`))
     }
   }
+  const lost = structuredClone(answer)
+  lost.result.snapshot = { known: false, head: null, base: null }
+  assert.match(told({ at, answer: lost }), /outra leitura: a leitura que está à vista não sabe a revisão\. /)
+  assert.doesNotMatch(told({ at, answer: lost }), /a revisão é outra/)
   const less = structuredClone(answer) // a field that only one of them has says nothing
   delete less.result.snapshot.head
   assert.doesNotMatch(told({ at, answer: less }), /outra leitura/)
