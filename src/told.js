@@ -571,7 +571,7 @@ function link(url, what, others = false) {
 
 /** The work in short. What did not pass is a list, and only the state of all the required ones says whether they passed. */
 function summary(result) {
-  const { work: told, now = {}, snapshot = {} } = result, items = []
+  const { work: told } = result, now = result.now ?? {}, snapshot = result.snapshot ?? {}, items = []
   for (const [one, name] of told ? [['issue', 'Issue'], ['pr', 'PR']] : []) {
     const given = told[one]
     items.push(given ? { text: `${name} #${given.number}: ${isNone(given.state) ? 'estado não informado' : word('state', given.state)}${given.draft === true ? ', rascunho' : ''}`, list: [link(given.url, one === 'pr' ? 'da PR' : 'da issue')] } : `${name}: não informada`)
@@ -617,7 +617,7 @@ function records(result) {
         isNone(one.about) || typeof one.about === 'string' ? said('Revisão', one.about, short) : revision(one.about),
         said('Vale na revisão atual', one.current, yes), said('Publicada em', one.published_at, moment), said('O que declara', one.declares, by('verdict')),
         said('Sucedida por', one.succeeded_by), ...(one.responds_to ? [said('Responde a', one.responds_to)] : []), ...(one.supersedes ? [said('Substitui', one.supersedes)] : []),
-        ...(one.considers ? [said('Considera', one.considers)] : []), ...(isNone(one.unverified) ? [] : ['O validador não a verificou']),
+        ...(one.considers ? [said('Considera', one.considers)] : []), ...(one.unverified === true ? ['O validador não a verificou'] : []),
         ...(isNone(one.unsustained) ? [] : [said('A publicação não a sustenta', one.unsustained, code)]),
         ...(url ? [link(url, 'da publicação')] : ['O painel não tem um endereço para abrir esta publicação']),
         copied(one.ref) ? { copy: { label: 'Referência da publicação', text: one.ref } } : 'Referência da publicação: não pode ser copiada'] ) }
@@ -793,14 +793,17 @@ function operations(given, none, view, apart) {
       ...(one.observed_now ? [`agora: ${one.observed_now.liveness ? code(one.observed_now.liveness) : code(one.observed_now.answer)}`] : []),
       ...(one.superseded_by ? [`superada por ${one.superseded_by}`] : []),
     ].join('; '),
-    detail: detail(`detail ${one.id}`, `Detalhes de ${one.id}`, [...operation(one), ...superseding(one), ...sinceThen(one), asking(one.id, view)]),
+    detail: detail(`detail ${one.id}`, `Detalhes de ${one.id}`, [...operation(one), ...superseding(one), ...sinceThen(one), ...asking(one.id, view)]),
     operation: one.id,
   }))
   if (out) items.push({ text: `${out === 1 ? 'Mais 1 terminada, que' : `Mais ${out} terminadas, que`} a resposta deixou de fora por tamanho`, list: Array.isArray(apart) ? apart.map((id) => ({ absent: String(id) })) : [] })
   return block(`Operações (${given.items.length + (Number(out) || 0)})`, items.length ? items : ['Nenhuma operação registrada para este trabalho'])
 }
 
-const asking = (id, view) => offered('Comando desta operação', copied(id) && command('workflow.operation@1', id, { profile: view.association?.profile, folders: view.folders }))
+function asking(id, view) {
+  const text = copied(id) && command('workflow.operation@1', id, { profile: view.association?.profile, folders: view.folders })
+  return [...(text ? [ONLY_READS] : []), offered('Comando desta operação', text)]
+}
 /** Asked, launched and observed side by side. */
 const beside = (label, { requested, launched, observed } = {}) => `${label}: ${[said('pedido', requested), said('lançado', launched), said('observado', observed)].join('; ')}`
 /** What is recorded of an operation. Each dimension has its own line, and none of them says anything of another. */
@@ -852,7 +855,7 @@ export function leftOut(found, id, view) {
     acts_as: { expected: asked.profiles, observed: session.profiles, status: seen ? seen.compatibility?.status : 'not_observed' },
     recorded: { worker: of('worker'), claimed: seen?.worker?.claimed, delivery: of('delivery'), objective: of('objective'), compliance: of('compliance') } }
   return { items: block('', [`O que o journal gravou, lido às ${time(found.at)}`, ...operation(one), 'Superação: não lida aqui', 'Publicações depois do início: não lidas aqui', 'Observado agora: não lido aqui',
-    { text: 'Eventos', list: events(found).slice(1) }, asking(id, view)]).items }
+    { text: 'Eventos', list: events(found).slice(1) }, ...asking(id, view)]).items }
 }
 
 function unknown(result) {
