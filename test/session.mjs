@@ -54,14 +54,21 @@ export const clock = {
 const open = [] // the panels of this test
 let pending = 0 // of all of them
 
-export function panel(orca) {
+/** `lasts`: how long the page waits for each context, in the time of the test. */
+export function panel(orca, { lasts = 0 } = {}) {
   const closing = new AbortController()
   let view = null, closed = false
   const mine = { shown: [], request: null }
   const request = async (name, input) => {
     pending += 1
     try {
-      return structuredClone(await orca[name](structuredClone(input), { signal: closing.signal }))
+      const found = structuredClone(await orca[name](structuredClone(input), { signal: closing.signal }))
+      if (lasts && input.read === 'context') {
+        pending -= 1 // only the clock is waited for
+        await new Promise((resolve) => setTimeout(resolve, lasts))
+        pending += 1
+      }
+      return found
     } finally {
       pending -= 1
     }
@@ -83,7 +90,7 @@ export function panel(orca) {
   const heard = (name, value) => {
     if (closed) return
     if (name === 'free') turns.free()
-    else if (value.epoch !== view?.epoch || value.context === view.context) watching.signal()
+    else if (value.epoch !== view?.epoch || value.context === view.context) watching.signal(true)
   }
   const before = orca.heard
   orca.heard = (...told) => { before?.(...told); heard(...told) }

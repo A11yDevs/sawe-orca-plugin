@@ -237,7 +237,7 @@ async function read({ key, view: mine }, signal) {
     take(next)
     if (!found) {
       present()
-      return say(signal ? 'Leitura guardada.' : INTERRUPTED)
+      return say(Date.parse(view.retry ?? '') > Date.now() ? 'A consulta falhou em outro painel.' : INTERRUPTED)
     }
     offered = found.id === 'E-05' ? found : null
     shown = (found.result ? found.at : view.last?.at) ?? null
@@ -317,7 +317,7 @@ for (const [form, field, to] of [['choose-profile', 'new-profile', (value) => [v
 orca.on('workspace.changed', look)
 orca.settings.onDidChange(look)
 // An agent of this work stopped. From another worker, nobody can tell yet of which work: looking tells.
-orca.plugin.on?.('signal', ({ epoch, context }) => view && (epoch !== view.epoch || context === view.context) && watching.signal())
+orca.plugin.on?.('signal', ({ epoch, context }) => view && (epoch !== view.epoch || context === view.context) && watching.signal(true))
 setInterval(ages, 15_000)
 window.addEventListener('pagehide', watching.stop)
 

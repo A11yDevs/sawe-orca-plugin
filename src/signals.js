@@ -1,5 +1,5 @@
 // When the panel asks: after a signal, and never in an interval. It knows neither the page nor Orca, and lives in the page: closed, it asks nothing.
-import { due } from './flow.js'
+import { due, RECENT_MS } from './flow.js'
 
 export const MOST = Object.freeze({ quietMs: 2000, signalsMs: 10_000, queries: 2 })
 
@@ -67,6 +67,7 @@ export function line(most, first = () => false) {
 export function watch({ inSight, look, read, changed = () => {} }) {
   const going = new Map() // what is being read, by its key
   const owed = new Set() // a signal came while it was being read: it is read once more, however new the last reading is
+  const stopped = new Map() // when an agent stopped, by the key of its work, until a reading that began later
   const inLine = line(MOST.queries, (key) => key === inSight()?.key)
   let quiet = null, first = null, later = null, again = null, over = false // `again`: when the signal that waits will be attended to
 
@@ -90,7 +91,7 @@ export function watch({ inSight, look, read, changed = () => {} }) {
       changed()
     }
     await after?.()
-    if (mine.again && inSight()?.key === key && quiet === null) await settle()
+    if ((mine.again || stopped.has(key)) && inSight()?.key === key && quiet === null) await settle()
     return true
   }
 
@@ -99,7 +100,10 @@ export function watch({ inSight, look, read, changed = () => {} }) {
     const one = inSight(), { key } = one
     // One that is itself the second leaves no third: signals that never stop would make it read without end.
     const mine = { reading: true, second: signal && owed.has(key), again: false }
-    if (!going.has(key)) owed.delete(key)
+    if (!going.has(key)) {
+      owed.delete(key)
+      stopped.delete(key)
+    }
     return begin(key, mine, () => read(one, signal))
   }
 
@@ -111,17 +115,21 @@ export function watch({ inSight, look, read, changed = () => {} }) {
     await look()
     const one = inSight()
     if (over || quiet !== null || !one?.context) return // another place is a signal of its own
-    const now = going.get(one.key)
-    if (now) {
-      now.again ||= !now.reading // an operation that was opened meanwhile does not answer the signal: it is looked at after
+    const under = going.get(one.key)
+    if (under) {
+      under.again ||= !under.reading // an operation that was opened meanwhile does not answer the signal: it is looked at after
       return
     }
-    if (!owed.has(one.key) && !due(one.last)) return
-    const wait = Date.parse(one.retry ?? '') - Date.now()
-    if (!(wait > 0)) return ask(true)
+    const read = one.last ? Date.parse(one.last.at) : 0, retry = Date.parse(one.retry ?? '') || 0
+    if (stopped.get(one.key) < read) stopped.delete(one.key) // another panel has read it since
+    const now = Date.now(), must = owed.has(one.key) || due(one.last, now)
+    if (!must && !stopped.has(one.key)) return
+    // An agent stops just when something changed: its signal is not lost, and waits until the reading is no longer recent.
+    const until = Math.max(retry, must ? 0 : read + RECENT_MS + 1)
+    if (until <= now) return ask(true)
     notLater()
-    again = one.retry
-    later = setTimeout(settle, wait)
+    again = until === retry ? one.retry : null
+    later = setTimeout(settle, until - now)
     changed()
   }
 
@@ -129,11 +137,12 @@ export function watch({ inSight, look, read, changed = () => {} }) {
     ask,
     /** What the person asks for apart, in the place in sight: an operation, the diagnosis. */
     hold: (run) => begin(inSight().key, { reading: false, second: false, again: false }, run),
-    /** Something may have changed in what is in sight. Signals in a row are one. */
-    signal() {
+    /** Something may have changed in what is in sight. Signals in a row are one. `agent`: one of its agents stopped, and that is not lost. */
+    signal(agent = false) {
       if (over) return
-      const mine = going.get(inSight()?.key)
+      const key = inSight()?.key, mine = going.get(key)
       if (mine && !mine.second) mine.again = true
+      if (agent && !(mine?.reading && mine.again)) stopped.set(key, Date.now())
       first ??= Date.now()
       clearTimeout(quiet)
       quiet = setTimeout(settle, Math.max(0, Math.min(MOST.quietMs, first + MOST.signalsMs - Date.now())))

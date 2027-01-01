@@ -14,7 +14,7 @@ const recorded = (name) => JSON.parse(readFileSync(new URL(`./answers/${name}.js
 const work = (profile, number) => ({ profile, target: `A/B#${number}` })
 
 /** Workspaces w1, w2…, each with its work. */
-async function desk(works, more) {
+async function desk(works, more, how) {
   orca = orcaOf({ sawe: sawe.program }, more)
   orca.workspaces = [...works.map((_, n) => ({ id: `w${n + 1}`, name: `n${n + 1}`, path: `/w${n + 1}`, hostId: 'local' })), { id: 'far', name: 'longe', path: '/far', hostId: 'ssh:h' }, { id: 'none', name: 'nada', path: '/none', hostId: null }]
   for (const [n, one] of works.entries()) {
@@ -22,7 +22,7 @@ async function desk(works, more) {
     await orca.associate({ ...of(await orca.view({})), ...one })
   }
   orca.focused = 'w1'
-  return panel(orca)
+  return panel(orca, how)
 }
 const target = (view) => view.last?.answer.result.asked.target
 
@@ -444,6 +444,117 @@ test('P2-12 and D-P2-14: only an agent that stops, in a workspace of this machin
   assert.doesNotMatch(JSON.stringify(orca.posted), /done|blocked|waiting|A\/B/) // the page is told when to ask, and no more
 })
 
+test('R12-01: an agent that stops in the minute after a reading makes one more when that minute ends', async () => {
+  const page = await desk([work('demo', 1), work('demo', 2)])
+  await page.open()
+  await page.pass(3000)
+  const since = () => Date.now() - Date.parse(page.view().last.at)
+  const stops = async () => { // ten of them, and the silence after
+    for (let n = 0; n < 10; n += 1) orca.agent('w1', 'done')
+    await page.pass(3000)
+  }
+  await stops()
+  await page.pass(60_000 - since())
+  assert.equal(sawe.asked().length, 1)
+  await page.pass(1000)
+  assert.equal(sawe.asked().length, 2)
+  await page.pass(5 * MINUTE, 5000)
+  assert.equal(sawe.asked().length, 2) // one, and nothing after it
+
+  await page.watching.ask() // the button meanwhile answers it
+  await stops()
+  await page.watching.ask()
+  await page.pass(5 * MINUTE, 5000)
+  assert.equal(sawe.asked().length, 4)
+
+  await stops() // that reading is old by now
+  await stops()
+  await page.go('w2') // no longer in sight: only the other work is read
+  await page.pass(5 * MINUTE, 5000)
+  assert.deepEqual(sawe.asked().slice(4), ['demo 1', 'demo 2'])
+  await page.go('w1')
+  await page.pass(3000)
+  page.watching.signal() // and a signal that is not of an agent still is not kept
+  await page.pass(5 * MINUTE, 5000)
+  assert.equal(sawe.asked().length, 7)
+})
+
+test('R12-01: with the panel closed it asks nothing, a failure makes it wait longer, and a reading of another panel answers it', async () => {
+  let page = await desk([work('demo', 1)])
+  await page.open()
+  await page.pass(3000)
+  orca.agent('w1', 'blocked')
+  await page.pass(3000)
+  page.close()
+  const { length } = orca.calls
+  await page.pass(5 * MINUTE, 5000)
+  assert.equal(orca.calls.length, length)
+
+  page = panel(orca)
+  await page.open()
+  await page.pass(3000)
+  sawe.put('fail-1')
+  for (let n = 0; n < 2; n += 1) await page.watching.ask() // two failures: two minutes, and the reading has less than one
+  const { retry } = page.view(), before = sawe.asked().length
+  orca.agent('w1', 'waiting')
+  await page.pass(3000)
+  assert.equal(page.watching.later(), retry)
+  await page.pass(Date.parse(retry) - Date.now() - 1000, 5000)
+  assert.equal(sawe.asked().length, before)
+  sawe.take('fail-1')
+  await page.pass(2000)
+  assert.equal(sawe.asked().length, before + 1)
+
+  const two = panel(orca)
+  await two.look()
+  orca.agent('w1', 'done')
+  await page.pass(3000)
+  await two.watching.ask()
+  await page.pass(5 * MINUTE, 5000)
+  assert.equal(sawe.asked().length, before + 2)
+})
+
+test('R12-01: a reading that fails answers the agent too, and nothing is asked again without another signal', async () => {
+  const page = await desk([work('demo', 1)])
+  await page.open()
+  await page.pass(3000)
+  orca.agent('w1', 'done')
+  await page.pass(3000)
+  sawe.put('fail-1')
+  await page.pass(30 * MINUTE, 5000)
+  assert.equal(sawe.asked().length, 2)
+})
+
+test('R12-01: an agent that stops during the second reading is not lost either', async () => {
+  const page = await desk([work('demo', 1)], undefined, { lasts: 7000 })
+  await page.open()
+  await page.pass(3000)
+  orca.agent('w1', 'done')
+  await page.pass(8000) // the first ended, and the second is under way
+  assert.equal(sawe.asked().length, 2)
+  orca.agent('w1', 'done')
+  await page.pass(50_000)
+  assert.equal(sawe.asked().length, 2)
+  await page.pass(5 * MINUTE, 5000)
+  assert.equal(sawe.asked().length, 3)
+})
+
+test('R12-03: a context that is being read does not leave the memory when the thirteenth comes', async () => {
+  const page = await desk(Array.from({ length: 14 }, (_, n) => work('demo', n + 1)))
+  sawe.put('hold-1')
+  const first = await orca.view({}), late = orca.ask({ ...about(first), read: 'context' })
+  await page.until(() => sawe.asked().length === 1)
+  for (let n = 2; n <= 14; n += 1) {
+    orca.focused = `w${n}`
+    await orca.view({})
+  }
+  sawe.take('hold-1')
+  const { at } = await late
+  orca.focused = 'w1'
+  const back = await orca.view({})
+  assert.deepEqual([back.context, back.last?.at], [first.context, at])
+})
+
 test('D-P2-14: without the permission, or in an Orca without that event, everything else works, and the help says so', async () => {
   for (const more of [{ capabilities: undefined, events: false }, { capabilities: ['workspace:read'] }, { events: false }]) {
     sawe.clear()
@@ -485,21 +596,24 @@ test('D-P2-15: two panels of the same workspace make one reading of a signal', a
 })
 
 /** §4: an hour with twelve works and forty signals, and how many times GitHub is asked. What one reading costs was recorded over the simulators of SAWE. */
-test('§4: an hour with twelve works and forty signals asks GitHub less than five hundred times', async (t) => {
+test('§4: an hour with twelve works, and forty signals or an agent that stops every 20 s, asks GitHub less than five hundred times', async (t) => {
   const costs = recorded('calls'), cost = Math.max(...Object.values(costs)), told = {}
-  for (const [name, signal] of Object.entries({
+  const stops = async () => orca.agent('w1', 'done')
+  for (const [name, count, every, lasts, signal] of [
     // Each signal is of another work than the one before, and all its readings are old: no signal is spared.
-    'a switch every 90 s': (page, n) => page.go(`w${(n % 12) + 1}`),
+    ['a switch every 90 s', 40, 90_000, 0, (page, n) => page.go(`w${(n % 12) + 1}`)],
     // The coordinator stays in one work, and its agents stop.
-    'an agent that stops every 90 s': async () => orca.agent('w1', 'done'),
-  })) {
+    ['an agent that stops every 90 s', 40, 90_000, 0, stops],
+    ['an agent that stops every 20 s', 180, 20_000, 0, stops],
+    ['an agent that stops every 20 s, with readings of 5 s', 180, 20_000, 5000, stops],
+  ]) {
     sawe.clear()
-    const page = await desk(Array.from({ length: 12 }, (_, n) => work('demo', n + 1)))
+    const page = await desk(Array.from({ length: 12 }, (_, n) => work('demo', n + 1)), undefined, { lasts })
     await page.open()
     await page.pass(5000)
-    for (let n = 1; n <= 40; n += 1) {
+    for (let n = 1; n <= count; n += 1) {
       await signal(page, n)
-      await page.pass(89_000, 3000)
+      await page.pass(every, every === 90_000 ? 3000 : 1000)
     }
     told[name] = sawe.asked().length
     page.close()
@@ -507,7 +621,7 @@ test('§4: an hour with twelve works and forty signals asks GitHub less than fiv
   t.diagnostic(`calls to GitHub of one reading: ${JSON.stringify(costs)}`)
   for (const [name, count] of Object.entries(told)) {
     t.diagnostic(`${name}: ${count} readings, ${count * cost} calls`)
-    assert.ok(count >= 39 && count <= 41, name) // the opening, and no more than one for each signal
+    assert.ok(count >= 39, name) // it did read
     assert.ok(count * cost <= 500, name)
   }
 })

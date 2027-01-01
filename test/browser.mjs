@@ -263,6 +263,20 @@ try {
     await page.close()
   }
 
+  { // R12-02: a reading of a signal that another panel gave up, or that it failed just before, says so, with nothing kept
+    const page = await opened()
+    for (const [kind, retry, words] of [['stale', 0, 'A consulta foi interrompida'], ['later', 60_000, 'A consulta falhou em outro painel']]) {
+      await page.evaluate(([kind]) => world.another({ last: null, answer: { whoami: { kind } }, retry: null }), [kind])
+      if (retry) await page.evaluate((retry) => {
+        const { request } = orca.plugin
+        orca.plugin.request = async (name, input) => { const found = await request(name, input); if (name === 'ask') world.retry = new Date(Date.now() + retry).toISOString(); return found }
+      }, retry)
+      await page.waitForFunction((words) => document.getElementById('status').textContent.startsWith(words), words)
+      assert.equal(await text(page, 'when'), 'Ainda não lido')
+    }
+    await page.close()
+  }
+
   { // The help says which signals there are
     const page = await opened()
     await page.click('summary')
