@@ -200,12 +200,13 @@ class Accept(Case):
 
     def test_the_document_has_the_whole_script(self):
         script = accept.steps()
-        self.assertEqual([one["name"] for one in script], [*(f"I{n}" for n in range(1, 5)), *(f"N{n}" for n in range(1, 6)), *(str(n) for n in range(1, 14))])
+        self.assertEqual([one["name"] for one in script], [*(f"I{n}" for n in range(1, 5)), *(f"N{n}" for n in range(1, 6)), *(str(n) for n in range(1, 13)),
+                                                          *(f"P{n}" for n in range(1, 20)), "13", "14"])
         for one in script:
             self.assertTrue(one["todo"].startswith("**Onde:** ") and one["action"] and one["question"].endswith("?"), one)
 
     def test_each_step_is_told_with_the_values_ready_to_copy(self):
-        _, out = self.main(person=["demo", "A/B#1", *["sim"] * 8, "", *["sim"] * 11, "", "sim", "", "", "sim"])
+        _, out = self.main(person=["demo", "A/B#1", *["sim"] * 8, "", *["sim"] * 11, "", "sim", "", *["sim"] * 19, *["", "sim"] * 2])
         self.assertIn(f"\n    orca plugin dev unload {accept.FOLDER}\n", out)
         self.assertIn("--perfil", out)
         self.assertIn("--operacao A/B#1\n", out)
@@ -250,19 +251,20 @@ class Accept(Case):
         self.assertIn("sawe-orca-plugin@abc\n", out)
         self.assertIn("Operação op_1: committed", out)
         self.assertIn("Mais 1 terminadas", out)
-        self.assertIn("10 de 22 passaram", out)
+        self.assertIn("10 de 42 passaram", out)
         saved = accept.SAVED.read_text()
         for private in ("demo", "A/B#1", str(Path.home())):
             self.assertNotIn(private, saved)
             self.assertNotIn(private, out.split("=== Relatório")[1])
         # goes on at the second one; 11 and 12 wait until what they changed is undone
-        code, out = self.main(person=["demo", "A/B#1", *["sim"] * 10, "", "sim", "", "", "sim"])
-        self.assertIn("Conferência 2 de 13", out)
-        self.assertNotIn("Conferência 1 de 13", out)
+        code, out = self.main(person=["demo", "A/B#1", *["sim"] * 10, "", "sim", "", *["sim"] * 19, *["", "sim"] * 2])
+        self.assertIn("Conferência 2 de 14", out)
+        self.assertNotIn("Conferência 1 de 14", out)
+        self.assertIn("O que a 0.2.0 traz no uso, passo 19 de 19", out)
         self.assertIn("**Aceito nesta combinação:**", out)
         self.assertNotIn("O que a 0.2.0 traz, passo", out)
         code, out = self.main("--refazer", "5", person=["demo", "A/B#1", "não", "piscou | uma vez"])
-        self.assertIn("**Não aceito:** 1 de 22", out)
+        self.assertIn("**Não aceito:** 1 de 42", out)
         self.assertIn("| não | piscou \\| uma vez |", out)
 
     def test_another_combination_does_not_take_the_answers(self):
@@ -271,7 +273,7 @@ class Accept(Case):
         code, _ = self.main(person=["não"])
         self.assertEqual((code, len(accept.load()["answers"])), (1, 1))
         code, out = self.main(person=["sim", "demo", "A/B#1", "parar"])
-        self.assertIn("0 de 22 passaram", out)
+        self.assertIn("0 de 42 passaram", out)
 
     def test_while_the_settings_are_those_of_the_test_a_yes_of_before_stays(self):
         self.installed()  # the three fields are not those of the terminal
@@ -289,9 +291,9 @@ class Accept(Case):
         self.assertTrue(accept.load()["testing"])
 
     def test_no_answer_is_no_yes(self):
-        code, out = self.main(person=["demo", "A/B#1", *["não testei"] * 8, "", *["não testei"] * 12, "", "não testei"])
-        self.assertIn("**Incompleto:** 1 de 22 passaram, 21 não", out)
-        self.assertEqual(self.main("--relatorio")[1].count("| não testei |"), 21)
+        code, out = self.main(person=["demo", "A/B#1", *["não testei"] * 8, "", *["não testei"] * 31, *["", "não testei"] * 2])
+        self.assertIn("**Incompleto:** 1 de 42 passaram, 41 não", out)
+        self.assertEqual(self.main("--relatorio")[1].count("| não testei |"), 41)
 
     def installed(self, commit="abc", status="running", testing=False, **settings):
         """Um Orca com o SAWE instalado e estas preferências."""
@@ -322,7 +324,7 @@ class Accept(Case):
         code, out = self.main(person=["demo", "A/B#1", "sim", "parar"])
         self.assertEqual(out.count("Conferi sozinho: está certo."), 3)
         self.assertIn("As duas pastas são essas?", " ".join(self.questions))
-        self.assertIn("4 de 22 passaram", out)
+        self.assertIn("4 de 42 passaram", out)
         # whoever stops after undoing stops there
         code, out = self.main("--refazer", "11", person=["demo", "A/B#1", *["sim"] * 5, "", *["sim"] * 11, "parar"])
         self.assertNotIn("Conferência 12", out)

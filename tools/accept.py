@@ -32,7 +32,7 @@ import measure  # noqa: E402
 
 FOLDER = measure.FOLDER
 SCRIPT, SAVED = FOLDER / "docs" / "aceite.md", FOLDER / ".aceite.json"
-PLUGIN, CODE = "Versão e commit do plugin", ("orca-plugin.json", "package.json", "src")
+WHEEL, PLUGIN, CODE = "SHA-256 da wheel do SAWE", "Versão e commit do plugin", ("orca-plugin.json", "package.json", "src")
 ANSWERS = {"sim": "sim", "s": "sim", "não": "não", "nao": "não", "n": "não", "não testei": "não testei", "nao testei": "não testei",
            "nt": "não testei", "parar": "parar", "p": "parar"}
 # Roda no Python da sawe: quem ela é, e de onde veio.
@@ -52,7 +52,7 @@ class Stopped(Exception):
 
 
 def steps() -> list[dict[str, str]]:
-    """Os passos, do próprio documento: o script não tem outro roteiro. I1 a I4 são os de instalar; N1 a N5, o que a 0.2.0 traz; 1 a 13, as outras conferências."""
+    """Os passos, do próprio documento: o script não tem outro roteiro. I1 a I4 são os de instalar; N1 a N5 e P1 a P19, o que a 0.2.0 traz; 1 a 14, as outras conferências."""
     found = []
     for part in re.split(r"^### ", SCRIPT.read_text(encoding="utf-8"), flags=re.M)[1:]:
         title, body = part.split("\n## ")[0].split("\n", 1)
@@ -120,7 +120,7 @@ def combination(before: dict[str, str]) -> dict[str, str]:
     version = re.search(r"\d+\.\d+\.\d+\S*", measure.orca("--version")[2])
     return {
         "Versão e commit do SAWE": f"{sawe.get('version', 'não lida')}, {where or 'commit não registrado na instalação'}",
-        "SHA-256 da wheel do SAWE": wheel or "não foi instalado de uma wheel com SHA registrado",
+        WHEEL: wheel or "não foi instalado de uma wheel com SHA registrado",
         "Pin do CTK (`a11ydevs-ctk`)": f"{ctk.get('version', 'não lido')}, {origin(ctk)[1] or 'sem SHA registrado'}",
         PLUGIN: f"{manifest['version']}, {accepted(before.get(PLUGIN, ''))}",
         "Versão e `pluginApi` do Orca": f"{version[0] if version else 'não lida'}, {manifest['pluginApi']} no manifesto",
@@ -276,8 +276,8 @@ def helped(number: str, profile: str, target: str) -> list[str]:
     if number == "7":
         return ["Se este terminal é do Orca, ele fecha junto. Abra outro e rode:", f"    {again()}", f"    cd {shlex.quote(str(FOLDER))}", "    python3 tools/accept.py",
                 "O script volta a esta pergunta."]
-    if number == "13":
-        measure.said("Tecle Enter quando desligar o plugin.")
+    if number in ("13", "14"):
+        measure.said(f"Tecle Enter quando {'desligar' if number == '13' else 'remover'} o plugin.")
         found = query(profile, "workflow.status@1", {})
         counts = (found.get("result") or {}).get("journal") or {}
         return [f"A CLI respondeu: {codes(found)}. Operações deste perfil: {', '.join(f'{n} {state}' for state, n in sorted(counts.items())) or 'nenhuma'}."]
@@ -383,7 +383,7 @@ def run(state: dict[str, Any], script: list[dict[str, str]]) -> None:
     for one in pending:
         name = one["name"]
         of = len([x for x in script if x["name"][0] == name[0] or (name + x["name"]).isdigit()])
-        kind = f"{'Instalar, passo' if name.startswith('I') else 'O que a 0.2.0 traz, passo'} {name[1:]} de {of}" if not name.isdigit() else f"Conferência {name} de {of}"
+        kind = f"{'Instalar, passo' if name.startswith('I') else 'O que a 0.2.0 traz no uso, passo' if name.startswith('P') else 'O que a 0.2.0 traz, passo'} {name[1:]} de {of}" if not name.isdigit() else f"Conferência {name} de {of}"
         if name == "N1":  # quem parar aqui já pode ter trocado as preferências
             state["testing"] = True
             save(state)
@@ -426,7 +426,7 @@ def run(state: dict[str, Any], script: list[dict[str, str]]) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--refazer", metavar="N", nargs="+", help="perguntar de novo: 1 a 13, N1 a N5 para o que a 0.2.0 traz, ou I1 a I4 para os passos de instalar")
+    parser.add_argument("--refazer", metavar="N", nargs="+", help="perguntar de novo: 1 a 14, N1 a N5 e P1 a P19 para o que a 0.2.0 traz, ou I1 a I4 para os passos de instalar")
     parser.add_argument("--relatorio", action="store_true", help="só mostrar o relatório")
     parser.add_argument("--recomecar", action="store_true", help="apagar as respostas e começar")
     args = parser.parse_args()

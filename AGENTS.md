@@ -18,6 +18,7 @@ node test/browser.mjs    # the page, with a playwright that you have
 python3 -m unittest discover -s test    # the scripts of the maintainer, with an Orca that is not there
 python3 tools/measure.py    # what the maintainer runs in a real Orca
 python3 tools/accept.py    # the acceptance, step by step: it reads docs/aceite.md
+python3 tools/isolated.py    # the acceptance of a candidate beside the SAWE in use, which it only reads
 ```
 
 Every reason, kind of event, name of the domain of software and code of a plan that SAWE declares has a phrase in `src/told.js`: `test/declared.py` takes them from the commit of the CI, and the contract test compares.
