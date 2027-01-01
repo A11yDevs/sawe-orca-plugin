@@ -1,13 +1,15 @@
 // The real queries, over the document example of SAWE and without Orca. SAWE_REPO: a clone; SAWE_PYTHON: a Python with it installed.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { after, test } from 'node:test'
 import { ask, bases, locate, tools } from '../src/sawe.mjs'
-import { blocks } from '../src/told.js'
+import { situation } from '../src/flow.js'
+import { blocks, events, known } from '../src/told.js'
+import { of, orcaOf } from './orca.mjs'
 
 const { SAWE_REPO: repo, SAWE_PYTHON: python } = process.env
 const skip = repo && python ? false : 'SAWE_REPO and SAWE_PYTHON were not given'
@@ -65,4 +67,44 @@ test('the journal read is the one of the given state folder', { skip }, async ()
   assert.equal((await status(one)).result.pending.length, 1)
   assert.equal((await status(two)).result.pending.length, 0)
   assert.equal((await status({ config: two.config, state: one.state })).result.pending.length, 1)
+})
+
+test('P1-11: every reason and every kind of event that SAWE declares has a phrase', { skip }, () => {
+  const declared = JSON.parse(execFileSync(python, [fileURLToPath(new URL('./declared.py', import.meta.url)), repo], { encoding: 'utf8' }))
+  assert.ok(declared.reasons.length > 90 && declared.events.length > 15)
+  assert.deepEqual([...declared.reasons, ...declared.events].filter((one) => !known(one)), [])
+  assert.match(events({ kind: 'answer', answer: { status: 'ok', result: { state: 'x', events: [{ at: 1, kind: 'novo' }] } } })[1], /: novo$/) // a new one is shown as it came
+})
+
+// The worker, the situations and the words, over the installed sawe: what a person sees in a workspace without a work.
+test('P1-02 and P1-05: the options of a real installation, with a profile that is broken and one that does not know the panel', { skip }, async () => {
+  const home = join(folder, 'options'), profiles = join(home, 'config/sawe/profiles'), one = join(repo, 'integration/profiles/acessilia-observe.json')
+  const orca = orcaOf({ sawe: join(dirname(python), 'sawe'), config: join(home, 'config'), state: join(home, 'state') })
+  const page = async () => {
+    const view = await orca.view({})
+    const found = await situation(view, (read) => (read === 'options' ? orca.options(of(view)) : orca.ask({ ...of(view), read })))
+    return { found, text: blocks(found, view).flatMap((part) => part.items.flatMap((item) => [item.button, item.text, item.quote])).filter(Boolean).join('\n') }
+  }
+  assert.match((await page()).text, /Não há configuração em/)
+  assert.equal(existsSync(home), false) // and looking created nothing
+  mkdirSync(profiles, { recursive: true })
+  cpSync(join(repo, 'tests/fixtures/domains/software-development'), join(home, 'config/sawe/domains/software-development'), { recursive: true })
+  assert.match((await page()).text, /Não há nenhum perfil em/)
+  cpSync(one, join(profiles, 'acessilia-observe.json'))
+  const alone = await page()
+  assert.match(alone.text, /Usar o perfil acessilia-observe/)
+  assert.match(alone.text, /Nenhuma operação pendente registrada[^]*não diz se o journal existe/) // the SAWE of the CI has no `present`
+  assert.equal(existsSync(join(home, 'state')), false)
+  writeFileSync(join(profiles, 'quebrado.json'), '{')
+  const other = JSON.parse(readFileSync(one, 'utf8'))
+  delete other.config.operations.consumers.panel
+  writeFileSync(join(profiles, 'sem-painel.json'), JSON.stringify({ ...other, name: 'sem-painel' }))
+  execFileSync(python, [fileURLToPath(new URL('../tools/seed.py', import.meta.url)), join(home, 'state/sawe')])
+  const { text, found } = await page()
+  assert.match(text, /Perfil com erro: quebrado\n.*quebrado\.json/)
+  assert.match(text, /Associar A11yDevs\/acessilia#1, perfil acessilia-observe/)
+  assert.match(text, /Perguntei a 2 de 2 perfis, e 1 respondeu[^]*Perfil sem-painel: não reconhece o painel/)
+  assert.doesNotMatch(text, /nenhuma operação/i)
+  const view = await orca.view({}), { profile, target } = found.options[0]
+  assert.deepEqual((await orca.associate({ ...of(view), profile, target })).association, { profile: 'acessilia-observe', target: 'A11yDevs/acessilia#1' })
 })

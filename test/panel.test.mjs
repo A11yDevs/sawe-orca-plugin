@@ -3,29 +3,47 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { failure, situation, whole } from '../src/flow.js'
-import { blocks, diagnosis, events } from '../src/told.js'
+import { offers } from '../src/offers.js'
+import { about, blocks, diagnosis, events, report } from '../src/told.js'
 
 const recorded = (name) => JSON.parse(readFileSync(new URL(`./answers/${name}.json`, import.meta.url), 'utf8'))
 const folders = { config: '/c', state: '/s' }
-const seen = (more = {}) => ({ epoch: 'e', generation: 1, workspace: true, remote: false, program: true, folders, last: null, association: { profile: 'p', target: 'A/B#1' }, ...more })
+const place = { program: '/b/sawe', given: '', searched: ['/b', '/u'], others: [] }
+const seen = (more = {}) => ({ epoch: 'e', generation: 1, workspace: true, name: 'n', remote: false, program: true, place, folders, last: null, association: { profile: 'p', target: 'A/B#1' }, ...more })
 const at = '2026-01-01T12:00:00.000Z'
 const good = (answer) => ({ kind: 'answer', epoch: 'e', generation: 1, at, answer })
 const known = good({ protocol: 1, status: 'ok', result: { recognized: true, consumer: 'panel' } })
 const checked = good({ status: 'blocked', details: { checks: [{ check: 'opa', ok: true }, { check: 'gh-auth', ok: false }] } })
+/** host.diagnose@1 of SAWE 1.4.0, as it was recorded, with what the test changes: a check by its name, or null to take it away. */
+function installed(more = {}, rest = {}) {
+  const answer = recorded('diagnose'), { checks } = answer.result
+  for (const [check, one] of Object.entries(more)) {
+    const at = checks.findIndex((given) => given.check === check)
+    if (one === null) checks.splice(at, 1)
+    else if (at < 0) checks.push({ check, ok: true, ...one })
+    else Object.assign(checks[at], one)
+  }
+  const bad = checks.some((one) => !one.ok)
+  return good(bad ? { protocol: 1, status: 'blocked', details: { checks, ...rest } } : { ...answer, result: { checks, ...rest } })
+}
+const profile = (name, more = {}) => ({ profile: name, asked: true, codes: [], targets: [], ...more })
+/** What the worker answers when a workspace has no association. */
+const options = ({ diagnosis = installed(), associated = [], profiles = [profile('p')], more = false } = {}) => ({
+  ...good(), kind: 'options', place, diagnosis, profiles, more, options: offers(associated, profiles) })
 /** What came of it, the text of the page, and what was asked. */
 async function page(given, view = seen()) {
   const asked = []
-  const answers = { whoami: known, doctor: checked, ...given }
+  const answers = { whoami: known, doctor: checked, diagnose: installed(), options: options(), ...given }
   const found = await situation(view, async (read) => (asked.push(read), answers[read]))
   const told = found && blocks(found, view)
-  return { id: found?.id, asked, told, text: told?.flatMap((one) => [`# ${one.title}`, ...one.items.map((item) => item.text)]).join('\n') }
+  return { id: found?.id, asked, told, text: told?.flatMap((one) => [`# ${one.title}`, ...one.items.flatMap((item) => [item.button, item.text, item.quote && `> ${item.quote}`]).filter(Boolean)]).join('\n') }
 }
 const context = (name, view) => page({ context: good(recorded(name)) }, view)
 
-test('what is known without asking: E-01, E-02 and E-05', async () => {
+test('what is known without asking: E-01 and E-02', async () => {
   for (const [more, id, words] of [
     [{ workspace: false }, 'no-workspace', /Nenhum workspace/], [{ remote: true }, 'E-01', /outra máquina/], [{ remote: null }, 'E-01', /não disse em que máquina/],
-    [{ program: false }, 'E-02', /caminho dela/], [{ folders: null }, 'E-02', /caminhos completos/], [{ association: null }, 'E-05', /^$/]]) {
+    [{ program: false, place: { ...place, program: null } }, 'E-02', /caminho dela/], [{ folders: null }, 'E-02', /caminhos completos/]]) {
     const { id: got, asked, text } = await page({}, seen(more))
     assert.deepEqual([got, asked], [id, []])
     assert.match(text, words)
@@ -41,7 +59,7 @@ test('E-06: who is not recognized is asked nothing else', async () => {
 test('E-07: without a work, the pending ones of the profile are suggested', async () => {
   const view = seen({ association: { profile: 'p', target: null } })
   const some = await page({ status: good(recorded('status')) }, view)
-  assert.deepEqual([some.id, some.asked, some.told[0].items], ['E-07', ['whoami', 'status'], [{ text: 'A11yDevs/acessilia#999999', target: 'A11yDevs/acessilia#999999' }]])
+  assert.deepEqual([some.id, some.asked, some.told[0].items], ['E-07', ['whoami', 'status'], [{ button: 'Associar A11yDevs/acessilia#999999', choose: { profile: 'p', target: 'A11yDevs/acessilia#999999' } }]])
   assert.match((await page({ status: good({ status: 'ok', result: { pending: [] } }) }, view)).text, /Nenhuma operação pendente registrada nesta pasta de estado: \/s/)
   const wrong = await page({ status: good({ status: 'denied', reasons: [{ code: 'POLICY_UNAVAILABLE' }] }) }, view)
   assert.equal(wrong.id, 'E-07')
@@ -53,7 +71,7 @@ test('E-03, E-04 and E-08 to E-10: an error is told, and the reading of before s
   const last = { at, answer: recorded('pending') }
   const refused = (code) => good({ status: 'denied', reasons: [{ code }] })
   for (const [found, id, words] of [
-    [{ ...known, kind: 'timeout' }, 'E-03', /não respondeu a tempo/], [{ ...known, kind: 'foreign' }, 'E-04', /não é do contrato/], [{ ...known, kind: 'absent' }, 'E-02', /não foi encontrada/],
+    [{ ...known, kind: 'timeout' }, 'E-03', /não respondeu a tempo/], [{ ...known, kind: 'foreign' }, 'E-04', /não é do contrato/], [{ ...known, kind: 'absent' }, 'E-02', /não pôde ser iniciada/],
     [refused('POLICY_UNAVAILABLE'), 'E-08', /opa/], [good(recorded('of-another-repository')), 'E-09', /REQUEST_FAILED/], [refused('NOVO'), 'E-10', /^NOVO$/m]]) {
     const without = await page({ context: found }), kept = await page({ context: found }, seen({ last }))
     assert.equal(without.id, id)
@@ -198,5 +216,127 @@ test('the four answers of the diagnosis', () => {
 test('an answer of another generation, or of another worker, is not shown', async () => {
   for (const more of [{ generation: 0 }, { epoch: 'other' }, { kind: 'stale' }, { kind: 'cancelled' }]) {
     assert.equal((await page({ context: { ...good(recorded('findings')), ...more } })).id, undefined)
+  }
+})
+
+const e05 = (given) => page({ options: options(given) }, seen({ association: null }))
+const told = (given, doctor = null, view = seen({ association: null })) => report({ place, ...given }, doctor, view).blocks
+  .flatMap((one) => one.items.flatMap((item) => [item.text ?? item, item.quote && `> ${item.quote}`])).filter(Boolean).join('\n')
+
+test('E-05: nothing but the options is asked, and the page says that this workspace has no work and the others keep theirs', async () => {
+  const { id, asked, text } = await e05()
+  assert.deepEqual([id, asked], ['E-05', ['options']])
+  assert.match(text, /^Este workspace ainda não tem um trabalho\. Os outros continuam guardados\.$/m)
+})
+
+test('D-P1-5: the order of the options, each work once and in the first place where it fits, and one in two profiles is two', async () => {
+  const profiles = [profile('a', { targets: ['A/B#1', 'A/B#2'] }), profile('b', { targets: ['A/B#2'] })]
+  const { told: parts } = await e05({ associated: [{ profile: 'a', target: 'A/B#1', workspace: 'um' }, { profile: 'a', target: 'A/B#1', workspace: 'dois' }], profiles })
+  assert.deepEqual(parts.filter((one) => one.items.some((item) => item.choose)).map((one) => [one.title, one.items.filter((item) => item.choose).map((item) => [item.choose.profile, item.choose.target])]), [
+    ['Trabalhos de outros workspaces', [['a', 'A/B#1']]], ['Outros trabalhos pendentes', [['a', 'A/B#2'], ['b', 'A/B#2']]], ['Escolher só o perfil', [['a', null], ['b', null]]]])
+  assert.equal(parts.find((one) => /outros workspaces/.test(one.title)).items[0].text, 'Em: um, dois')
+})
+
+test('P1-05: a profile that refused, was late or was not asked is told by its name, and then nobody says that nothing is pending', async () => {
+  for (const [more, words] of [
+    [{ codes: ['UNKNOWN_CAPABILITY'] }, /Perfil b: não reconhece o painel[^]*operations\.consumers[^]*"workflow\.status@1"/], // DG-09
+    [{ codes: ['E-03'] }, /Perfil b: a sawe não respondeu a tempo \(E-03\)/], [{ codes: ['NOVO'] }, /Perfil b: NOVO/]]) {
+    const { text } = await e05({ diagnosis: installed({ journal: { present: true } }), profiles: [profile('a'), profile('b', more)] })
+    assert.match(text, /Perguntei a 2 de 2 perfis, e 1 respondeu/)
+    assert.match(text, words)
+    assert.doesNotMatch(text, /nenhuma operação pendente/i)
+  }
+  const { text } = await e05({ profiles: [profile('a', { targets: ['A/B#1'] }), profile('b', { asked: false })] })
+  assert.match(text, /Associar A\/B#1, perfil a[^]*Perguntei a 1 de 2 perfis, e 1 respondeu[^]*Perfil b: não foi perguntado/)
+})
+
+test('DG-11 to DG-14: what is known of the journal, in the options, in the choice of a work and in the diagnosis', async () => {
+  const path = installed().answer.result.checks.find((one) => one.check === 'journal').path
+  const chosen = (diagnose) => page({ diagnose, status: good({ status: 'ok', result: { pending: [] } }) }, seen({ association: { profile: 'p', target: null } }))
+  const of = async (journal) => {
+    const diagnosis = installed({ journal })
+    return [(await e05({ diagnosis })).text, (await chosen(diagnosis)).text, told(diagnosis)]
+  }
+  for (const text of await of({ present: false })) {
+    assert.ok(text.includes(`Não há journal em ${path}. Confira se a pasta de estado é a de quem coordena.`), text)
+    assert.doesNotMatch(text, /[Nn]enhuma operação|^Há journal/m)
+  }
+  const [offered, work, asked] = await of({ present: true })
+  assert.ok(offered.includes(`Há journal em ${path}, e nenhuma operação pendente do perfil p`))
+  assert.ok(work.includes(`Há journal em ${path}, e nenhuma operação pendente deste perfil`))
+  assert.ok(asked.includes(`Há journal em ${path}`))
+  for (const text of await of({})) {
+    assert.match(text, /Esta versão da sawe não diz se o journal existe/)
+    assert.doesNotMatch(text, /Há journal|Não há journal/)
+  }
+  for (const text of await of({ ok: false, detail: 'this SAWE needs format 9' })) {
+    assert.match(text, /é de outro formato[^]*> this SAWE needs format 9/)
+    assert.doesNotMatch(text, /nenhuma operação/i)
+  }
+})
+
+test('DG-06 to DG-08 and DG-10: everything that is wrong in the configuration is told together, before there is a profile', async () => {
+  const wrong = { 'profile:quebrado': { ok: false, detail: '<b>invalid</b> JSON in /c/x' }, 'domain:outro': { ok: false, detail: 'no descriptor' }, opa: { ok: false }, rules: { ok: false, detail: 'r' } }
+  const words = [/Perfil com erro: quebrado\n> <b>invalid<\/b> JSON in \/c\/x/, /Domínio com erro: outro\n> no descriptor/, /Falta o opa/, /Verificação que falhou: rules\n> r/]
+  const diagnosis = installed(wrong), { text, told: parts } = await e05({ diagnosis })
+  for (const one of words) for (const given of [text, told(diagnosis)]) assert.match(given, one)
+  assert.equal(parts[0].title, 'O que está errado na instalação')
+  assert.match(text, /Usar o perfil p/) // the others may still be chosen
+  const names = installed().answer.result.checks.map((one) => one.check).filter((one) => one.startsWith('profile:'))
+  const without = Object.fromEntries(names.map((one) => [one, null]))
+  for (const [more, is, not] of [[without, /Não há nenhum perfil em \S+\. No terminal, sawe-setup --repository DONO\/REPO/, /Não há configuração/],
+    [{ ...without, 'config-dir': { ok: false } }, /Não há configuração em \S+\. No terminal, sawe-setup/, /Não há nenhum perfil/]]) {
+    const found = (await e05({ diagnosis: installed(more), profiles: [] })).text
+    assert.match(found, is)
+    assert.doesNotMatch(found, not)
+    assert.doesNotMatch(found, /nenhuma operação/i) // nobody was asked
+  }
+})
+
+test('DG-01 to DG-03: where it was looked for, a wrong path that is told as such, and another installation', async () => {
+  const at = async (more) => (await page({}, seen({ program: false, place: { ...place, program: null, ...more } }))).text
+  assert.match(await at({}), /não foi encontrada\nProcurei em: \/b, \/u\nInforme o caminho/)
+  const wrong = await at({ given: '/x/sawe', others: ['/u/sawe'] })
+  assert.match(wrong, /caminho informado da sawe está errado\n\/x\/sawe não existe[^]*\/u\/sawe\. Não foi usada no lugar/)
+  assert.doesNotMatch(wrong, /Procurei/)
+  const both = told({ ...installed(), place: { ...place, others: ['/u/sawe'] } })
+  assert.match(both, /A sawe em uso é \/b\/sawe\nHá outra instalação em: \/u\/sawe/)
+  assert.doesNotMatch(told(installed()), /outra instalação/)
+  assert.match(told({ kind: 'absent', place: { ...place, program: null } }), /Procurei em/)
+})
+
+test('DG-04, DG-05 and DG-15: an answer out of the contract, the version, and the base folders', async () => {
+  for (const text of [told({ kind: 'foreign' }), (await e05({ diagnosis: { kind: 'foreign' }, profiles: [] })).text]) assert.match(text, /O que está em \/b\/sawe respondeu[^]*anterior à 1\.4\.0, ou outro programa/)
+  assert.match(told(installed()), /Versão não informada: é anterior à 1\.5\.0/)
+  assert.match(told(installed({}, { version: '1.5.0' })), /Versão da sawe: 1\.5\.0/)
+  assert.match(told(installed({ opa: { ok: false } }, { version: '1.5.0' })), /Versão da sawe: 1\.5\.0/)
+  assert.match(told({ kind: 'misconfigured' }), /caminhos completos/)
+  assert.match(told({ kind: 'timeout' }), /não respondeu a tempo/)
+})
+
+test('DG-16 and DG-17: the diagnosis is of this computer, and gh and Orca are told only with a profile', () => {
+  assert.match(told(installed(), null, seen({ remote: true })), /só deste computador/)
+  assert.match(told(installed(), null, seen({ remote: null })), /só deste computador/)
+  const without = told(installed())
+  assert.match(without, /O que está instalado funciona\. O login do gh e o Orca só são verificados com um perfil/)
+  assert.doesNotMatch(without, /gh auth|Todas as verificações/)
+  const doctor = (ok) => good({ status: 'blocked', details: { checks: [{ check: 'opa', ok: false }, { check: 'gh-auth', ok }] } })
+  const both = told(installed({ opa: { ok: false } }), doctor(false), seen())
+  assert.equal(both.match(/opa/g).length, 1) // once, although both queries say it
+  assert.match(both, /falhou: gh-auth[^]*gh auth login/)
+  assert.doesNotMatch(told(installed({ opa: { ok: false } }), doctor(true), seen()), /funciona/)
+  assert.match(told(installed(), good({ status: 'ok', result: { checks: [{ check: 'gh-auth', ok: true }] } }), seen()), /^Todas as verificações do diagnóstico funcionam/)
+})
+
+test('P1-10: the title, as a quotation, the branch and the worktrees', () => {
+  assert.deepEqual(about(recorded('findings').result), [{ text: 'PR #999999, branch me/topic', quote: 't' }, { text: 'Worktree /w/pr-1, branch me/topic' }])
+  assert.deepEqual(about(recorded('issue-without-pr').result)[0], { text: 'Issue #643', quote: 'An issue' })
+  assert.match(about(recorded('orca-unread').result)[1].text, /não lida \(unavailable\)/)
+  assert.deepEqual(about(undefined), [])
+})
+
+test('P1-13: the page and the README say what the coordinator has to ask, and what the panel does not see', () => {
+  for (const [name, words] of [['src/panel.html', /host\.whoami@1[^]*não vê as permissões/], ['README.md', /host\.whoami@1[^]*cannot see the permissions/]]) {
+    assert.match(readFileSync(new URL(`../${name}`, import.meta.url), 'utf8'), words)
   }
 })

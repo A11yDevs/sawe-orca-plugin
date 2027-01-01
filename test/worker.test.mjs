@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { after, test } from 'node:test'
 import { kept } from '../src/flow.js'
-import activate from '../src/worker.mjs'
+import { of, orcaOf } from './orca.mjs'
 
 const folder = mkdtempSync(join(tmpdir(), 'sawe-panel-'))
 after(() => rmSync(folder, { recursive: true, force: true }))
@@ -21,30 +21,10 @@ const program = script('sawe', ECHO)
 const slow = script('slow', `echo x >> '${folder}/started'; while [ ! -e "${folder}/go-$2" ]; do sleep 0.02; done; ${ECHO}`)
 const starts = () => (existsSync(`${folder}/started`) ? readFileSync(`${folder}/started`, 'utf8').length / 2 : 0)
 const started = async (count) => {
-  while (starts() < count) await wait(10)
+  for (const until = Date.now() + 10_000; starts() < count; await wait(10)) assert.ok(Date.now() < until, 'it did not start')
 }
 
-/** Orca, as far as the worker asks it. What it holds may be changed by the test. */
-function plugin(settings = { sawe: program }) {
-  const handlers = {}, listeners = []
-  const orca = {
-    settings, storage: new Map(), focused: 'w1', calls: [],
-    workspaces: [{ id: 'w1', path: '/segredo', hostId: 'local' }, { id: 'w2', path: '/x', hostId: null }, { id: 'far', path: '/y', hostId: 'ssh:h' }],
-  }
-  const answers = {
-    'settings.get': () => ({ settings: orca.settings }),
-    'workspace.readContext': () => (orca.focused ? { workspaceId: orca.focused, branch: 'segredo', displayName: 'x', terminals: [] } : null),
-    'workspace.list': () => ({ workspaces: orca.workspaces, truncated: false }),
-    'storage.get': ({ key }) => ({ value: orca.storage.get(key) ?? null }),
-    'storage.set': ({ key, value }) => (orca.storage.set(key, value), { ok: true }),
-    'storage.delete': ({ key }) => (orca.storage.delete(key), { ok: true }),
-  }
-  activate({
-    api: { major: 1, minor: 10 }, host: { call: async (name, params) => (orca.calls.push(name), answers[name](params)) },
-    panels: { handle: (name, run) => { handlers[name] = run } }, settings: { onDidChange: (run) => listeners.push(run) } })
-  return Object.assign(orca, handlers, { changed: () => listeners.forEach((run) => run({ key: 'sawe' })) })
-}
-const of = ({ epoch, generation }) => ({ epoch, generation })
+const plugin = (settings = { sawe: program }) => orcaOf(settings)
 async function associated(orca, profile = 'demo', target = 'A/B#1') {
   return orca.associate({ ...of(await orca.view({})), profile, target })
 }
@@ -53,7 +33,7 @@ test('each reading becomes its query, with the profile and the work of the works
   const orca = plugin(), view = await associated(orca, 'demo', ' A/B#1 ')
   assert.deepEqual(view.association, { profile: 'demo', target: 'A/B#1' })
   const asked = {}
-  for (const read of ['whoami', 'doctor', 'status', 'context', 'operation']) {
+  for (const read of ['whoami', 'doctor', 'status', 'context', 'operation']) { // `diagnose` has no profile, and is apart
     const found = await orca.ask({ ...of(view), read, ...(read === 'operation' ? { operation: 'op_1' } : {}) })
     assert.deepEqual([found.kind, found.answer.result.profile, of(found)], ['answer', 'demo', of(view)])
     asked[found.answer.capability] = found.answer.result.value
@@ -209,7 +189,7 @@ test('the measure has no value, path or branch', async () => {
   assert.ok(found.variables.includes('SAWE_TEST_VALUE'))
   assert.deepEqual([found.sawe, found.settings, found.workspace], [true, { sawe: true, folders: true, config: false, state: false }, { focused: true, matched: true, remote: false }])
   assert.doesNotMatch(JSON.stringify(found), /segredo|\//)
-  assert.deepEqual(Object.keys(orca).filter((one) => typeof orca[one] === 'function').sort(), ['ask', 'associate', 'changed', 'environment', 'view']) // nothing goes round `ask`
+  assert.deepEqual(Object.keys(orca).filter((one) => typeof orca[one] === 'function').sort(), ['ask', 'associate', 'changed', 'environment', 'options', 'view']) // nothing goes round `ask`
   const wrong = plugin({ sawe: program, config: 'relativa' })
   assert.deepEqual([(await wrong.environment()).folders, (await wrong.view({})).folders], [false, null])
 })
@@ -221,4 +201,128 @@ test('nothing in the plugin records, uses the network or reads HTML', () => {
     assert.doesNotMatch(source, /--mode|execute|(next|register|track|associate|reconcile)@1|sqlite|journal\.db/i, name)
     assert.doesNotMatch(source, /innerHTML|insertAdjacentHTML|document\.write|\bfetch\(|XMLHttpRequest|WebSocket|shell:\s*true|https?:/i, name)
   }
+})
+
+// A sawe with the profiles of `folder/installed`: each has a file with what is pending, or with a refusal. It writes down what it was asked.
+const many = script('many', `
+echo "$*" >> '${folder}/many.log'
+if [ "$1" = --consumer ]; then
+  [ -e '${folder}/hold' ] && { echo x >> '${folder}/started'; while [ -e '${folder}/hold' ]; do sleep 0.02; done; }
+  printf '{"protocol":1,"capability":"%s","status":"blocked","reasons":[],"details":{"checks":[{"check":"profile:b","ok":true},{"check":"profile:a","ok":true},{"check":"profile:x","ok":false,"detail":"d"}]}}' "$3"
+elif [ "$2" = a ]; then printf '{"protocol":1,"capability":"%s","status":"ok","result":{"pending":[{"target":"A/B#1"},{"target":"A/B#2"}]}}' "$5"
+else printf '{"protocol":1,"capability":"%s","status":"error","error":{"code":"UNKNOWN_CAPABILITY"}}' "$5"; fi`)
+const log = () => (existsSync(`${folder}/many.log`) ? readFileSync(`${folder}/many.log`, 'utf8').trimEnd().split('\n') : [])
+
+test('D-P1-4 and D-P1-7: the worker finds the profiles and the works of the other workspaces, and only reads them', async () => {
+  rmSync(`${folder}/many.log`, { force: true })
+  const orca = plugin({ sawe: many })
+  await associated(orca, 'a', 'A/B#1')
+  const before = [...orca.storage]
+  orca.focused = 'far'
+  await associated(orca, 'a', 'LONGE/B#9') // of another machine: never offered
+  orca.focused = 'w2'
+  const view = await orca.view({}), found = await orca.options(of(view))
+  assert.deepEqual([found.kind, of(found)], ['options', of(view)])
+  assert.deepEqual(found.options.map((one) => [one.kind, one.profile, one.target, one.workspaces]), [
+    ['associated', 'a', 'A/B#1', ['um']], ['pending', 'a', 'A/B#2', []], ['profile', 'a', null, []], ['profile', 'b', null, []]])
+  assert.deepEqual(found.profiles.map((one) => [one.profile, one.codes]), [['a', []], ['b', ['UNKNOWN_CAPABILITY']]])
+  assert.deepEqual(log(), ['--consumer panel host.diagnose@1 {}', ...['a', 'b'].map((one) => `--profile ${one} --consumer panel workflow.status@1 {}`)])
+  // Nothing was associated, no context changed, and the other workspace has what it had.
+  const now = await orca.view({})
+  assert.deepEqual([of(now), now.association], [of(view), null])
+  for (const [key, value] of before) assert.deepEqual(orca.storage.get(key), value)
+  orca.workspaces = orca.workspaces.filter((one) => one.id !== 'w1') // removed: its work is not offered any more
+  assert.ok(!(await orca.options(of(now))).options.some((one) => one.kind === 'associated'))
+})
+
+test('P1-03: coordinator, worker and back, with one click', async () => {
+  const orca = plugin({ sawe: many })
+  await associated(orca, 'a', 'A/B#1')
+  orca.focused = 'w2'
+  const view = await orca.view({})
+  assert.deepEqual([view.name, view.association], ['x', null])
+  const [first] = (await orca.options(of(view))).options
+  assert.deepEqual((await orca.associate({ ...of(view), profile: first.profile, target: first.target })).association, { profile: 'a', target: 'A/B#1' })
+  orca.focused = 'w1'
+  assert.deepEqual((await orca.view({})).association, { profile: 'a', target: 'A/B#1' })
+})
+
+test('P1-04: an association made with the 0.1.0 is valid as it is, and is offered; what is not one is of nobody', async () => {
+  const orca = plugin({ sawe: many }), { createHash } = await import('node:crypto')
+  const key = (id) => `workspace.${createHash('sha256').update(id).digest('hex')}`
+  orca.storage.set(key('w1'), { profile: 'antigo', target: 'A/B#7' })
+  assert.deepEqual((await orca.view({})).association, { profile: 'antigo', target: 'A/B#7' })
+  orca.focused = 'w2'
+  assert.deepEqual((await orca.options(of(await orca.view({})))).options[0], { kind: 'associated', profile: 'antigo', target: 'A/B#7', workspaces: ['um'] })
+  for (const value of [{ profile: '--mode', target: 'A/B#7' }, { profile: 'a', target: null }, 'texto', { profile: 'a', target: 7 }]) {
+    orca.storage.set(key('w1'), value)
+    assert.notEqual((await orca.options(of(await orca.view({})))).options[0].kind, 'associated', JSON.stringify(value))
+  }
+})
+
+test('at most fifty workspaces are looked at, and the answer says that there are more', async () => {
+  const orca = plugin({ sawe: many })
+  for (const [extra, more] of [[0, false], [1, true]]) {
+    orca.workspaces = [{ id: 'w1', hostId: null }, ...Array.from({ length: 50 + extra }, (_, n) => ({ id: `n${n}`, hostId: null }))]
+    orca.calls.length = 0
+    const view = await orca.view({}), reads = orca.calls.filter((one) => one === 'storage.get').length
+    assert.equal((await orca.options(of(view))).more, more)
+    assert.ok(orca.calls.filter((one) => one === 'storage.get').length - reads <= 50 + 2)
+  }
+})
+
+test('P1-09: the page tells no profile, path, query or workspace to the worker', async () => {
+  rmSync(`${folder}/many.log`, { force: true })
+  const orca = plugin({ sawe: many }), view = await orca.view({})
+  for (const more of [{ profile: 'a' }, { profiles: ['a'] }, { path: '/x' }, { read: 'status' }, { workspace: 'w2' }]) {
+    await assert.rejects(orca.options({ ...of(view), ...more }), { code: 'invalid_params' }, JSON.stringify(more))
+    await assert.rejects(orca.ask({ ...of(view), read: 'diagnose', ...more, ...(more.read ? { profile: 'a' } : {}) }), { code: 'invalid_params' }, JSON.stringify(more))
+  }
+  orca.focused = 'far'
+  await assert.rejects(orca.options(of(await orca.view({}))), { code: 'invalid_params' })
+  assert.deepEqual(log(), [])
+})
+
+test('P1-07: another workspace, another preference or a closed panel ends the options under way; in A, B, A those of the first A are of nobody', async () => {
+  for (const change of ['workspace', 'settings', 'panel', 'signal']) {
+    for (const one of ['started', 'many.log']) rmSync(join(folder, one), { force: true })
+    writeFileSync(join(folder, 'hold'), '')
+    const orca = plugin({ sawe: many }), first = await orca.view({}), closing = new AbortController()
+    const late = orca.options(of(first), { signal: closing.signal })
+    await started(1)
+    assert.deepEqual(await orca.options(of(first)), { kind: 'busy' })
+    assert.deepEqual(await orca.ask({ ...of(first), read: 'diagnose' }), { kind: 'busy' })
+    await {
+      workspace: async () => (orca.focused = 'w2', await orca.view({}), orca.focused = 'w1', orca.view({})),
+      settings: async () => (orca.settings = { sawe: many, state: '/b' }, orca.changed(), orca.settings = { sawe: many }, orca.changed()),
+      panel: async () => orca.view({ opening: true }), signal: async () => closing.abort(),
+    }[change]()
+    assert.equal((await late).kind, change === 'signal' ? 'cancelled' : 'stale', change)
+    assert.equal(log().length, 1, 'no profile is asked afterwards')
+    rmSync(join(folder, 'hold'))
+  }
+})
+
+test('P1-08: what was shown in another generation is not recorded', async () => {
+  const orca = plugin({ sawe: many }), shown = await orca.view({})
+  await orca.options(of(shown))
+  orca.focused = 'w2'
+  await orca.view({})
+  orca.focused = 'w1' // the same workspace again, and still not the same context
+  assert.deepEqual(await orca.associate({ ...of(shown), profile: 'a', target: 'A/B#1' }), { kind: 'stale' })
+  assert.equal(orca.storage.size, 0)
+})
+
+test('D-P1-2: the diagnosis of this machine is there without an association, in a workspace of another machine, and without one', async () => {
+  const orca = plugin({ sawe: many })
+  for (const focused of ['w1', 'far', null]) {
+    orca.focused = focused
+    const found = await orca.ask({ ...of(await orca.view({})), read: 'diagnose' })
+    assert.deepEqual([found.kind, found.answer.capability, found.place.program], ['answer', 'host.diagnose@1', many])
+  }
+  orca.settings = { sawe: many, state: 'relativa' }
+  assert.equal((await orca.ask({ ...of(await orca.view({})), read: 'diagnose' })).kind, 'misconfigured')
+  orca.settings = { sawe: '/nothing/sawe', folders: folder }
+  const view = await orca.view({}), found = await orca.ask({ ...of(view), read: 'diagnose' })
+  assert.deepEqual([view.program, found.kind, found.place.given, found.place.others.length], [false, 'absent', '/nothing/sawe', 1]) // DG-02
 })

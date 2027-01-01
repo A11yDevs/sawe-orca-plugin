@@ -1,0 +1,40 @@
+{
+ "capability": "host.diagnose@1",
+ "protocol": 1,
+ "result": {
+  "checks": [
+   {
+    "check": "config-dir",
+    "ok": true,
+    "path": "/teste"
+   },
+   {
+    "check": "domain:software-development",
+    "ok": true
+   },
+   {
+    "check": "profile:p",
+    "ok": true,
+    "runtime": "software-development"
+   },
+   {
+    "check": "rules",
+    "ok": true,
+    "versions": {
+     "sawe.contracts": 1
+    }
+   },
+   {
+    "check": "opa",
+    "ok": true
+   },
+   {
+    "check": "journal",
+    "ok": true,
+    "path": "/teste/state/journal.db"
+   }
+  ]
+ },
+ "resultType": "host.diagnose.output@1",
+ "status": "ok"
+}

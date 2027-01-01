@@ -10,6 +10,8 @@ button[aria-disabled="true"] { border-style: dashed }
 :focus-visible { outline: 2px solid var(--orca-foreground); outline-offset: 2px }
 p { margin: 8px 0 }
 footer { margin-top: 16px }
+#diagnosis:not(:empty), details { margin: 16px 0 }
+summary { cursor: pointer }
 ul { margin: 0; padding-left: 18px }
 li { margin: 2px 0 }
 section.warning { border: 2px solid var(--orca-foreground); border-radius: 4px; padding: 8px }

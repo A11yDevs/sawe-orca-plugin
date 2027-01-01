@@ -44,6 +44,8 @@ class Desk(Software):
             text = text.replace(found, f"op_{number:032x}")
         for number, found in enumerate(dict.fromkeys(UUID.findall(text)), 1):
             text = text.replace(found, f"00000000-0000-0000-0000-{number:012x}")
+        if name == "diagnose":  # it says where it looked
+            text = text.replace(str(self.path), "/teste")
         assert str(self.path) not in text
         (FOLDER / f"{name}.json").write_text(text + "\n", encoding="utf-8")
         return code, out
@@ -110,6 +112,10 @@ def test_partly_read(desk):
     needing(desk)
     desk.pull.ruleset = None
     assert desk.context("partly-read")["sources"]["github"]["status"] == "partial"
+
+
+def test_the_diagnosis(desk):
+    assert desk.write("diagnose", "host.diagnose@1")[1]["status"] == "ok"
 
 
 def test_refusals(desk):

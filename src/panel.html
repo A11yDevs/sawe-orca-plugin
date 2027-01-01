@@ -7,17 +7,23 @@
 </head>
 <body>
 <h1>SAWE</h1>
-<header id="work" hidden>
-  <p><strong id="target"></strong><br>Perfil <span id="profile"></span></p>
-  <p id="when"></p>
+<header>
+  <p id="where"></p>
+  <div id="work" hidden>
+    <p><strong id="target"></strong><br>Perfil <span id="profile"></span></p>
+    <ul id="about"></ul>
+    <p id="when"></p>
+  </div>
   <p>
     <button type="button" id="refresh">Atualizar</button>
     <button type="button" id="diagnose">Diagnóstico</button>
-    <button type="button" id="change">Trocar trabalho</button>
-    <button type="button" id="leave">Trocar perfil</button>
+    <button type="button" id="change" hidden>Trocar trabalho</button>
+    <button type="button" id="leave" hidden>Trocar perfil</button>
   </p>
 </header>
 <p id="status" role="status"></p>
+<div id="diagnosis"></div>
+<main id="told"></main>
 <form id="choose-profile" hidden>
   <label for="new-profile">Nome do perfil do SAWE</label>
   <input id="new-profile" autocomplete="off" spellcheck="false" required>
@@ -28,7 +34,11 @@
   <input id="new-target" autocomplete="off" spellcheck="false" required>
   <button>Associar</button>
 </form>
-<main id="told"></main>
+<details>
+  <summary>Ajuda</summary>
+  <p>O painel só lê. Ele mostra o que a sawe deste computador sabe do trabalho que você associou a este workspace.</p>
+  <p>O agente que coordena deve chamar host.whoami@1 ao começar, para saber se a sawe o reconhece. O painel não vê as permissões que a plataforma dá a esse agente: se ela negar um comando, isso não aparece aqui.</p>
+</details>
 <footer id="folders"></footer>
 <script type="module" src="./panel.js"></script>
 </body>
