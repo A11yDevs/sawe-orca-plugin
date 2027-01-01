@@ -49,6 +49,10 @@ export function before(view) {
   return view.association ? null : { id: 'E-05' }
 }
 
+export const NO_JOURNAL = 'there is no journal yet'
+/** The journal was looked for, and there is none: then an empty list of operations says nothing. */
+export const noJournalIn = (result) => result.sources?.journal?.why === NO_JOURNAL
+
 export const unread = (result) => Object.entries(result.sources ?? {}).filter(([, one]) => one.status === 'unavailable' || one.status === 'partial')
 
 /** Which of the three situations of a context that was read. */
@@ -70,8 +74,11 @@ export const keyOf = ({ epoch, context, generation }) => `${epoch} ${context ?? 
 /** Whether an answer is of this view: of its context, whatever the workspace is now; or, without one, of its generation. */
 export const isOf = (found, view) => found.epoch === view.epoch && (view.context ? found.context === view.context : found.generation === view.generation)
 
-/** The situation, or null if nobody can tell it any more: then nothing of it may be shown. */
-export async function situation(view, ask) {
+/**
+ * The situation, or null if nobody can tell it any more: then nothing of it may be shown. `brief`: without what only explains it, the diagnosis
+ * of the tools.
+ */
+export async function situation(view, ask, { brief = false } = {}) {
   const known = before(view)
   if (known && known.id !== 'E-05') return known
   let stale = false
@@ -107,7 +114,7 @@ export async function situation(view, ask) {
   const { result } = context.answer
   const id = reading(result)
   const found = { id, at: context.at, result }
-  if (id === 'E-13') return found
+  if (id === 'E-13' || brief) return found
   const doctor = await query('doctor')
   return stale ? null : { ...found, doctor }
 }

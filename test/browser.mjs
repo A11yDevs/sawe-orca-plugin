@@ -15,7 +15,7 @@ const server = createServer((request, response) => {
   response.writeHead(200, { 'content-type': types[name.split('.')[1]] }).end(readFileSync(new URL(name, src)))
 }).listen(0, '127.0.0.1')
 await new Promise((resolve) => server.once('listening', resolve))
-const answers = Object.fromEntries(['pending', 'findings', 'status', 'operation', 'superseded', 'partly-read', 'diagnose'].map((name) => [
+const answers = Object.fromEntries(['pending', 'findings', 'orca-unread', 'status', 'operation', 'superseded', 'partly-read', 'diagnose'].map((name) => [
   name, JSON.parse(readFileSync(new URL(`./answers/${name}.json`, import.meta.url), 'utf8'))]))
 
 /** In the page: an Orca whose worker answers what the test says. `window.held` keeps the queries that were not let go. */
@@ -33,8 +33,30 @@ function orca({ answers, colors }) {
   const place = () => ({ program: world.program === undefined ? '/Users/voce/.local/bin/sawe' : world.program, given: '', searched: ['/opt/homebrew/bin', '/usr/local/bin', '/Users/voce/.local/bin'], others: [] })
   const view = () => ({ epoch: 'e', generation: world.generation, workspace: true, name: world.name ?? 'painel-de-teste', remote: false, program: world.program !== null, place: place(), folders: { config: '/Users/voce/.config', state: '/Users/voce/.local/state' }, association: world.association, context: contextOf(), last: world.last, retry: world.retry, agents: world.agents })
   const good = (answer) => ({ kind: 'answer', epoch: 'e', generation: world.generation, context: contextOf(), at: new Date().toISOString(), answer })
+  // The list: `answer` is the name of what the worker will read of each, and `at` how many seconds ago the one that is kept was read.
+  const listed = (context) => world.works?.find((one) => one.context === context)
+  world.follows = (...works) => {
+    world.works = works.map(({ at, answer = 'findings', wrong = null, retry = null, whole = true, ...one }, n) => ({ profile: 'p', target: `A/B#${n + 1}`, context: `f${world.turn ?? ''}${n + 1}`, answer, wrong, retry,
+      last: at === undefined ? null : { at: new Date(Date.now() - at * 1000).toISOString(), answer: answers[answer], whole }, ...one }))
+  }
+  const common = () => { const { epoch, generation, program, place, folders, agents } = view(); return { epoch, generation, program, place, folders, agents } }
   const handlers = {
-    view: () => view(),
+    followed: async () => {
+      const { brief } = await import('/list.js')
+      world.looked = (world.looked ?? 0) + 1
+      return { ...common(), count: world.works?.length ?? 0, works: (world.works ?? []).map(({ answer, last, ...one }) => ({ ...one, last: last && { at: last.at, began: last.at, whole: last.whole }, brief: last && brief(last.answer.result) })) }
+    },
+    work: ({ context }) => {
+      const one = listed(context)
+      return one ? { ...common(), listed: true, workspace: true, name: '', remote: false, association: { profile: one.profile, target: one.target }, context, last: one.last, retry: one.retry, followed: true } : { kind: 'stale' }
+    },
+    follow: ({ context, on }) => {
+      if (world.full) return { kind: 'many' }
+      if (on) world.works = [...(world.works ?? []), { ...world.association, context, answer: world.context, last: world.last, wrong: null, retry: null }]
+      else world.works = world.works.filter((one) => one.context !== context)
+      return { kind: 'followed', on }
+    },
+    view: () => ({ ...view(), followed: world.association !== null && Boolean(listed(contextOf())) }),
     options: async ({ generation }) => {
       world.asked.push('options')
       if (generation !== world.generation) return { kind: 'stale' }
@@ -45,6 +67,16 @@ function orca({ answers, colors }) {
     ask: async ({ read, generation, context }) => {
       world.asked.push(read)
       if (context ? world.gone?.includes(context) : generation !== world.generation) return { kind: 'stale' }
+      const one = listed(context)
+      if (one && read === 'context') {
+        world.read = [...(world.read ?? []), one.target]
+        if (world.hold) await new Promise((resolve) => world.held.push(resolve))
+        const found = { ...good(answers[one.answer]), context }
+        if (one.fails) Object.assign(one, { wrong: { id: 'E-03', codes: [] }, retry: new Date(Date.now() + 60_000).toISOString() })
+        else Object.assign(one, { last: { at: found.at, answer: found.answer, whole: true }, wrong: null, retry: null })
+        setTimeout(() => heard.free?.(null))
+        return one.fails ? { ...found, kind: 'timeout', answer: undefined } : found
+      }
       if (world.answer?.[read]) return { ...good({}), context, ...world.answer[read] }
       const found = good({ whoami: { status: 'ok', result: { recognized: true } }, diagnose: world.options?.diagnosis.answer ?? answers.diagnose, status: answers.status, operation: answers.operation, context: answers[world.context] ?? { status: 'denied', reasons: [{ code: world.context }] },
         doctor: { status: 'blocked', details: { checks: [{ check: 'gh-auth', ok: false }] } } }[read])
@@ -88,6 +120,322 @@ try {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'nor with a zoom of 200%')
     await page.setViewportSize({ width: 260, height: 900 })
     if (pictures) await page.screenshot({ path: join(pictures, `${theme}.png`), fullPage: true })
+    await page.close()
+  }
+
+  const ready = (page, words = /terminada\.|Nada a consultar/) => page.waitForFunction((source) => new RegExp(source).test(document.getElementById('status').textContent), words.source)
+  const shown = (page) => page.evaluate(() => [...document.querySelectorAll('#works > li')].filter((one) => !one.hidden).map((one) => one.querySelector('h2').textContent))
+
+  for (const theme of Object.keys(THEMES)) { // The list, in the narrowest that Orca gave and with a zoom of 200%
+    const page = await opened({ theme, width: 219 })
+    await page.evaluate(() => world.follows({ target: 'exemplo/projeto#12', at: 20, answer: 'findings' }, { target: 'exemplo/projeto#15', at: 400, answer: 'pending', fails: true, wrong: { id: 'E-03', codes: [] }, retry: new Date(Date.now() + 120_000).toISOString() },
+      { target: 'exemplo/projeto#18', at: 30, answer: 'orca-unread', whole: false }, { target: 'exemplo/outro#3', answer: 'pending', fails: true, wrong: { id: 'E-09', codes: ['REQUEST_FAILED'] }, retry: new Date(Date.now() + 120_000).toISOString() }))
+    await page.click('#to-list')
+    await ready(page)
+    assert.equal(await text(page, 'coverage'), 'Lidos agora 2 de 4. Velhos: 1. Não lidos: 1. Lidos em parte: 1.')
+    assert.doesNotMatch(await page.locator('body').innerText(), /nada pendente/i)
+    for (const width of [219, 130]) {
+      await page.setViewportSize({ width, height: 900 })
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `no sideways scroll at ${width} px`)
+    }
+    await page.setViewportSize({ width: 219, height: 900 })
+    if (pictures) await page.screenshot({ path: join(pictures, `lista-${theme}.png`), fullPage: true })
+    await page.close()
+  }
+
+  { // D-P2-8: a work is put in the list from its workspace, and taken away. With none, the list says how
+    const page = await opened()
+    await page.click('#to-list')
+    await page.waitForFunction(() => /Nenhum trabalho acompanhado\. Em Este workspace/.test(document.getElementById('coverage').textContent))
+    assert.equal(await page.getAttribute('#to-list', 'aria-current'), 'true')
+    assert.equal(await page.isVisible('#head'), false)
+    await page.click('#to-workspace')
+    await page.waitForFunction(() => document.getElementById('told').innerText.includes('Recomendação'))
+    await page.click('#follow')
+    await ready(page, /A\/B#1 está em Acompanhados/)
+    assert.equal(await text(page, 'follow'), 'Deixar de acompanhar')
+    await page.click('#follow')
+    await ready(page, /A\/B#1 saiu de Acompanhados/)
+    await page.evaluate(() => { world.full = true })
+    await page.click('#follow')
+    await ready(page, /já tem 12 trabalhos/)
+    assert.equal(await text(page, 'follow'), 'Acompanhar')
+    await page.close()
+  }
+
+  { // P2-09: to the whole work and back, with the focus on the same item; and what arrives moves neither the focus nor the items
+    const page = await opened()
+    await page.evaluate(() => world.follows({ at: 10, answer: 'superseded' }, { at: 10, answer: 'findings' }, { at: 10, answer: 'superseded' }))
+    await page.click('#to-list')
+    await ready(page)
+    assert.deepEqual(await shown(page), ['A/B#2', 'A/B#1', 'A/B#3'])
+    await page.focus('#works > li:nth-child(3) h2 button')
+    const before = await focused(page)
+    await page.evaluate(() => { world.works[2].answer = 'findings'; world.works[2].last = { ...world.works[2].last, answer: world.works[1].last.answer }; world.tell('free', null) })
+    await page.waitForFunction(() => /uma pessoa/.test(document.querySelector('#works > li:nth-child(3)').innerText.split('Impedimentos')[0]))
+    assert.deepEqual([await focused(page), await shown(page)], [before, ['A/B#2', 'A/B#1', 'A/B#3']])
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => /Recomendação: revisão arquitetural/.test(document.getElementById('told').innerText))
+    assert.equal(await focused(page), 'back')
+    assert.equal(await text(page, 'target'), 'A/B#3')
+    assert.equal(await page.isVisible('#list'), false)
+    for (const one of ['#change', '#leave', '#choose-target']) assert.equal(await page.isVisible(one), false)
+    await page.keyboard.press('Enter')
+    await page.waitForFunction((key) => document.activeElement.dataset.key === key, before)
+    assert.deepEqual(await shown(page), ['A/B#2', 'A/B#1', 'A/B#3']) // the same order, until the person asks
+    await page.click('#order')
+    assert.deepEqual(await shown(page), ['A/B#2', 'A/B#3', 'A/B#1'])
+    await page.click('#to-list')
+    await ready(page)
+    assert.deepEqual(await shown(page), ['A/B#2', 'A/B#3', 'A/B#1'])
+    await page.close()
+  }
+
+  { // D-P2-11: the filter, by the words of the items. What is read meanwhile does not take an item away
+    const page = await opened()
+    await page.evaluate(() => world.follows({ at: 10, answer: 'superseded' }, { at: 10, answer: 'findings' }))
+    await page.click('#to-list')
+    await ready(page)
+    await page.selectOption('#filter', { label: 'Etapa que falta' })
+    assert.deepEqual([await shown(page), await text(page, 'filtered')], [['A/B#1'], '1 de 2 trabalhos'])
+    assert.match(await text(page, 'coverage'), /de 2\./) // of all of them
+    await page.evaluate(() => { world.works[0].last = { ...world.works[0].last, answer: world.works[1].last.answer }; world.tell('free', null) })
+    await page.waitForFunction(() => /uma pessoa/.test(document.querySelector('#works > li:not([hidden])').innerText.split('Impedimentos')[0]))
+    assert.deepEqual(await shown(page), ['A/B#1'])
+    await page.click('#works > li:not([hidden]) h2 button')
+    await page.click('#back')
+    await page.waitForFunction(() => document.activeElement.dataset.key?.includes('#1'))
+    assert.deepEqual(await shown(page), ['A/B#1'])
+    await page.close()
+  }
+
+  { // D-P2-12: opening reads the unread and then the old, the person stops it, and the button reads what waits after a failure
+    const page = await opened()
+    await page.evaluate(() => { world.hold = true; world.follows({ at: 400 }, { at: 10 }, {}, {}, { fails: true, wrong: { id: 'E-03', codes: [] }, retry: new Date(Date.now() + 60_000).toISOString() }, {}) })
+    await page.click('#to-list')
+    await page.waitForFunction(() => world.held.length === 2)
+    assert.deepEqual(await page.evaluate(() => world.read), ['A/B#3', 'A/B#4'])
+    assert.match(await text(page, 'works'), /O painel tentará de novo às/)
+    await page.click('#halt')
+    await ready(page, /^Parado/)
+    await page.evaluate(() => { world.hold = false; world.held.forEach((run) => run()) })
+    await page.waitForFunction(() => /^Lidos agora 3 de 6\. Velhos: 1\. Não lidos: 2\./.test(document.getElementById('coverage').textContent))
+    await page.waitForTimeout(100)
+    assert.equal(await page.evaluate(() => world.read.length), 2)
+    await page.evaluate(() => { world.read = [] })
+    await page.click('#read-all')
+    await ready(page)
+    assert.equal(await page.evaluate(() => world.read.length), 6)
+    assert.equal(await text(page, 'coverage'), 'Lidos agora 5 de 6. Velhos: 0. Não lidos: 1.')
+    assert.match(await text(page, 'works'), /A última consulta não serviu: a sawe não respondeu a tempo/)
+    await page.close()
+  }
+
+  { // A work that is opened while the list reads it goes on; what was read of the list is never drawn in the page of a work, nor of a workspace
+    const page = await opened()
+    await page.evaluate(() => { world.hold = true; world.follows({}, { answer: 'pending' }, {}) })
+    await page.click('#to-list')
+    await page.waitForFunction(() => world.held.length === 2)
+    await page.click('#works > li:nth-child(2) h2 button')
+    await page.waitForFunction(() => document.getElementById('target').textContent === 'A/B#2')
+    await page.evaluate(() => world.held[0]())
+    await page.waitForTimeout(100)
+    assert.equal(await text(page), '')
+    await page.evaluate(() => world.held[1]())
+    await page.waitForFunction(() => /Espera:/.test(document.getElementById('told').innerText))
+    assert.equal(await page.evaluate(() => world.read.length), 2) // the third did not begin
+    await page.click('#back')
+    await page.waitForFunction(() => world.held.length === 3)
+    await page.click('#to-workspace')
+    await page.waitForFunction(() => /Recomendação/.test(document.getElementById('told').innerText))
+    await page.evaluate(() => world.held[2]())
+    await page.waitForTimeout(100)
+    assert.equal(await text(page, 'target'), 'A/B#1')
+    assert.equal(await page.isVisible('#list'), false)
+    await page.close()
+  }
+
+  { // Opened between the recognition and the reading of that work, it is read all the same
+    const page = await opened()
+    await page.evaluate(() => {
+      const { request } = orca.plugin
+      world.follows({ answer: 'pending' })
+      orca.plugin.request = async (name, input) => {
+        const found = await request(name, input)
+        if (input?.read === 'whoami' && input.context === 'f1') await new Promise((resolve) => { world.recognize = resolve })
+        if (name === 'work') await new Promise((resolve) => { world.open = resolve })
+        return found
+      }
+    })
+    await page.click('#to-list')
+    await page.waitForFunction(() => world.recognize)
+    await page.click('#works h2 button')
+    await page.waitForFunction(() => world.open)
+    await page.evaluate(() => world.recognize())
+    await page.waitForTimeout(50)
+    await page.evaluate(() => world.open())
+    for (let n = 0; n < 5; n += 1) { await page.waitForTimeout(50); await page.evaluate(() => world.open()) }
+    await page.waitForFunction(() => /Espera:/.test(document.getElementById('told').innerText))
+    await page.close()
+  }
+
+  { // Another environment with the list open: nothing of the one before is left, and it is read again. A work that was open goes back to the list
+    const page = await opened()
+    await page.evaluate(() => world.follows({ at: 10 }, { at: 10 }))
+    await page.click('#to-list')
+    await ready(page)
+    await page.evaluate(() => { world.hold = true; world.turn = 'x'; world.follows({}, {}); world.fire() })
+    await page.waitForFunction(() => world.held.length === 2)
+    assert.match(await text(page, 'coverage'), /^Lidos agora 0 de 2/)
+    await page.evaluate(() => { world.hold = false; world.held.forEach((run) => run()) })
+    await ready(page)
+    await page.click('#works > li:nth-child(2) h2 button')
+    await page.waitForFunction(() => /Recomendação/.test(document.getElementById('told').innerText))
+    await page.evaluate(() => { world.turn = 'y'; world.follows({}, {}); world.fire() })
+    await page.waitForFunction(() => document.activeElement.dataset.key?.includes('#2'))
+    await ready(page)
+    assert.match(await text(page, 'coverage'), /^Lidos agora 2 de 2/)
+    await page.evaluate(() => { world.program = null; world.read = []; world.fire() })
+    await page.waitForFunction(() => /A sawe não foi encontrada/.test(document.getElementById('list-wrong').innerText))
+    await page.click('#read-all')
+    await ready(page, /Nada foi consultado/)
+    assert.deepEqual(await page.evaluate(() => world.read), [])
+    await page.close()
+  }
+
+  { // What the worker said before something changed, and comes late: not drawn in another visit, and asked once more in the same one
+    const page = await opened()
+    await page.evaluate(() => {
+      const { request } = orca.plugin
+      world.late = []
+      world.follows({ at: 10, answer: 'superseded' })
+      orca.plugin.request = async (name, input) => {
+        const found = await request(name, input)
+        if (name === 'followed' && world.slow) await new Promise((resolve) => world.late.push(resolve))
+        return found
+      }
+    })
+    const says = (words) => page.waitForFunction((source) => new RegExp(source).test(document.getElementById('works').innerText), words)
+    const now = (answer) => page.evaluate(async (name) => { world.follows({ at: 10, answer: name }) }, answer)
+    await page.click('#to-list')
+    await says('Etapa que falta')
+    await page.evaluate(() => { world.slow = true; world.tell('free', null) })
+    await page.waitForFunction(() => world.late.length === 1)
+    await now('findings')
+    await page.evaluate(() => { world.slow = false; world.tell('free', null); world.late.pop()() })
+    await says('Recomendação')
+    await page.evaluate(() => { world.slow = true; world.tell('free', null) })
+    await page.waitForFunction(() => world.late.length === 1)
+    await now('superseded')
+    await page.evaluate(() => { world.slow = false })
+    await page.click('#to-workspace')
+    await page.click('#to-list')
+    await says('Etapa que falta')
+    await page.evaluate(() => world.late.pop()())
+    await page.waitForTimeout(100)
+    assert.match(await text(page, 'works'), /Etapa que falta/)
+    await page.close()
+  }
+
+  { // R13-01: what another panel interrupts is tried once more, and then the item and the status say it, until it is read
+    const page = await opened()
+    await page.evaluate(() => { world.follows({}, {}); world.gone = ['f1']; world.asked = [] })
+    await page.click('#to-list')
+    await ready(page, /terminada\. 1 trabalho foi interrompido por outro painel\./)
+    assert.equal(await page.evaluate(() => world.asked.filter((one) => one === 'whoami').length), 3)
+    assert.match(await page.locator('#works > li', { hasText: 'A/B#1' }).innerText(), /Ainda não lido[^]*interrompida duas vezes/)
+    await page.evaluate(() => { world.gone = [] })
+    await page.click('#read-all')
+    await ready(page, /terminada\.$/)
+    assert.doesNotMatch(await text(page, 'works'), /interrompida/)
+    await page.close()
+  }
+
+  { // One round at a time, from the first look: pressed twice, or while the list opens, it is not another one. Stopped meanwhile, nothing begins
+    const page = await opened()
+    await page.evaluate(() => {
+      const { request } = orca.plugin
+      world.late = []
+      world.follows({ at: 10 }, { at: 10 }, { at: 10 })
+      orca.plugin.request = async (name, input) => {
+        const found = await request(name, input)
+        if (name === 'followed' && world.slow) await new Promise((resolve) => world.late.push(resolve))
+        return found
+      }
+      const says = document.getElementById('status')
+      world.said = []
+      new MutationObserver(() => world.said.push(says.textContent)).observe(says, { childList: true })
+    })
+    const release = () => page.evaluate(() => { world.slow = false; world.late.splice(0).forEach((run) => run()) })
+    await page.evaluate(() => { world.slow = true; world.hold = true })
+    await page.click('#to-list')
+    await page.waitForFunction(() => world.late.length === 1)
+    await page.click('#read-all', { force: true })
+    await ready(page, /Já há uma consulta/)
+    await release()
+    await ready(page, /Nada a consultar/)
+    assert.equal(await page.evaluate(() => world.read), undefined)
+    await page.evaluate(() => { world.slow = true; world.said = [] })
+    await page.click('#read-all')
+    await page.click('#read-all', { force: true })
+    await release()
+    await page.waitForFunction(() => world.held.length === 2)
+    assert.doesNotMatch((await page.evaluate(() => world.said)).join(), /terminada/)
+    await page.evaluate(() => { world.hold = false; world.held.splice(0).forEach((run) => run()) })
+    await ready(page, /terminada\.$/)
+    assert.equal(await page.evaluate(() => world.read.length), 3)
+    await page.evaluate(() => { world.slow = true; world.read = [] })
+    await page.click('#read-all')
+    assert.equal(await page.getAttribute('#halt', 'aria-disabled'), 'false')
+    await page.click('#halt')
+    await release()
+    await page.waitForTimeout(100)
+    assert.deepEqual(await page.evaluate(() => world.read), [])
+    assert.match(await text(page, 'status'), /^Parado/)
+    assert.equal(await page.getAttribute('#read-all', 'aria-disabled'), 'false')
+    await page.close()
+  }
+
+  { // Taken away after the list was put in another order: the focus goes to the next one on the screen
+    const page = await opened()
+    await page.evaluate(() => world.follows({ at: 10, answer: 'superseded' }, { at: 10, answer: 'superseded' }, { at: 10, answer: 'superseded' }))
+    await page.click('#to-list')
+    await ready(page)
+    await page.evaluate(() => { const { last } = world.works[2]; world.works[2].last = { ...last, answer: { ...last.answer, result: { ...last.answer.result, now: { next: 'merge', next_kind: 'action' } } } }; world.tell('free', null) })
+    await page.waitForFunction(() => /Recomendação/.test(document.getElementById('works').innerText))
+    await page.click('#order')
+    assert.deepEqual(await shown(page), ['A/B#3', 'A/B#1', 'A/B#2'])
+    await page.focus('#works > li:nth-child(1) > button')
+    await page.keyboard.press('Enter')
+    await ready(page, /A\/B#3 saiu de Acompanhados/)
+    assert.match(await focused(page), /work .*#1/)
+    await page.close()
+  }
+
+  { // Taken away from the list itself, by the keyboard: the focus goes to the next one
+    const page = await opened()
+    await page.evaluate(() => world.follows({ at: 10 }, { at: 10 }))
+    await page.click('#to-list')
+    await ready(page)
+    await page.focus('#works > li:nth-child(1) > button')
+    await page.keyboard.press('Enter')
+    await ready(page, /A\/B#1 saiu de Acompanhados/)
+    assert.match(await focused(page), /work .*#2/)
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Enter')
+    await ready(page, /A\/B#2 saiu de Acompanhados/)
+    assert.equal(await focused(page), 'read-all')
+    await page.close()
+  }
+
+  { // The page that closes with the list open asks nothing more
+    const page = await opened()
+    await page.evaluate(() => { world.hold = true; world.follows({}, {}, {}, {}) })
+    await page.click('#to-list')
+    await page.waitForFunction(() => world.held.length === 2)
+    await page.evaluate(() => { dispatchEvent(new Event('pagehide')); world.hold = false; world.held.forEach((run) => run()) })
+    await page.waitForTimeout(150)
+    assert.equal(await page.evaluate(() => world.read.length), 2)
     await page.close()
   }
 

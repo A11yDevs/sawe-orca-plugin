@@ -3,7 +3,7 @@
 An Orca panel that shows what [SAWE](https://github.com/A11yDevs/sawe) knows. The specification is `docs/specs/1.4.0/especificacao-painel.md` in SAWE, and its [AGENTS.md](https://github.com/A11yDevs/sawe/blob/main/AGENTS.md) says who decides, merges and releases.
 
 - It only reads. Never add a capability that records, `--mode`, a network call or a read of the journal.
-- `src/sawe.mjs` knows nothing of Orca. `src/worker.mjs` keeps the last reading of each context, says of which one each answer is, and runs two queries at a time at most; `src/signals.js` says when the page asks, and `src/offers.js` what a workspace without a work may be associated with. `src/flow.js` has the situations of the specification, `src/told.js` the words, and `src/panel.js` the page. None has a rule of the process, and an unknown code is shown as it came.
+- `src/sawe.mjs` knows nothing of Orca. `src/worker.mjs` keeps the last reading of each context, says of which one each answer is, and runs two queries at a time at most; `src/signals.js` says when the page asks, `src/list.js` what is told of the works that a person follows, and in which order, and `src/offers.js` what a workspace without a work may be associated with. `src/flow.js` has the situations of the specification, `src/told.js` the words, and `src/panel.js` the page. None has a rule of the process, and an unknown code is shown as it came.
 - Plain JavaScript, no runtime dependency, no build. Code in English; what a person reads in the panel, in Portuguese.
 - Ask after a signal, never in an interval or with the panel closed. A reading is kept by the context in which it was asked, and never on disk. Of `agent:read`, only the workspace and the state.
 - What comes from an answer goes in with `textContent`.

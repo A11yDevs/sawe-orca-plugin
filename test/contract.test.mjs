@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { after, test } from 'node:test'
+import { STATES } from '../src/list.js'
 import { ask, bases, locate, tools } from '../src/sawe.mjs'
 import { situation } from '../src/flow.js'
 import { blocks, events, known } from '../src/told.js'
@@ -72,6 +73,7 @@ test('the journal read is the one of the given state folder', { skip }, async ()
 test('P1-11: every reason and every kind of event that SAWE declares has a phrase', { skip }, () => {
   const declared = JSON.parse(execFileSync(python, [fileURLToPath(new URL('./declared.py', import.meta.url)), repo], { encoding: 'utf8' }))
   assert.ok(declared.reasons.length > 90 && declared.events.length > 15)
+  assert.deepEqual(STATES, declared.states)
   assert.deepEqual([...declared.reasons, ...declared.events].filter((one) => !known(one)), [])
   assert.match(events({ kind: 'answer', answer: { status: 'ok', result: { state: 'x', events: [{ at: 1, kind: 'novo' }] } } })[1], /: novo$/) // a new one is shown as it came
 })

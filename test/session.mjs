@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { mock } from 'node:test'
 import { keyOf, situation } from '../src/flow.js'
+import { all, toRead } from '../src/list.js'
 import { inTurns, watch } from '../src/signals.js'
 
 const START = Date.parse('2026-01-01T12:00:00Z')
@@ -57,7 +58,7 @@ let pending = 0 // of all of them
 /** `lasts`: how long the page waits for each context, in the time of the test. */
 export function panel(orca, { lasts = 0, changed = () => {} } = {}) {
   const closing = new AbortController()
-  let view = null, closed = false
+  let view = null, closed = false, list = null, round = { over: false } // with a list, no workspace is in sight
   const mine = { shown: [], request: null }
   const request = async (name, input) => {
     pending += 1
@@ -80,20 +81,42 @@ export function panel(orca, { lasts = 0, changed = () => {} } = {}) {
     view = next
     if (another && view.context) watching.signal()
   }
-  const look = async () => { const next = await request('view', {}); if (!closed) take(next) }
+  const keyOfWork = (one) => keyOf({ epoch: list.epoch, context: one.context })
+  const ofList = (one) => ({ ...list, workspace: true, remote: false, association: { profile: one.profile, target: one.target }, context: one.context, last: one.last })
+  const inSight = (key) => {
+    if (!list) return view && { key: keyOf(view), context: view.context, last: view.last, retry: view.retry, view }
+    const one = key !== undefined && list.works.find((other) => keyOfWork(other) === key)
+    return one ? { key, context: one.context, last: one.last, retry: one.retry, view: ofList(one) } : null
+  }
+  const halt = () => { round.over = true; round = { over: false }; watching.halt() }
+  const look = async () => {
+    if (list) {
+      const next = await request('followed', {})
+      if (!closed && list) list = next
+      return
+    }
+    const next = await request('view', {}); if (!closed && !list) take(next)
+  }
   const watching = watch({
     changed: () => changed(watching),
-    inSight: () => view && { key: keyOf(view), context: view.context, last: view.last, retry: view.retry, view }, look,
+    inSight, look,
     read: async ({ view: of }, signal) => {
-      const found = await situation(of, turns.asker(of, signal)).catch((error) => ({ id: error.message }))
+      const mineOf = list && round
+      const query = turns.asker(of, signal, mineOf ? () => mineOf.over : undefined)
+      let cut = false
+      const found = await situation(of, async (...given) => {
+        const answer = await query(...given)
+        cut ||= answer.kind === 'stale'
+        return answer
+      }, { brief: Boolean(list) }).catch((error) => ({ id: error.message }))
       if (!closed) mine.shown.push(found)
-      return look
+      return Object.assign(() => look(), { cut: cut && Boolean(list) })
     } })
   const heard = async (name, value) => {
     if (closed) return
     if (name === 'free') return turns.free()
-    if (value.epoch !== view?.epoch) await look()
-    if (value.epoch === view?.epoch && value.context === view.context) watching.signal(true)
+    if (value.epoch !== (list ?? view)?.epoch) await look()
+    watching.signal(true, keyOf(value))
   }
   const before = orca.heard
   orca.heard = (...told) => { before?.(...told); heard(...told) }
@@ -104,7 +127,34 @@ export function panel(orca, { lasts = 0, changed = () => {} } = {}) {
     view: () => view,
     open: async () => take(await request('view', { opening: true })),
     go: async (workspace) => { orca.focused = workspace; await look() },
-    close,
+    close, halt, keyOfWork,
+    list: () => list,
+    /** Puts the works of these workspaces in the list. */
+    async follow(...workspaces) {
+      const found = []
+      for (const one of workspaces) {
+        orca.focused = one
+        const { epoch, context } = await request('view', {})
+        found.push((await request('follow', { epoch, context, on: true })).kind)
+      }
+      return found
+    },
+    /** The list in sight: it reads what `toRead` says, and with `press`, all of them. It ends when the reading does. */
+    async openList(press = false) {
+      if (!list) watching.leave()
+      list ??= { works: [] }
+      await look()
+      round = { over: false }
+      const works = press ? all(list.works) : toRead(list.works, (one) => watching.asked(keyOfWork(one)))
+      await Promise.all(works.map((one) => (press ? watching.ask(false, keyOfWork(one)) : watching.settle(keyOfWork(one), one.wrong !== null))))
+    },
+    /** Back to the workspace. */
+    async leaveList() {
+      halt()
+      list = null
+      view = null
+      await look()
+    },
     /** Until nothing but the clock is waited for. */
     async rest() {
       for (let still = 0; still < 25; still = pending ? 0 : still + 1) await breath()

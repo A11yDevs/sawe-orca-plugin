@@ -1,6 +1,7 @@
 // The worker of the plugin: it takes what the panel asks to `sawe`, and says of which context each answer is. It only reads.
 import { createHash, randomUUID } from 'node:crypto'
-import { failure, kept, RECENT_MS, waits } from './flow.js'
+import { failure, kept, reading, RECENT_MS, waits } from './flow.js'
+import { brief, FOLLOWED } from './list.js'
 import { MOST, offers, pending } from './offers.js'
 import { ask, bases, checkProfile, checkTarget, DIAGNOSE, Invalid, locate, tools } from './sawe.mjs'
 
@@ -15,6 +16,7 @@ const READS = {
 }
 // What is kept, and how many processes there are at a time, for all the panels together.
 const KEPT = 12, QUERIES = 2
+const LIST = 'followed' // where the works that the person follows are: a profile and a work of each, and nothing that was read
 const ENDED = ['done', 'blocked', 'waiting'] // the states in which an agent stopped. Any other says nothing
 const slotOf = (id) => `workspace.${createHash('sha256').update(id).digest('hex')}`
 const isHere = (one) => !one.hostId || one.hostId === 'local' // null, of a row, is of this machine
@@ -31,7 +33,7 @@ export default function activate(orca) {
   // with the worker, whose memory is lost. A context is a profile and a work, whatever the workspace, and what is read is of it.
   const epoch = randomUUID()
   let generation = 0, chosen = new AbortController(), asked = new AbortController() // of a generation, and of everything
-  let environment = null, there = null, names = 0
+  let environment = null, there = null, names = 0, follows = [], sight = null // the works that the person follows, and the one of the workspace
   const contexts = new Map() // the one used longest ago first. In memory only: a reading may quote a private repository
   const running = new Set()
 
@@ -54,14 +56,31 @@ export default function activate(orca) {
   /** The context of an association. Its name says nothing, and is never given to another one. */
   const contextOf = ({ profile, target }) => {
     const key = JSON.stringify([profile, target])
-    const one = contexts.get(key) ?? { id: `c${names += 1}`, profile, target, last: null, failures: 0, retry: null }
+    const one = contexts.get(key) ?? { id: `c${names += 1}`, profile, target, last: null, failures: 0, retry: null, wrong: null }
     contexts.delete(key)
     contexts.set(key, one)
-    for (const [other, { id }] of contexts) {
-      if (contexts.size <= KEPT) break
-      if (!running.has(id)) contexts.delete(other)
-    }
     return one
+  }
+  /** Twelve, and thirteen only with a full list and another work in sight: those of the list and the one in sight stay, and so does what is being read. */
+  const trim = () => {
+    for (const [key, one] of contexts) {
+      if (contexts.size <= KEPT) break
+      if (one !== sight && !running.has(one.id) && !isFollowed(one)) contexts.delete(key)
+    }
+  }
+  const isFollowed = (one) => follows.some(({ profile, target }) => profile === one.profile && target === one.target)
+  /** The list, as it is on the disk. What is not a work there is of nobody. */
+  const followed = async () => {
+    const { value } = await orca.host.call('storage.get', { key: LIST }), found = new Map()
+    for (const one of Array.isArray(value) ? value : []) {
+      try {
+        const work = { profile: checkProfile(one?.profile), target: checkTarget(one?.target) }
+        found.set(JSON.stringify([work.profile, work.target]), work)
+      } catch (error) {
+        if (!(error instanceof Invalid)) throw error
+      }
+    }
+    return [...found.values()].slice(0, FOLLOWED)
   }
 
   const located = async () => {
@@ -89,16 +108,19 @@ export default function activate(orca) {
     else if (is !== there) next()
     environment = installed
     there = is
-    const context = id !== null && remote === false && folders && association ? contextOf(association) : null
+    follows = await followed()
+    const context = sight = id !== null && remote === false && folders && association ? contextOf(association) : null
+    trim()
     return { id, name, slot, program, path, place, folders, remote, folder, association, context, generation }
   }
   // One at a time: an older look that ends later would bring the older context back.
   let queue = Promise.resolve()
   const here = () => (queue = queue.then(look, look))
 
+  const common = (now) => ({ epoch, generation, program: now.program !== null, place: now.place, folders: now.folders, agents })
   const view = (now) => ({
-    epoch, generation, workspace: now.id !== null, name: now.name, remote: now.remote, program: now.program !== null, place: now.place, folders: now.folders,
-    association: now.association, context: now.context?.id ?? null, last: now.context?.last ?? null, retry: now.context?.retry ?? null, agents })
+    ...common(now), workspace: now.id !== null, name: now.name, remote: now.remote, association: now.association, context: now.context?.id ?? null,
+    last: now.context?.last ?? null, retry: now.context?.retry ?? null, followed: now.context ? isFollowed(now.context) : false })
   const current = (given) => given.epoch === epoch && given.generation === generation
   const post = (event, value = null) => orca.panels.post?.(event, value)
 
@@ -108,6 +130,44 @@ export default function activate(orca) {
     const now = await here()
     if (opening === true) stop()
     return view(now)
+  })
+
+  /** The works that the person follows, whatever the workspace is: of each, what SAWE answered, in short. */
+  orca.panels.handle('followed', async (input) => {
+    only(input, [])
+    const now = await here(), works = now.folders ? follows.map(contextOf) : []
+    return { ...common(now), count: follows.length, works: works.map((one) => ({
+      context: one.id, profile: one.profile, target: one.target, brief: one.last && brief(one.last.answer.result),
+      last: one.last && { at: one.last.at, began: one.last.began, whole: one.last.whole }, retry: one.retry, wrong: one.wrong })) }
+  })
+
+  /** One work of the list, whole: a view like the one of a workspace, and of none. */
+  orca.panels.handle('work', async (input) => {
+    const given = only(input, ['epoch', 'context']), now = await here(), one = [...contexts.values()].find(({ id }) => id === given.context)
+    if (given.epoch !== epoch || !one || !now.folders) return { kind: 'stale' }
+    return { ...common(now), listed: true, workspace: true, name: '', remote: false, association: { profile: one.profile, target: one.target }, context: one.id,
+      last: one.last, retry: one.retry, followed: isFollowed(one) }
+  })
+
+  /** Puts a work in the list, or takes it away. The page tells only which context: the worker knows of which work it is. */
+  let writing = Promise.resolve()
+  orca.panels.handle('follow', async (input) => {
+    const given = only(input, ['epoch', 'context', 'on'])
+    if (typeof given.on !== 'boolean') throw new Invalid('invalid request')
+    await here()
+    const one = given.epoch === epoch && [...contexts.values()].find(({ id }) => id === given.context)
+    if (!one) return { kind: 'stale' }
+    if (!one.target) throw new Invalid('no work')
+    const write = async () => {
+      const list = await followed(), others = list.filter(({ profile, target }) => profile !== one.profile || target !== one.target)
+      if (given.on && others.length >= FOLLOWED) return { kind: 'many' }
+      // One that is already there keeps its place.
+      const next = !given.on ? others : others.length < list.length ? list : [...others, { profile: one.profile, target: one.target }]
+      await orca.host.call('storage.set', { key: LIST, value: next })
+      follows = next // the next look takes away what is then too much
+      return { kind: 'followed', on: given.on }
+    }
+    return (writing = writing.then(write, write)) // two in a row would write over each other
   })
 
   /** Which profile, and which work, the workspace is about. It gives no authority: it only says what to ask. */
@@ -151,6 +211,9 @@ export default function activate(orca) {
     const good = failure(told) === null, { result } = told.answer ?? {}, before = one.last
     if (read === 'context') one.last = kept(before, told.at, good ? result : null, told.began)
     const serves = { whoami: good && result.recognized === true, status: good && Array.isArray(result.pending), context: one.last !== before }[read]
+    const { now } = good && read === 'context' ? result : {}
+    // Of the last thing that was asked: why the reading that is kept is not of now, or why there is none.
+    one.wrong = serves ? (read === 'whoami' ? one.wrong : null) : failure(told) ?? (read === 'whoami' ? { id: 'E-06', codes: [String(result.why ?? 'unknown')] } : { id: now ? reading(result) : 'E-04', codes: [] })
     one.failures = serves ? (read === 'whoami' ? one.failures : 0) : one.failures + 1
     one.retry = one.failures ? (serves ? one.retry : waits(one.failures)) : null
   }
@@ -220,13 +283,15 @@ export default function activate(orca) {
   // An agent that stops says when to ask, and nothing else: of what Orca tells, only the workspace and the state are read.
   const stopped = async ({ workspaceListId, workspaceId, state }) => {
     if (!ENDED.includes(state)) return
-    const id = workspaceListId ?? workspaceId, { context } = await here()
-    if (typeof id !== 'string' || !context?.target) return
+    const id = workspaceListId ?? workspaceId, { context, folders } = await here()
+    if (typeof id !== 'string' || !folders || (!context?.target && !follows.length)) return
     const row = (await orca.host.call('workspace.list', {})).workspaces.find((one) => one.id === id)
     if (!row || !isHere(row)) return
     const { value } = await orca.host.call('storage.get', { key: slotOf(id) })
     // Only who shows that work asks. With the panel closed, nobody does.
-    if (value?.profile === context.profile && value.target === context.target) post('signal', { epoch, context: context.id })
+    if (!value?.target) return
+    const mine = value.profile === context?.profile && value.target === context.target
+    if (mine || isFollowed(value)) post('signal', { epoch, context: (mine ? context : contextOf(value)).id })
   }
   let agents = false // whether that signal comes: without the permission, or in an Orca that does not have it, the panel works without it
   if (orca.grantedCapabilities?.includes('agent:read')) {
