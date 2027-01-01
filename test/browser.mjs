@@ -351,6 +351,67 @@ try {
     await page.close()
   }
 
+  { // One round at a time, from the first look: pressed twice, or while the list opens, it is not another one. Stopped meanwhile, nothing begins
+    const page = await opened()
+    await page.evaluate(() => {
+      const { request } = orca.plugin
+      world.late = []
+      world.follows({ at: 10 }, { at: 10 }, { at: 10 })
+      orca.plugin.request = async (name, input) => {
+        const found = await request(name, input)
+        if (name === 'followed' && world.slow) await new Promise((resolve) => world.late.push(resolve))
+        return found
+      }
+      const says = document.getElementById('status')
+      world.said = []
+      new MutationObserver(() => world.said.push(says.textContent)).observe(says, { childList: true })
+    })
+    const release = () => page.evaluate(() => { world.slow = false; world.late.splice(0).forEach((run) => run()) })
+    await page.evaluate(() => { world.slow = true; world.hold = true })
+    await page.click('#to-list')
+    await page.waitForFunction(() => world.late.length === 1)
+    await page.click('#read-all', { force: true })
+    await ready(page, /Já há uma consulta/)
+    await release()
+    await ready(page, /Nada a consultar/)
+    assert.equal(await page.evaluate(() => world.read), undefined)
+    await page.evaluate(() => { world.slow = true; world.said = [] })
+    await page.click('#read-all')
+    await page.click('#read-all', { force: true })
+    await release()
+    await page.waitForFunction(() => world.held.length === 2)
+    assert.doesNotMatch((await page.evaluate(() => world.said)).join(), /terminada/)
+    await page.evaluate(() => { world.hold = false; world.held.splice(0).forEach((run) => run()) })
+    await ready(page, /terminada\.$/)
+    assert.equal(await page.evaluate(() => world.read.length), 3)
+    await page.evaluate(() => { world.slow = true; world.read = [] })
+    await page.click('#read-all')
+    assert.equal(await page.getAttribute('#halt', 'aria-disabled'), 'false')
+    await page.click('#halt')
+    await release()
+    await page.waitForTimeout(100)
+    assert.deepEqual(await page.evaluate(() => world.read), [])
+    assert.match(await text(page, 'status'), /^Parado/)
+    assert.equal(await page.getAttribute('#read-all', 'aria-disabled'), 'false')
+    await page.close()
+  }
+
+  { // Taken away after the list was put in another order: the focus goes to the next one on the screen
+    const page = await opened()
+    await page.evaluate(() => world.follows({ at: 10, answer: 'superseded' }, { at: 10, answer: 'superseded' }, { at: 10, answer: 'superseded' }))
+    await page.click('#to-list')
+    await ready(page)
+    await page.evaluate(() => { const { last } = world.works[2]; world.works[2].last = { ...last, answer: { ...last.answer, result: { ...last.answer.result, now: { next: 'merge', next_kind: 'action' } } } }; world.tell('free', null) })
+    await page.waitForFunction(() => /Recomendação/.test(document.getElementById('works').innerText))
+    await page.click('#order')
+    assert.deepEqual(await shown(page), ['A/B#3', 'A/B#1', 'A/B#2'])
+    await page.focus('#works > li:nth-child(1) > button')
+    await page.keyboard.press('Enter')
+    await ready(page, /A\/B#3 saiu de Acompanhados/)
+    assert.match(await focused(page), /work .*#1/)
+    await page.close()
+  }
+
   { // Taken away from the list itself, by the keyboard: the focus goes to the next one
     const page = await opened()
     await page.evaluate(() => world.follows({ at: 10 }, { at: 10 }))
