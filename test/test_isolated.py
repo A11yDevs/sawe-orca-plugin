@@ -52,7 +52,7 @@ class Isolated(Case):
             (one / "sentinela").write_text("igual")
         root = self.home / ".config/sawe"
         (root / "profiles").mkdir(parents=True)
-        self.write(self.outside["perfis"] / "absoluto.json", {"name": "absoluto", "domain": "um"})
+        self.write(self.outside["perfis"] / "absoluto.json", {"name": "absoluto", "domain": "software-development"})
         self.write(self.outside["relativo"] / "relativo.json", {"name": "relativo", "domain": "um"})
         self.write(self.outside["dominios"] / "um/domain.json", {"name": "um"})
         self.write(self.outside["nomeado"] / "dois/domain.json", {"name": "dois"})
@@ -91,7 +91,8 @@ class Isolated(Case):
         self.settings = dict(NOTED)
         self.change(accept, installed=lambda _: {"sawe": {"version": "1.5.0", "url": {"url": f"file:///w.whl#sha256={self.sha}", "archive_info": {}}}},
                     plugins=lambda: [self.orca] if self.orca else [], preferences=lambda _: self.settings, load=lambda: {"answers": self.answers})
-        self.change(isolated, talk=self.talk)
+        self.recognized, self.lacking, self.setup, self.asked = True, [], 0, []
+        self.change(isolated, talk=self.talk, told=self.told)
         self.before = everything(self.folder)
 
     def connection(self):
@@ -103,11 +104,19 @@ class Isolated(Case):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("{" if value is None else json.dumps(value))
 
+    def told(self, words, env):
+        """What the candidate answers of the copy."""
+        self.asked.append(words)
+        if words[-2] == "host.doctor@1":
+            return {"status": "blocked", "details": {"checks": [{"check": one, "ok": False} for one in self.lacking]}}
+        return {"result": {"recognized": self.recognized}}
+
     def talk(self, words, env):
         self.talked.append((words, env))
         if words[-1].endswith("accept.py"):
             self.answers = {one["name"]: {"answer": "sim"} for one in accept.steps()}
-        return 0
+            return 0
+        return self.setup
 
     def main(self, *words, person=(), new=True):
         self.person(*person)
@@ -392,6 +401,42 @@ class Isolated(Case):
     def test_what_was_installed_says_its_wheel(self):
         self.change(accept, installed=lambda _: {})
         self.assertIn("não diz que veio desta wheel", self.main(person=("sim", "sim"))[1])
+
+    def test_planning_is_told_by_what_is_in_the_copy_and_not_by_the_code(self):
+        self.setup, self.recognized = 1, False
+        code, out = self.main(person=self.WHOLE[:3])
+        self.assertEqual(code, 1)
+        self.assertIn("sem o consumidor planner: absoluto.", out)
+        self.assertEqual([words[1:] for words in self.asked], [["--profile", "absoluto", "--consumer", "planner", "host.whoami@1", "{}"]])
+        self.assertEqual(self.asked[0][0], str(self.test / "bin/sawe"))
+        self.recognized, self.lacking = True, ["gh-auth", "profile:segredo"]  # written now, or before: it ends with 1 all the same
+        code, out = self.main(person=self.WHOLE[2:], new=False)
+        self.assertEqual(code, 0, out)
+        report = out.split("=== Relatório")[1]
+        self.assertIn("feito. O sawe-setup terminou com falta na conferência dele: gh-auth, uma de um perfil |", report)
+        self.assertNotIn("segredo", report)
+
+    def test_a_code_of_zero_is_not_enough_either(self):
+        self.recognized = False
+        self.assertIn("sem o consumidor planner", self.main(person=self.WHOLE[:3])[1])
+
+    def test_which_profiles_are_of_software(self):
+        isolated.copy_config(self.root, self.test)
+        self.assertEqual(isolated.software(self.test), ["absoluto"])
+        self.write(self.test / "config/sawe/fora/novo/domain.json", {"name": "software-development"})
+        self.write(self.test / "config/sawe/profiles/novo.json", {"domain": "../fora/novo"})
+        self.assertEqual(isolated.software(self.test), ["absoluto", "novo"])
+
+    def test_which_opa_is_used(self):
+        (self.folder / "ferramentas").mkdir()
+        opa = self.folder / "ferramentas/opa"
+        opa.write_text("#!/bin/sh\n")
+        opa.chmod(0o755)
+        os.environ["PATH"] = f"{opa.parent}:/usr/bin:/bin"
+        self.assertIn("| OPA | o que já estava no computador", self.main(person=self.WHOLE)[1])
+        self.main("--apagar", person=("sim",), new=False)
+        self.installer.write_text(INSTALLER.replace("for name in sawe sawe-setup", "for name in sawe sawe-setup opa"))
+        self.assertIn("| OPA | trazido pelo instalador |", self.main(person=self.WHOLE)[1])
 
     def test_without_a_journal_and_without_planning(self):
         self.writer.close()

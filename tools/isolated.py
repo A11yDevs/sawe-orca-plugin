@@ -21,6 +21,7 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 import shlex
 import shutil
 import signal
@@ -40,6 +41,7 @@ import measure  # noqa: E402
 USUAL, NOTES = "~/sawe-aceite-isolado", "notas.json"
 PARTS = {"XDG_DATA_HOME": "dados", "SAWE_BIN": "bin", "XDG_CONFIG_HOME": "config", "XDG_STATE_HOME": "estado"}
 COMMANDS = ("sawe", "sawe-setup", "opa")
+SOFTWARE = "software-development"
 TABLES = ("operations", "attempts", "events")
 MOST, LARGEST = 20_000, 500_000_000  # mais que isso não é uma configuração: é um link para uma pasta grande
 STEPS = {"anotar": "Anotar o que não pode mudar", "configuração": "Copiar a configuração", "journal": "Copiar o journal",
@@ -417,7 +419,50 @@ def install(notes: dict[str, Any], folder: Path) -> str:
     if accept.origin(about)[1] != notes["sha256"]:
         raise Stopped("a SAWE instalada não diz que veio desta wheel")
     notes["versão"] = str(about.get("version"))
+    opa = shutil.which("opa", path=env["PATH"])
+    notes["opa"] = "não achado" if not opa else "trazido pelo instalador" if inside(real(Path(opa)), real(folder)) else "o que já estava no computador, e não outro"
     return "feito"
+
+
+def told(words: list[str], env: dict[str, str]) -> dict[str, Any]:
+    """A resposta da SAWE candidata, com o ambiente do teste. Vazia, se não houver."""
+    try:
+        found = json.loads(subprocess.run(words, env=env, capture_output=True, text=True, timeout=150, stdin=subprocess.DEVNULL).stdout)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
+def software(folder: Path) -> list[str]:
+    """Os perfis da cópia que são do domínio de software, pelo nome dele, ou pelo que o domínio nomeado por caminho diz ser."""
+    profiles, found = folder / PARTS["XDG_CONFIG_HOME"] / "sawe/profiles", []
+    places = named(profiles)
+    for one in sorted(profiles.glob("*.json")):
+        try:
+            source = places[one.name] / "domain.json" if one.name in places else one
+            name = json.loads(source.read_text(encoding="utf-8")).get("name" if one.name in places else "domain")
+        except (OSError, ValueError, AttributeError):
+            continue
+        found += [one.stem] if name == SOFTWARE else []
+    return found
+
+
+def planned(notes: dict[str, Any], folder: Path, code: int) -> str:
+    """O que ficou na cópia. O código do sawe-setup é 1 também quando ele escreveu, ou não tinha o que mudar, e a conferência dele achou uma falta."""
+    sawe, env = str(folder / PARTS["SAWE_BIN"] / "sawe"), environment(notes, folder)
+    profiles = software(folder)
+    without = [one for one in profiles if (told([sawe, "--profile", one, "--consumer", "planner", "host.whoami@1", "{}"], env).get("result") or {}).get("recognized") is not True]
+    if without or not profiles:
+        raise Stopped((f"sem o consumidor planner: {', '.join(without)}" if without else "não há na cópia um perfil de software") + ". Ao continuar, este passo é oferecido de novo")
+    if not code:
+        return "feito"
+    checks = []
+    for one in profiles:  # a mesma conferência: com uma falta, a resposta vem em details
+        answer = told([sawe, "--profile", one, "--consumer", "panel", "host.doctor@1", "{}"], env)
+        checks += (answer.get("details") or answer.get("result") or {}).get("checks") or []
+    lacks = sorted({str(one.get("check")) for one in checks if isinstance(one, dict) and one.get("ok") is not True})
+    lacks = [one if re.fullmatch(r"[a-z-]{1,30}", one) else "uma de um perfil" for one in lacks]  # o relatório é público
+    return f"feito. O sawe-setup terminou com falta na conferência dele: {', '.join(dict.fromkeys(lacks)) or 'ele disse qual no terminal'}"
 
 
 def planning(notes: dict[str, Any], folder: Path) -> str:
@@ -428,10 +473,9 @@ def planning(notes: dict[str, Any], folder: Path) -> str:
             return "pulado: o plano fica não testado"
         if answer in ("sim", "s"):
             enclosed(folder)
-            if talk([str(folder / PARTS["SAWE_BIN"] / "sawe-setup"), "--planning"], environment(notes, folder)):
-                raise Stopped("o sawe-setup não terminou. Ao continuar, este passo é oferecido de novo")
+            code = talk([str(folder / PARTS["SAWE_BIN"] / "sawe-setup"), "--planning"], environment(notes, folder))
             enclosed(folder)
-            return "feito"
+            return planned(notes, folder, code)
         if answer in ("parar", "p"):
             break
     raise Stopped("você parou antes do planejamento")
@@ -620,7 +664,7 @@ def report(notes: dict[str, Any]) -> str:
     done = notes["feito"]
     return "\n".join([
         "| O que | Valor |", "| --- | --- |", f"| Versão do SAWE candidato | {notes.get('versão', 'não instalada')} |", f"| SHA-256 da wheel | {notes['sha256']} |",
-        f"| SHA-256 do install.sh | {notes['instalador_sha256']} |", "", "| Passo do ambiente isolado | Resultado |", "| --- | --- |",
+        f"| SHA-256 do install.sh | {notes['instalador_sha256']} |", f"| OPA | {notes.get('opa', 'não conferido')} |", "", "| Passo do ambiente isolado | Resultado |", "| --- | --- |",
         *(f"| {title} | {done.get(name, 'não feito')} |" for name, title in STEPS.items()),
         *(f"| Em uso, depois: {name} | {said} |" for name, (_, said) in notes.get("comparação", {}).items())])
 

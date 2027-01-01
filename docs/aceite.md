@@ -30,7 +30,7 @@ Ele mostra o que fará e pergunta antes. Sem resposta, não faz nada.
 2. Anota os comandos, a configuração, com tudo a que ela leva, e os registros do journal em uso.
 3. Copia a configuração. Um link, ou um domínio que um perfil nomeia por caminho, passa a levar a uma cópia. Se algo ainda sair da pasta, para.
 4. Copia o journal em uma leitura só, e confere a cópia.
-5. Instala a candidata, e depois oferece o `sawe-setup --planning` dela, sobre a cópia.
+5. Instala a candidata, e depois oferece o `sawe-setup --planning` dela, sobre a cópia. Vale o que ficou nela: o `sawe-setup` também termina com erro quando a conferência dele acha uma falta, que é dita. Se já há um `opa` no computador, o teste usa esse, e o relatório diz.
 6. Roda o `accept.py` com esse ambiente: as respostas, e o relatório delas, são os de sempre. Antes, mostra a linha que põe outra janela do terminal nesse ambiente. Depois diz o que devolver ao Orca, e confere o que o Orca deixa ler.
 7. Compara a instalação em uso com o que anotou. O que outro agente registrou no journal é dito, e não é falha.
 
