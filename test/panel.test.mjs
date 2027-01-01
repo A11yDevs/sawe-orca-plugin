@@ -226,6 +226,7 @@ const told = (given, doctor = null, view = seen({ association: null })) => repor
 test('E-05: nothing but the options is asked, and the page says that this workspace has no work and the others keep theirs', async () => {
   const { id, asked, text } = await e05()
   assert.deepEqual([id, asked], ['E-05', ['options']])
+  assert.match(text, /^# Trabalho do workspace n$/m)
   assert.match(text, /^Este workspace ainda não tem um trabalho\. Os outros continuam guardados\.$/m)
 })
 
@@ -333,6 +334,12 @@ test('P1-10: the title, as a quotation, the branch and the worktrees', () => {
   assert.deepEqual(about(recorded('issue-without-pr').result)[0], { text: 'Issue #643', quote: 'An issue' })
   assert.match(about(recorded('orca-unread').result)[1].text, /não lida \(unavailable\)/)
   assert.deepEqual(about(undefined), [])
+})
+
+test('P1-17: the page and the README say that the workspace may be of another window, and that the name counts', () => {
+  for (const [name, words] of [['src/panel.html', /mais de uma janela do Orca[^]*Vale o nome mostrado/], ['README.md', /more than one Orca window[^]*name that is shown is the one that counts/]]) {
+    assert.match(readFileSync(new URL(`../${name}`, import.meta.url), 'utf8'), words)
+  }
 })
 
 test('P1-13: the page and the README say what the coordinator has to ask, and what the panel does not see', () => {

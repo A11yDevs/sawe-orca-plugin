@@ -25,18 +25,19 @@
 <div id="diagnosis"></div>
 <main id="told"></main>
 <form id="choose-profile" hidden>
-  <label for="new-profile">Nome do perfil do SAWE</label>
+  <label for="new-profile">Perfil do SAWE para o workspace <span class="name"></span></label>
   <input id="new-profile" autocomplete="off" spellcheck="false" required>
   <button>Usar este perfil</button>
 </form>
 <form id="choose-target" hidden>
-  <label for="new-target">Trabalho deste workspace, como DONO/REPO#N</label>
+  <label for="new-target">Trabalho do workspace <span class="name"></span>, como DONO/REPO#N</label>
   <input id="new-target" autocomplete="off" spellcheck="false" required>
   <button>Associar</button>
 </form>
 <details>
   <summary>Ajuda</summary>
   <p>O painel só lê. Ele mostra o que a sawe deste computador sabe do trabalho que você associou a este workspace.</p>
+  <p>Com mais de uma janela do Orca, o painel pode mostrar o workspace de outra janela. Vale o nome mostrado: confira-o antes de associar um trabalho.</p>
   <p>O agente que coordena deve chamar host.whoami@1 ao começar, para saber se a sawe o reconhece. O painel não vê as permissões que a plataforma dá a esse agente: se ela negar um comando, isso não aparece aqui.</p>
 </details>
 <footer id="folders"></footer>

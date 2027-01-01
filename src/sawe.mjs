@@ -31,6 +31,15 @@ function runs(path) {
   }
 }
 
+/** Where a path leads. It may have gone away since it was looked at, and that is not an error of whoever reads. */
+function real(path) {
+  try {
+    return realpathSync(path)
+  } catch {
+    return path
+  }
+}
+
 /**
  * The program, or null, and the PATH that it is given. A relative folder is ignored: it would be of whoever calls. `place` is for a person
  * to read: the path of the settings, the folders that were looked at, and the installations that are not the one in use. Nothing is run to know it.
@@ -41,8 +50,8 @@ export function locate({ sawe = '', folders = '' } = {}, env = process.env) {
   const told = home(sawe.trim())
   const searched = all(), found = searched.map((one) => join(one, 'sawe')).filter(runs)
   const program = told ? (isAbsolute(told) && runs(told) ? told : null) : (found[0] ?? null)
-  const seen = new Set(program ? [realpathSync(program)] : [])
-  const others = found.filter((one) => !seen.has(realpathSync(one)) && seen.add(realpathSync(one)))
+  const seen = new Set(program ? [real(program)] : [])
+  const others = found.filter((one) => !seen.has(real(one)) && seen.add(real(one)))
   return { program, path: all(program ? [dirname(program)] : []).join(delimiter), place: { program, given: told, searched, others } }
 }
 

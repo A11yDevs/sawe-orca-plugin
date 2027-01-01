@@ -22,6 +22,8 @@ With no path, the panel looks for `sawe` in those folders, in `/opt/homebrew/bin
 
 Open the panel in a workspace. If something is wrong in the installation, it says what, before there is a profile; **Diagnóstico** says it at any time. Then it offers the works of your other workspaces, the pending ones of each profile, and the profiles. One click associates, and nothing is associated without one. You can also type the profile and the work, as `OWNER/REPO#N`. The plugin remembers it for that workspace, and the other workspaces keep theirs. It reads when the panel opens, if the last reading is more than 5 minutes old, and when you ask. The last reading stays in memory only; the settings and that association are what goes to disk. Workspaces on another machine are not supported.
 
+With more than one Orca window, the panel may show the workspace of another window, because Orca tells the same one to all of them. The name that is shown is the one that counts: check it before you associate a work.
+
 The agent that coordinates should call `host.whoami@1` when it starts, to know whether SAWE recognizes it. The panel cannot see the permissions that the platform gives to that agent: if the platform refuses a command, the panel does not show it.
 
 ## Security

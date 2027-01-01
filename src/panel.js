@@ -1,6 +1,6 @@
 // The page. What comes from an answer goes in as text, never as HTML or as a link: somebody else may have written it.
 import { before as beforehand, kept, OLD_MS, situation, whole } from './flow.js'
-import { about, blocks, events, old, report, time } from './told.js'
+import { about, blocks, called, events, old, report, time } from './told.js'
 
 const { orca } = window
 const at = (id) => document.getElementById(id)
@@ -10,6 +10,7 @@ const el = (tag, props = {}, ...children) => {
   return made
 }
 let view = null, asking = false, wanted = null // `wanted`: what takes the focus once it is in sight
+let offered = null // the options in sight, which have the name of the workspace too
 let before = '' // the work that is being changed for another: its repository serves the next one
 
 const request = (name, input) => orca.plugin.request(name, input, { timeoutMs: 120_000 })
@@ -91,7 +92,10 @@ function show(given) {
 const recognize = (result) => at('about').replaceChildren(...about(result).map((one) => item(one)))
 const failed = (error) => `A consulta não terminou (${error?.code ?? 'desconhecido'}).`
 
-const where = () => { at('where').textContent = view.workspace ? `Workspace: ${view.name || 'sem nome'}` : '' }
+function where() {
+  at('where').textContent = view.workspace ? `Workspace: ${called(view)}` : ''
+  for (const one of document.querySelectorAll('.name')) one.textContent = called(view)
+}
 
 function frame() {
   const { association, folders } = view
@@ -123,12 +127,15 @@ async function enter(next, { changing = '' } = {}) {
   // Views may come out of order: one of before never takes the place of a newer one.
   if (view && next.epoch === view.epoch && next.generation <= view.generation) {
     if (next.generation === view.generation) {
+      const renamed = next.name !== view.name
       Object.assign(view, { name: next.name, place: next.place }) // of the same context, and only to be read
       where()
+      if (renamed && offered) show(blocks(offered, view))
     }
     return focus()
   }
   view = next
+  offered = null
   at('diagnosis').replaceChildren()
   before = at('new-target').value = changing
   busy(false)
@@ -155,6 +162,7 @@ async function refresh() {
   if (asking) return say('Já há uma consulta em andamento.')
   const mine = view
   busy(true)
+  at('diagnosis').replaceChildren() // it was of before, and what is wrong may have been put right
   say('Consultando…')
   try {
     const found = await situation(mine, asker(mine))
@@ -169,10 +177,12 @@ async function refresh() {
       at('when').textContent = `Lido às ${time(found.at)}`
       recognize(found.result)
     }
+    offered = found.id === 'E-05' ? found : null
     show(blocks(found, view))
     say(found.result ? `Consulta terminada às ${time(found.at)}.` : found.id === 'E-05' ? 'Consulta terminada. Escolha um trabalho ou um perfil, ou digite.' : 'Consulta terminada, sem o contexto do trabalho.')
   } catch (error) {
     if (mine !== view) return
+    offered = null
     show(view.last ? old(view) : [])
     say(failed(error))
   } finally {
@@ -213,6 +223,7 @@ at('diagnose').addEventListener('click', async () => {
   if (asking) return say('Já há uma consulta em andamento.')
   const mine = view
   busy(true)
+  at('diagnosis').replaceChildren()
   say('Consultando o diagnóstico…')
   try {
     const found = await asker(mine)('diagnose')

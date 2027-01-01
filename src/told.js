@@ -352,6 +352,9 @@ export function report(found, doctor, view) {
 }
 
 const PANEL = '"workflow.context@1", "workflow.status@1", "workflow.operation@1" e "host.doctor@1"'
+/** The name that Orca gives. With two windows it may be of the other one: only the name lets a person see it. */
+export const called = (view) => view.name || 'sem nome'
+
 /** E-05: what is wrong, and what this workspace may be associated with. Only a click associates, also if there is only one. */
 function choices(found, view) {
   const { wrong } = installation(found), { profiles, options } = found
@@ -370,7 +373,7 @@ function choices(found, view) {
         : `Perfil ${one.profile}: ${one.codes.map(code).join(', ')}`))] : []
   return [
     ...(wrong.length ? [block('O que está errado na instalação', wrong, { warning: true })] : []),
-    block('Trabalho deste workspace', ['Este workspace ainda não tem um trabalho. Os outros continuam guardados.']),
+    block(`Trabalho do workspace ${called(view)}`, ['Este workspace ainda não tem um trabalho. Os outros continuam guardados.']),
     ...(of('associated').length || found.more ? [block('Trabalhos de outros workspaces', [
       ...of('associated').map((one) => ({ ...choose(one), text: `Em: ${one.workspaces.map((name) => name || 'workspace sem nome').join(', ')}` })),
       ...(found.more ? ['Há workspaces demais, e nem todos foram olhados'] : [])])] : []),

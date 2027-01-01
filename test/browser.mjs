@@ -27,7 +27,7 @@ function orca({ answers, colors }) {
     another(more) { Object.assign(world, { last: null }, more); world.generation += 1; world.fire() },
   }
   const place = () => ({ program: world.program === undefined ? '/Users/voce/.local/bin/sawe' : world.program, given: '', searched: ['/opt/homebrew/bin', '/usr/local/bin', '/Users/voce/.local/bin'], others: [] })
-  const view = () => ({ epoch: 'e', generation: world.generation, workspace: true, name: 'painel-de-teste', remote: false, program: world.program !== null, place: place(), folders: { config: '/Users/voce/.config', state: '/Users/voce/.local/state' }, association: world.association, last: world.last })
+  const view = () => ({ epoch: 'e', generation: world.generation, workspace: true, name: world.name ?? 'painel-de-teste', remote: false, program: world.program !== null, place: place(), folders: { config: '/Users/voce/.config', state: '/Users/voce/.local/state' }, association: world.association, last: world.last })
   const good = (answer) => ({ kind: 'answer', epoch: 'e', generation: world.generation, at: new Date().toISOString(), answer })
   const handlers = {
     view: () => view(),
@@ -360,6 +360,47 @@ try {
     await page.click('button[data-key="profile site"]')
     await page.waitForFunction(() => document.activeElement.id === 'new-target')
     assert.deepEqual(await page.evaluate(() => world.association), { profile: 'site', target: null })
+    await page.close()
+  }
+
+  { // What a diagnosis said goes away when something is asked again, also if that fails
+    const page = await opened()
+    const diagnosed = async () => {
+      await page.click('#diagnose')
+      await page.waitForFunction(() => /quebrado/.test(document.getElementById('diagnosis').innerText))
+    }
+    await choosing(page)
+    await diagnosed()
+    await page.evaluate((diagnosis) => { world.options = { ...world.options, diagnosis: { kind: 'answer', answer: diagnosis } } }, answers.diagnose)
+    await page.click('#refresh')
+    await page.waitForFunction(() => /Escolha um trabalho/.test(document.getElementById('status').textContent) && !/quebrado/.test(document.getElementById('told').innerText))
+    assert.equal(await text(page, 'diagnosis'), '')
+    await choosing(page)
+    await diagnosed()
+    await page.evaluate(() => { orca.plugin.request = async () => { throw Object.assign(new Error('x'), { code: 'unavailable' }) } })
+    await page.click('#diagnose')
+    await page.waitForFunction(() => /não terminou/.test(document.getElementById('status').textContent))
+    assert.equal(await text(page, 'diagnosis'), '')
+    await page.close()
+  }
+
+  { // P1-17: the name of the workspace, in the three places, with another context and when only the name is another
+    const page = await opened()
+    const named = async (name, field) => {
+      await page.waitForFunction((name) => document.getElementById('where').textContent === `Workspace: ${name}`, name)
+      assert.match(await page.locator(`label[for="${field}"]`).innerText(), new RegExp(`workspace ${name}(,|$)`))
+      if (field === 'new-profile') assert.match(await text(page), new RegExp(`Trabalho do workspace ${name}\n`))
+    }
+    await choosing(page)
+    await named('painel-de-teste', 'new-profile')
+    await choosing(page, { name: 'outro' })
+    await named('outro', 'new-profile')
+    await page.focus('button[data-key="profile site"]')
+    const count = await page.evaluate(() => { world.name = 'renomeado'; world.fire(); return world.asked.length })
+    await named('renomeado', 'new-profile')
+    assert.deepEqual([await focused(page), await page.evaluate(() => world.asked.length)], ['profile site', count]) // and nothing is asked for it
+    await page.evaluate(() => world.another({ name: 'terceiro', association: { profile: 'p', target: null } }))
+    await named('terceiro', 'new-target')
     await page.close()
   }
 
