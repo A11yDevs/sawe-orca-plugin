@@ -26,7 +26,7 @@ function installed(more = {}, rest = {}) {
   const bad = checks.some((one) => !one.ok)
   return good(bad ? { protocol: 1, status: 'blocked', details: { checks, ...rest } } : { ...answer, result: { checks, ...rest } })
 }
-const profile = (name, more = {}) => ({ profile: name, asked: true, codes: [], targets: [], ...more })
+const profile = (name, more = {}) => ({ profile: name, asked: true, codes: [], targets: [], here: [], ...more })
 /** What the worker answers when a workspace has no association. */
 const options = ({ diagnosis = installed(), associated = [], profiles = [profile('p')], more = false } = {}) => ({
   ...good(), kind: 'options', place, diagnosis, profiles, more, options: offers(associated, profiles) })
@@ -271,8 +271,8 @@ test('DG-11 to DG-14: what is known of the journal, in the options, in the choic
     assert.doesNotMatch(text, /Há journal|Não há journal/)
   }
   for (const text of await of({ ok: false, detail: 'this SAWE needs format 9' })) {
-    assert.match(text, /é de outro formato[^]*> this SAWE needs format 9/)
-    assert.doesNotMatch(text, /nenhuma operação/i)
+    assert.ok(text.includes(`O journal em ${path} não pode ser lido\n> this SAWE needs format 9`), text)
+    assert.doesNotMatch(text, /nenhuma operação|outro formato|esta versão/i) // P1-18: the quotation says why
   }
 })
 
@@ -327,6 +327,30 @@ test('DG-16 and DG-17: the diagnosis is of this computer, and gh and Orca are to
   assert.match(both, /falhou: gh-auth[^]*gh auth login/)
   assert.doesNotMatch(told(installed({ opa: { ok: false } }), doctor(true), seen()), /funciona/)
   assert.match(told(installed(), good({ status: 'ok', result: { checks: [{ check: 'gh-auth', ok: true }] } }), seen()), /^Todas as verificações do diagnóstico funcionam/)
+})
+
+test('P1-18: nor does the diagnosis of a work say why the journal cannot be read', () => {
+  assert.deepEqual(diagnosis(good({ status: 'blocked', details: { checks: [{ check: 'journal', ok: false }] } })), ['Verificação que falhou: journal, o journal não pode ser lido'])
+})
+
+test('P1-19: with a profile, gh and Orca that were not asked about are told, and are not one more thing to put right', () => {
+  const skipped = /^O gh e o Orca não foram verificados/m, view = seen(), opa = installed({ opa: { ok: false } })
+  for (const found of [opa, { kind: 'timeout' }, { kind: 'foreign' }]) {
+    assert.match(told(found, null, view), skipped)
+    assert.equal(report({ place, ...found }, null, view).wrong, 1)
+    assert.ok(!report({ place, ...found }, null, view).blocks[0].items.find((one) => skipped.test(one.text)).warning)
+    for (const other of [{ association: null }, { remote: true }, { remote: null }, { workspace: false, association: null }]) assert.doesNotMatch(told(found, null, seen(other)), skipped)
+  }
+  assert.doesNotMatch(told(installed(), checked, view), skipped)
+})
+
+test('P1-16: what is pending in this place comes first, says so, and keeps the name of the other workspaces', async () => {
+  const profiles = [profile('a', { targets: ['A/B#1', 'A/B#2', 'A/B#3'], here: ['A/B#2', 'A/B#3'] })]
+  const { told: parts } = await e05({ associated: [{ profile: 'a', target: 'A/B#2', workspace: 'um' }], profiles })
+  assert.deepEqual(parts.slice(0, 3).map((one) => one.title), ['Trabalho do workspace n', 'Trabalho pendente neste lugar', 'Outros trabalhos pendentes'])
+  assert.deepEqual(parts[1].items, [
+    { button: 'Associar A/B#2, perfil a', choose: { profile: 'a', target: 'A/B#2' }, text: 'Há uma operação pendente neste lugar. O trabalho também está em: um' },
+    { button: 'Associar A/B#3, perfil a', choose: { profile: 'a', target: 'A/B#3' }, text: 'Há uma operação pendente neste lugar' }])
 })
 
 test('P1-10: the title, as a quotation, the branch and the worktrees', () => {

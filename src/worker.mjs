@@ -50,21 +50,22 @@ export default function activate(orca) {
     const { told, program, path, place } = await located()
     const folders = bases(told) // null, if one is relative: the panel says so
     const focused = await orca.host.call('workspace.readContext', {}), id = focused?.workspaceId ?? null
-    let remote = null, association = null, slot = null, name = text(focused?.displayName)
+    let remote = null, folder = '', association = null, slot = null, name = text(focused?.displayName)
     if (id !== null) {
       const mine = (await orca.host.call('workspace.list', {})).workspaces.find((one) => one.id === id)
       // Without the row nobody can tell, and it is not asked.
       if (mine) remote = !isHere(mine)
+      folder = text(mine?.path)
       name ||= text(mine?.name)
       slot = slotOf(id)
       association = (await orca.host.call('storage.get', { key: slot })).value ?? null
     }
-    const is = JSON.stringify([told, program, id, remote, association])
+    const is = JSON.stringify([told, program, id, remote, folder, association])
     if (is !== context) {
       context = is
       another()
     }
-    return { id, name, slot, program, path, place, folders, remote, association, generation }
+    return { id, name, slot, program, path, place, folders, remote, folder, association, generation }
   }
   // One at a time: an older look that ends later would bring the older context back.
   let queue = Promise.resolve()
@@ -162,7 +163,7 @@ export default function activate(orca) {
           if (!(error instanceof Invalid)) throw error
           return { kind: error.code } // the name of a file that is not one of a profile: it is told, and the others go on
         }
-      })
+      }, { hostId: null, path: now.folder }) // of this machine, or nothing would have been asked
       if (until.aborted) return { kind: 'cancelled' }
       return { kind: 'options', place: now.place, diagnosis, profiles, more, options: offers(associated, profiles) }
     })

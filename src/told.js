@@ -272,7 +272,7 @@ const FIX = {
   orca: 'a CLI do Orca não respondeu',
   'orca-workers': 'a lista de workers do Orca não foi lida inteira',
   opa: 'o opa não foi encontrado',
-  journal: 'o journal não pode ser lido por esta versão',
+  journal: 'o journal não pode ser lido',
 }
 const WELL = 'Todas as verificações do diagnóstico funcionam'
 /** Which tool is missing. The diagnosis is about the installation, and changes nothing of the work. `but`: the checks that were already told. */
@@ -290,6 +290,8 @@ export function diagnosis(doctor, but = []) {
   return [`O diagnóstico não respondeu: ${told.map(code).join(', ')}`]
 }
 
+// Why is in the quotation: another format, or no access. The panel cannot tell which.
+const unreadable = (one) => ({ text: `O journal em ${one.path} não pode ser lido`, warning: true, ...detailed(one) })
 const noJournal = ({ path }) => ({ text: `Não há journal em ${path}. Confira se a pasta de estado é a de quem coordena.`, warning: true })
 const detailed = (one) => (one.detail ? { quote: String(one.detail) } : {})
 const OF = { profile: 'Perfil', domain: 'Domínio' }
@@ -317,7 +319,7 @@ function installation({ diagnosis: found, place }) {
     const [, kind, name] = /^(profile|domain):(.*)$/s.exec(one.check) ?? []
     if (kind) bad(`${OF[kind]} com erro: ${name}`, one)
     else if (one.check === 'opa') bad('Falta o opa nas pastas informadas. Sem ele, nenhum trabalho pode ser consultado')
-    else if (one.check === 'journal') bad(`O journal em ${one.path} é de outro formato, e não pode ser lido por esta versão`, one)
+    else if (one.check === 'journal') wrong.push(unreadable(one))
     else bad(`Verificação que ${one.ok === false ? 'falhou' : 'não se sabe'}: ${one.check}`, one)
   }
   const journal = checks.find((one) => one.check === 'journal')
@@ -334,7 +336,7 @@ function nothing(found, view, of) {
   const journal = checksOf(found)?.find((one) => one.check === 'journal')
   if (journal?.ok === true && journal.present === true) return [`Há journal em ${journal.path}, e nenhuma operação pendente ${of}`]
   if (journal?.ok === true && journal.present === false) return [noJournal(journal)]
-  if (journal && journal.ok !== true) return [{ text: `O journal em ${journal.path} é de outro formato, e não pode ser lido por esta versão`, warning: true, ...detailed(journal) }]
+  if (journal && journal.ok !== true) return [unreadable(journal)]
   return [`Nenhuma operação pendente registrada nesta pasta de estado: ${view.folders.state}`, UNSAID]
 }
 
@@ -343,10 +345,13 @@ export function report(found, doctor, view) {
   const { wrong, facts } = installation({ ...found, diagnosis: found })
   const more = doctor ? diagnosis(doctor, (checksOf(found) ?? []).map((one) => one.check)) : []
   const failed = more.filter((one) => one !== WELL)
+  // With a profile, doctor is left out only because of what this diagnosis says. It is to be known, and is not one more thing to put right.
+  const skipped = !doctor && view.workspace && view.remote === false && view.association
   const items = [
     ...(view.remote === false || !view.workspace ? [] : ['O workspace em foco não é deste computador, ou não se sabe. O que segue é só deste computador']),
     ...wrong, ...failed.map((text) => ({ text, warning: true })),
     ...(wrong.length + failed.length ? [] : [doctor ? WELL : 'O que está instalado funciona. O login do gh e o Orca só são verificados com um perfil associado']),
+    ...(skipped ? ['O gh e o Orca não foram verificados, porque essa verificação depende do que falhou aqui'] : []),
     ...facts]
   return { wrong: wrong.length + failed.length, blocks: [block('Diagnóstico deste computador', items)] }
 }
@@ -361,7 +366,7 @@ function choices(found, view) {
   const asked = profiles.filter((one) => one.asked), silent = profiles.filter((one) => !one.asked || one.codes.length)
   const of = (kind) => options.filter((one) => one.kind === kind)
   const choose = (one) => ({ button: `Associar ${one.target}, perfil ${one.profile}`, choose: { profile: one.profile, target: one.target } })
-  const pending = of('pending').map(choose)
+  const pending = of('pending').map(choose), within = (one) => one.workspaces.map((name) => name || 'workspace sem nome').join(', ')
   // A profile that did not answer may have what nobody saw.
   const some = profiles.some((one) => one.targets.length)
   const none = profiles.length && !silent.length && !some ? nothing(found.diagnosis, view, profiles.length === 1 ? `do perfil ${profiles[0].profile}` : `destes perfis: ${profiles.map((one) => one.profile).join(', ')}`)
@@ -374,8 +379,10 @@ function choices(found, view) {
   return [
     ...(wrong.length ? [block('O que está errado na instalação', wrong, { warning: true })] : []),
     block(`Trabalho do workspace ${called(view)}`, ['Este workspace ainda não tem um trabalho. Os outros continuam guardados.']),
+    ...(of('here').length ? [block('Trabalho pendente neste lugar', of('here').map((one) => ({
+      ...choose(one), text: `Há uma operação pendente neste lugar${one.workspaces.length ? `. O trabalho também está em: ${within(one)}` : ''}` })))] : []),
     ...(of('associated').length || found.more ? [block('Trabalhos de outros workspaces', [
-      ...of('associated').map((one) => ({ ...choose(one), text: `Em: ${one.workspaces.map((name) => name || 'workspace sem nome').join(', ')}` })),
+      ...of('associated').map((one) => ({ ...choose(one), text: `Em: ${within(one)}` })),
       ...(found.more ? ['Há workspaces demais, e nem todos foram olhados'] : [])])] : []),
     ...(pending.length + none.length + unheard.length ? [block('Outros trabalhos pendentes', [...pending, ...none, ...unheard])] : []),
     ...(of('profile').length ? [block('Escolher só o perfil', of('profile').map((one) => ({ button: `Usar o perfil ${one.profile}`, choose: { profile: one.profile, target: null } })))] : []),
