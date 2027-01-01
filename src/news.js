@@ -18,6 +18,11 @@ function byName(items, nameOf) {
   }
   return new Map([...found].filter(([, one]) => one !== null))
 }
+/** The names that one of the lists has more than once, each of them once. */
+const twice = (nameOf, ...lists) => [...new Set(lists.flatMap((items) => {
+  const names = items.map(nameOf).filter((name) => name !== null)
+  return names.filter((name, n) => names.indexOf(name) !== n)
+}))]
 const idOf = (one) => text(one.id), keyOf = (one) => text(one.key)
 /** A decision has no name: it is the same if all that says what is decided is. Who recommends it, and whether it is ready, is not that. */
 const matter = (one) => (text(one.decision) === null ? null : JSON.stringify(Object.entries(one).filter(([name]) => !['ready', 'recommended_by'].includes(name)).sort(([a], [b]) => (a < b ? -1 : 1))))
@@ -31,8 +36,12 @@ export function compare(before, after, isOfPerson = () => false) {
   else if ((a.next ?? null) !== (b.next ?? null) || a.next_kind !== b.next_kind) items.push({ kind: 'next', before: step(a), after: step(b), person: isOfPerson(after) })
 
   // What only one of them has is told apart. What neither has is not of this domain, and nothing is said of it.
-  const decided = byName(list(before.decisions) ?? [], matter)
-  for (const [name, now] of byName(list(after.decisions) ?? [], matter)) {
+  const settling = list(before.decisions) ?? [], settled = list(after.decisions) ?? [], decided = byName(settling, matter)
+  for (const name of twice(matter, settling, settled)) {
+    const same = [...settling, ...settled].filter((one) => matter(one) === name)
+    if (same.some((one) => has(one, 'ready'))) apart.push({ kind: 'twice', of: 'decision', decision: same[0].decision, finding: text(same[0].finding) })
+  }
+  for (const [name, now] of byName(settled, matter)) {
     const then = decided.get(name)
     if (!then || (!has(then, 'ready') && !has(now, 'ready'))) continue
     const about = { decision: now.decision, finding: text(now.finding) }
@@ -45,6 +54,7 @@ export function compare(before, after, isOfPerson = () => false) {
     if (!known || !found || !wholly(before) || !wholly(after)) apart.push({ kind: 'findings' })
     else {
       const then = byName(known, keyOf), names = new Set(known.map(keyOf)), now = [...byName(found, keyOf)], told = (one) => ({ key: one.key, origin: text(one.origin) })
+      for (const key of twice(keyOf, known, found)) apart.push({ kind: 'twice', of: 'finding', key })
       for (const [key, one] of now) {
         const was = then.get(key), state = text(was?.state)
         if ((was || !names.has(key)) && (text(one.state) === null || (was && state === null))) apart.push({ kind: 'finding', ...told(one) })
@@ -62,6 +72,7 @@ export function compare(before, after, isOfPerson = () => false) {
     if (!ran || !run || before.sources?.journal?.status !== 'read' || after.sources?.journal?.status !== 'read') apart.push({ kind: 'operations' })
     else {
       const then = byName(ran, idOf)
+      for (const id of twice(idOf, ran, run)) apart.push({ kind: 'twice', of: 'operation', id })
       for (const [id, one] of byName(run, idOf)) {
         const was = then.get(id), state = text(was?.recorded_state), now = text(one.recorded_state)
         if (was && (state === null || now === null)) apart.push({ kind: 'operation', id })

@@ -430,6 +430,12 @@ try {
     assert.deepEqual(await shown(page), ['A/B#2', 'A/B#1', 'A/B#3']) // the order is as it was
     await page.waitForFunction(() => said.length === 1)
     assert.deepEqual(await page.evaluate(() => said), ['2 trabalhos mudaram desde a leitura que você viu'])
+    for (let n = 0; n < 2; n += 1) { // the list is drawn again with the same changes, of another reading
+      const looked = await page.evaluate(() => { const before = world.looked; for (const one of world.works) if (one.news) one.news = { ...one.news, at: new Date().toISOString() }; world.tell('seen', null); return before })
+      await page.waitForFunction((before) => world.looked > before, looked)
+      await page.waitForTimeout(150)
+    }
+    assert.equal(await page.evaluate(() => said.length), 1)
     await page.selectOption('#filter', { label: 'O que mudou' })
     assert.deepEqual(await shown(page), ['A/B#2', 'A/B#3'])
     for (const width of [260, 130]) {

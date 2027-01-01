@@ -125,6 +125,30 @@ test('P6-04: a finding is neither new, settled nor an impediment without the evi
   assert.deepEqual(news(whole, but(whole, (one) => { one.findings.items.reverse(); one.operations.items.reverse(); one.decisions.reverse() })), { items: [], apart: [] })
 })
 
+test('P6-04: two of the same name are not compared, whichever of the readings has them, and the panel says it once of each', () => {
+  const WHICH = { decision: [(one) => one.decisions, 'ready', true, 'a decisão '], finding: [(one) => one.findings.items, 'state', 'resolved', 'o achado RV-'], operation: [(one) => one.operations.items, 'recorded_state', 'uncertain', 'o estado gravado de op_'] }
+  for (const [what, [items, field, other, words]] of Object.entries(WHICH)) {
+    const double = but(whole, (one) => items(one).push({ ...items(one)[0], [field]: other }, { ...items(one)[0] }))
+    for (const pair of [[whole, double], [double, whole], [double, double], [double, but(whole, ROWS[what])]]) {
+      const found = news(...pair)
+      assert.deepEqual([found.items, found.apart.map(({ kind, of: one }) => [kind, one])], [[], [['twice', what]]], what)
+      const said = lines(...pair).filter((line) => line.startsWith(`Não deu para comparar ${words}`))
+      assert.equal(said.length, 1)
+      assert.match(said[0], /há mais de um item com o mesmo nome$/)
+    }
+  }
+  // Two that are new, and two decisions of which nobody says if they are ready.
+  const added = but(whole, (one) => { ROWS.listed(one); ROWS.listed(one) })
+  assert.deepEqual(news(whole, added), { items: [], apart: [{ kind: 'twice', of: 'finding', key: 'a:b:RV-09' }] })
+  assert.deepEqual(news(whole, but(whole, (one) => one.decisions.push({ ...one.decisions[1] }))), { items: [], apart: [] })
+})
+
+test('P6-03: who recommends a decision does not make it another, and a new finding without a state is told apart', () => {
+  assert.deepEqual(kinds(whole, but(whole, (one) => { ROWS.decision(one); one.decisions[0].recommended_by = ['issuecomment-7'] })), ['decision'])
+  const bare = but(whole, (one) => { ROWS.listed(one); delete one.findings.items.at(-1).state }), { key } = bare.findings.items.at(-1)
+  assert.deepEqual(news(whole, bare), { items: [], apart: [{ kind: 'finding', key, origin: 'issuecomment-9' }] })
+})
+
 test('P6-08: a kind or a state that is not known here is shown by its code, and none is taken for an end', () => {
   assert.match(lines(whole, but(whole, (one) => { one.now.next_kind = 'tipo_novo'; one.now.next = 'passo_novo' }))[0], /^O próximo passo é outro\..*Agora: .*passo_novo/)
   for (const state of ['uncertain', 'worker_completed', 'estado_novo']) {
@@ -154,6 +178,7 @@ echo "$5" >> '${folder}/log'
 work=$(printf '%s' "$6" | sed -n 's/.*#\\([0-9]*\\)".*/\\1/p')
 case "$5" in
   workflow.context@1) cat "${folder}/$work" ;;
+  host.whoami@1) if [ -e '${folder}/stranger' ]; then known=false; else known=true; fi; printf '{"protocol":1,"capability":"%s","status":"ok","result":{"recognized":%s}}' "$5" "$known" ;;
   *) printf '{"protocol":1,"capability":"%s","status":"ok","result":{"recognized":true}}' "$5" ;;
 esac
 `)
@@ -222,6 +247,26 @@ test('P6-06: only a reading that serves is a reference or is compared, and one t
   assert.deepEqual([back.items.map(({ kind }) => kind), back.unfit], [['finding'], null])
 })
 
+test('P6-06: a profile that does not know the panel, and a reading in part that serves', async () => {
+  const one = await desk(), changedOne = but(whole, ROWS.finding)
+  await one.read(whole)
+  const last = await one.read(changedOne)
+  writeFileSync(join(folder, 'stranger'), '')
+  try {
+    await one.orca.ask({ ...about(await one.view()), read: 'whoami' })
+  } finally {
+    rmSync(join(folder, 'stranger'))
+  }
+  const now = (await one.view()).news
+  assert.deepEqual([now.items, now.id, now.unfit.id], [last.items, last.id, 'E-06'])
+  // The whole reading is the one that is kept in sight. This one told the next step, and is compared.
+  const before = (await one.view()).last.at
+  const part = await one.read(but(whole, (other) => { ROWS.snapshot(other); other.now.partly_read = ['github']; other.sources.github = { ...other.sources.github, status: 'partial' } }))
+  assert.equal((await one.view()).last.at, before)
+  assert.deepEqual([part.items.map(({ kind }) => kind), part.apart.map(({ kind }) => kind), part.unfit], [['snapshot'], ['findings'], null])
+  assert.notEqual(part.id, last.id)
+})
+
 test('P6-05 and P6-07: a click marks the reading that was in sight, or nothing', async () => {
   mock.timers.enable({ apis: ['Date'], now: Date.parse(AT) }) // all of them at the same time
   try {
@@ -283,6 +328,13 @@ test('D-P6-8: with the preference off nothing is compared, and it is on if nobod
   one.orca.settings = { sawe: program, news: true }
   assert.equal((await one.view()).news, null)
   assert.deepEqual((await one.read(but(whole, ROWS.finding))).items, []) // from now on
+  // Off with a change in sight, and on again.
+  assert.equal((await one.read(whole)).items.length, 1)
+  one.orca.settings = { sawe: program, news: false }
+  assert.equal((await one.view()).news, null)
+  one.orca.settings = { sawe: program, news: true }
+  assert.equal((await one.view()).news, null)
+  assert.deepEqual((await one.read(but(whole, ROWS.finding))).items, [])
   const { contributes, capabilities } = JSON.parse(readFileSync(new URL('../orca-plugin.json', import.meta.url), 'utf8'))
   const { type, default: on } = contributes.settings.find(({ key }) => key === 'news')
   assert.deepEqual([type, on], ['boolean', true])

@@ -933,13 +933,15 @@ const WORDS = {
   operation: (one) => `Estado gravado de ${one.id}. Antes: ${recorded(one.before)}. Agora: ${recorded(one.after)}`,
   snapshot: (one) => `A revisão é outra. ${Object.keys(one.after).map((part) => `${part === 'head' ? 'HEAD' : part}, antes: ${short(one.before[part])}, agora: ${short(one.after[part])}`).join('. ')}`,
 }
+const ONE = { decision: (one) => `a decisão ${code(one.decision)}${one.finding ? `, ${name(one.finding)}` : ''}`, finding: (one) => `o achado ${whose(one)}`, operation: (one) => `o estado gravado de ${one.id}` }
 const APART = {
+  twice: (one) => `${ONE[one.of](one)}, porque em uma das leituras há mais de um item com o mesmo nome`,
   decision: (one) => `se a decisão ${code(one.decision)}${one.finding ? `, ${name(one.finding)},` : ''} pode ser tomada, porque em uma das leituras não se sabe`,
   findings: () => 'os achados, porque uma das leituras não os trouxe por inteiro',
-  finding: (one) => `o achado ${whose(one)}, porque em uma das leituras falta o estado dele`,
+  finding: (one) => `${ONE.finding(one)}, porque em uma das leituras falta o estado dele`,
   listed: (one) => `se ${one.count === 1 ? '1 achado é novo' : `${one.count} achados são novos`}, porque a lista de antes não era completa`,
   operations: () => 'as operações, porque em uma das leituras o journal não foi lido, ou elas não vieram',
-  operation: (one) => `o estado gravado de ${one.id}, porque ele falta em uma das leituras`,
+  operation: (one) => `${ONE.operation(one)}, porque ele falta em uma das leituras`,
   snapshot: () => 'a revisão, porque em uma das leituras ela não é conhecida',
 }
 /** What is told of a comparison: in short, and item by item. Null if there is none. */
