@@ -12,7 +12,7 @@ Ele confere sozinho os passos 1, 2 e 4 de instalar, quando o Orca deixa ler o qu
 
 O repositório é público: no relato não entram caminhos, contas, tokens, títulos nem conteúdo do journal.
 
-**A 0.2.0 ainda não passou inteira por este aceite.** As conferências N1 a N5, P1 a P19 e a 14 são dela. A [primeira rodada dela](#o-aceite-isolado-da-020-primeira-rodada) não foi aceita. A [segunda](#o-aceite-isolado-da-020-segunda-rodada), com a correção, não teve falha, mas ficou incompleta. Os outros relatos abaixo são da 0.1.0.
+**Da 0.2.0, faltam duas conferências:** P4 e P5. As conferências N1 a N5, P1 a P19 e a 14 são dela. A [primeira rodada dela](#o-aceite-isolado-da-020-primeira-rodada) não foi aceita. A [segunda](#o-aceite-isolado-da-020-segunda-rodada), com a correção, não teve falha, e três das cinco que faltavam passaram no [caso real](#a-020-no-caso-real). Os outros relatos abaixo são da 0.1.0.
 
 ## O aceite isolado
 
@@ -144,6 +144,20 @@ Feito em 01/01/2027 no Mac do mantenedor, com o plugin no commit `42005b1` e o m
 - **A instalação em uso ficou igual:** comandos, configuração e journal. As preferências e as associações foram repostas pelo que estava anotado. O plugin foi ligado, desligado e removido pela linha de comando do Orca, e não em Settings.
 - **P10:** nas duas janelas os trabalhos eram os mesmos, em ordem diferente, e a segunda mostrou o workspace da primeira, com o nome certo. É o limite que a Ajuda diz.
 - **Visto também:** em um workspace sem associação, o painel disse "Há uma operação pendente neste lugar" de um trabalho já mesclado. A operação terminou sem prova do efeito, e outra a substituiu. `workflow.status@1` a lista como pendente e não diz que foi substituída, também na 1.4.0. Com o trabalho associado, o painel não a conta.
+
+## A 0.2.0 no caso real
+
+Em 01/01/2027, no Mac do mantenedor, com o mesmo plugin, `42005b1`, e a mesma wheel, agora instalados de verdade, sobre a configuração e o journal em uso. O [relato](https://github.com/A11yDevs/sawe/blob/main/docs/specs/1.5.0/caso-real.md) está no SAWE.
+
+| # | Resultado | Quem conferiu |
+| --- | --- | --- |
+| I3, I4, N2, 1 a 4, P7, P13 e P14, de novo | Sim | O agente |
+| P3 | Sim, mais de uma vez | O agente |
+| P6 | Sim | O agente |
+| P18 | Sim | O agente; o resumo com o VoiceOver, o mantenedor |
+| P4 e P5 | Não testados: não aconteceram com alguém olhando o painel | — |
+
+**Visto também:** ao associar, a lista de pendências carregou acima do campo na hora do clique, e outro trabalho foi associado. Confira o nome antes de clicar. Depois de um merge o painel não lê sozinho, porque não há sinal de agente: a leitura fica marcada como velha até alguém escolher Atualizar.
 
 ## O que é aceito
 
