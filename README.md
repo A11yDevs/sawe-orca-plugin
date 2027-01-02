@@ -2,7 +2,7 @@
 
 A side panel for [Orca](https://github.com/stablyai/orca) that shows what [SAWE](https://github.com/A11yDevs/sawe) knows about the work open in your workspace: next step, blockers, findings, operations and what is still unknown.
 
-**Status:** this is 0.2.0, prepared for SAWE 1.5.0, and not yet accepted in Orca nor released. The released one is 0.1.0, for [SAWE 1.4.0](https://github.com/A11yDevs/sawe/releases/tag/v1.4.0), which was accepted in Orca 1.4.326 on macOS ([docs/aceite.md](docs/aceite.md)). It is part of the [SAWE 1.5.0](https://github.com/A11yDevs/sawe/blob/main/docs/specs/1.5.0/plano.md) plan.
+**Status:** this is 0.2.0, for SAWE 1.5.0. In Orca 1.4.326 on macOS, 40 of the 42 checks of its acceptance passed and none failed; the two that are missing, an agent that is blocked and one that waits for an answer, were only tested with Orca simulated ([docs/aceite.md](docs/aceite.md)). It is released when the tag `v0.2.0` exists. Before it, 0.1.0 is for [SAWE 1.4.0](https://github.com/A11yDevs/sawe/releases/tag/v1.4.0). It is part of the [SAWE 1.5.0](https://github.com/A11yDevs/sawe/blob/main/docs/specs/1.5.0/plano.md) plan.
 
 ## What it does
 
@@ -59,7 +59,7 @@ The plugin runs `sawe` in a process with your account's privileges. This is not 
 
 ## Acceptance of 0.2.0
 
-The script of the maintainer, in Portuguese, is in [docs/aceite.md](docs/aceite.md). It was not run yet for 0.2.0. It runs first beside the SAWE in use, in a folder of its own, and only with an authorization of its own.
+The script of the maintainer, in Portuguese, is in [docs/aceite.md](docs/aceite.md). It ran for 0.2.0 on 1 January 2027, first beside the SAWE in use, in a folder of its own, and then in one real work.
 
 ## Development
 
