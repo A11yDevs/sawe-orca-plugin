@@ -2,7 +2,7 @@
 
 A side panel for [Orca](https://github.com/stablyai/orca) that shows what [SAWE](https://github.com/A11yDevs/sawe) knows about the work open in your workspace: next step, blockers, findings, operations and what is still unknown.
 
-**Status:** this is 0.2.0, for SAWE 1.5.0. In Orca 1.4.326 on macOS, 40 of the 42 checks of its acceptance passed and none failed; the two that are missing, an agent that is blocked and one that waits for an answer, were only tested with Orca simulated ([docs/aceite.md](docs/aceite.md)). It is released when the tag `v0.2.0` exists. Before it, 0.1.0 is for [SAWE 1.4.0](https://github.com/A11yDevs/sawe/releases/tag/v1.4.0). It is part of the [SAWE 1.5.0](https://github.com/A11yDevs/sawe/blob/main/docs/specs/1.5.0/plano.md) plan.
+**Status:** this is 0.2.0, for [SAWE 1.5.0](https://github.com/A11yDevs/sawe/releases/tag/v1.5.0). In Orca 1.4.326 on macOS, 40 of the 42 checks of its acceptance passed and none failed; the two that are missing, an agent that is blocked and one that waits for an answer, were only tested with Orca simulated ([docs/aceite.md](docs/aceite.md)). It is the release [`v0.2.0`](https://github.com/A11yDevs/sawe-orca-plugin/releases/tag/v0.2.0). Before it, 0.1.0 is for [SAWE 1.4.0](https://github.com/A11yDevs/sawe/releases/tag/v1.4.0). It is part of the [SAWE 1.5.0](https://github.com/A11yDevs/sawe/blob/main/docs/specs/1.5.0/plano.md) plan.
 
 ## What it does
 
